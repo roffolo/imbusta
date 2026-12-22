@@ -45,7 +45,7 @@ class TransferTest {
         assertEquals(15, read.stock.size)
         assertNull(read.games)
         val after = read.applyTo(sample())
-        assertEquals(1685, after.formats.sumOf { it.stock })
+        assertEquals(1785, after.formats.sumOf { it.stock })
         assertEquals(60, after.formats.first { it.perfect }.stock)
         assertEquals(sample().games, after.games)
         assertEquals(50, after.formats.first { it.id == "70x120" }.threshold)
@@ -99,8 +99,12 @@ class TransferTest {
             java.io.File(dir, "app.xlsx").writeBytes(Transfer.encode(sample(), FileKind.EXCEL))
             java.io.File(dir, "app.csv").writeBytes(Transfer.encode(sample(), FileKind.CSV))
             dir.listFiles { f -> f.name.startsWith("da-") }!!.forEach { f ->
-                val back = Transfer.decode(f.readBytes(), formats).applyTo(AppData())
-                assertEquals(f.name, sample().formats, back.formats)
+                val read = Transfer.decode(f.readBytes(), formats)
+                val back = read.applyTo(AppData())
+                // I file preparati prima di un formato nuovo non lo contengono.
+                fun AppData.inFile() = formats.filter { it.id in read.formatIds }
+                assertTrue(f.name, read.formatIds.size >= 15)
+                assertEquals(f.name, sample().inFile(), back.inFile())
                 assertEquals(f.name, sample().games.map { it.name to it.needs }, back.games.map { it.name to it.needs })
                 println("letto ${f.name}")
             }

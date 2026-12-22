@@ -100,4 +100,5 @@ fun defaultFormats(): List<SleeveFormat> = listOf(
     SleeveFormat("70x70", 70.0, 70.0),
     SleeveFormat("70x120", 70.0, 120.0),
     SleeveFormat("80x120", 80.0, 120.0),
+    SleeveFormat("92x146", 92.0, 146.0),
 )

@@ -897,7 +897,25 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
         }
     }
     Option("Avvisami sul telefono", "Quando un formato va sotto soglia", m.data.notify, setNotify)
-    Option("Proponi un pack a zero", "Mostra +1 sui formati senza sleeves libere", m.data.buyAtZero, m::setBuyAtZero)
+    Option(
+        "Tieni sempre una scorta", "Quando un formato arriva a zero, segna 1 pack da comprare anche se nessun gioco ne ha bisogno.",
+        m.data.buyAtZero, m::setBuyAtZero,
+    ) {
+        val example = FormatStatus(SleeveFormat("", 1.0, 1.0), 0, 100, buyAtZero = m.data.buyAtZero)
+        Row(
+            Modifier.fillMaxWidth().background(C.ground, RoundedCornerShape(10.dp)).padding(14.dp),
+            Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
+        ) {
+            Box(Modifier.clearAndSetSemantics {}) {
+                LegendCard(example)
+                if (example.packsToBuy > 0) BuyBadge(example.packsToBuy, Modifier.align(Alignment.TopEnd).offset(8.dp, (-8).dp))
+            }
+            Column {
+                T(if (m.data.buyAtZero) "1 pack da comprare" else "Niente da comprare", size = 16, weight = 700)
+                T(if (m.data.buyAtZero) "Così ne hai sempre qualcuna in casa." else "Lo compri solo quando serve a un gioco.", size = 15, color = C.muted)
+            }
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Heading("Cambio cellulare")
         Card {
@@ -926,17 +944,21 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
     T("Svuota il campo per tornare alla soglia generale.", size = 15, color = C.muted)
 }
 
+/** Una spunta con la sua spiegazione e, se serve, un [example] che mostra l'effetto. */
 @Composable
-private fun Option(title: String, note: String, on: Boolean, change: (Boolean) -> Unit) = Row(
+private fun Option(title: String, note: String, on: Boolean, change: (Boolean) -> Unit, example: (@Composable () -> Unit)? = null) = Column(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
         .toggleable(on, role = Role.Checkbox, onValueChange = change).padding(16.dp, 14.dp),
-    Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    Arrangement.spacedBy(14.dp),
 ) {
-    Column(Modifier.weight(1f)) {
-        T(title, weight = 700)
-        T(note, size = 15, color = C.muted)
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            T(title, weight = 700)
+            T(note, size = 15, color = C.muted)
+        }
+        CheckMark(on)
     }
-    CheckMark(on)
+    example?.invoke()
 }
 
 @Composable

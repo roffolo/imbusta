@@ -36,6 +36,7 @@ object Backup {
             data.games.map { it.id }.toSet().size == data.games.size &&
             allGames.all { g -> g.name.isNotBlank() && g.needs.all { (id, n) -> id in ids && n in 1..MAX_NEED } }
         if (!valid) throw BackupException("Il file è danneggiato: i dati non sono coerenti.")
-        return data
+        // Chi aveva già l'app trova in fondo, a zero, i formati aggiunti dopo.
+        return data.copy(formats = data.formats + defaultFormats().filter { it.id !in ids })
     }
 }

@@ -13,7 +13,7 @@ Funziona senza rete e senza account.
 
 ## Cosa fa
 
-- **Dashboard:** i 15 formati come piccole carte da gioco. Il verde è la parte libera, il giallo
+- **Dashboard:** i 16 formati come piccole carte da gioco. Il verde è la parte libera, il giallo
   quella riservata. La carta diventa arancione sotto soglia e rossa a zero o in negativo, con il
   numero di pack da comprare.
 - **Magazzino:** ricerca e filtri (libere, riservate, da comprare) che si possono combinare. Dalla
@@ -26,7 +26,8 @@ Funziona senza rete e senza account.
   con pack di qualsiasi misura. Le marche non si mescolano: per ogni gioco se ne sceglie una e
   l'app dice se basta. Chi non le usa non vede differenze.
 - **Legenda** (dalla prossima versione): la "i" in dashboard e magazzino spiega colori e bordi.
-- **Pack a zero** (dalla prossima versione): un'opzione toglie il "+1" dai formati a zero.
+- **Scorta** (dalla prossima versione): scegli se un formato a zero va ricomprato anche quando nessun gioco
+  ne ha bisogno.
 - **Soglie:** una generale e, se serve, una per formato, con avviso sul telefono facoltativo.
 - **Cambio cellulare:** esporta e importa quantità, giochi e soglie in CSV o Excel.
 
@@ -69,7 +70,7 @@ Formato;Sleeves;Marca;Sleeves per pack
 ```
 
 Formati riconosciuti: 41x63, 43x65, 45x68, 50x75, 56x87, 57,5x89, 59x86, 59x92, 61x112, 63,5x88,
-63,5x88 Perfect Size, 65x100, 70x70, 70x120, 80x120.
+63,5x88 Perfect Size, 65x100, 70x70, 70x120, 80x120, 92x146 (dalla prossima versione).
 
 ## Sviluppo
 

@@ -9,7 +9,7 @@ fun sample(): AppData {
     val stock = mapOf(
         "41x63" to 85, "43x65" to 140, "45x68" to 230, "50x75" to 110, "56x87" to 180, "57_5x89" to 250,
         "59x86" to 120, "59x92" to 300, "61x112" to 100, "63_5x88" to 420, "63_5x88_perfect" to 200,
-        "65x100" to 110, "70x70" to 100, "70x120" to 65, "80x120" to 130,
+        "65x100" to 110, "70x70" to 100, "70x120" to 65, "80x120" to 130, "92x146" to 100,
     )
     val day = 86_400_000L
     val dec1 = 1_796_083_200_000L // 1 dicembre 2026
@@ -34,9 +34,9 @@ class LogicTest {
 
     @Test fun totaliComeNeiMockup() {
         val s = sample().status()
-        assertEquals(1793, s.sumOf { it.free })
+        assertEquals(1893, s.sumOf { it.free })
         assertEquals(747, s.sumOf { it.reserved })
-        assertEquals(2540, s.sumOf { it.stock })
+        assertEquals(2640, s.sumOf { it.stock })
         assertEquals(listOf("41x63", "45x68", "57_5x89"), s.filter { it.needsAttention }.map { it.id })
         assertEquals(1, s.sumOf { it.packsToBuy })
     }
@@ -115,7 +115,7 @@ class LogicTest {
             assertEquals(q, perfect, d.status().search(q).map { it.id })
         }
         assertEquals(listOf("63_5x88_perfect"), d.status().search("perfect").map { it.id })
-        assertEquals(15, d.status().search(" ").size)
+        assertEquals(16, d.status().search(" ").size)
         fun games(q: String) = d.gameStatus().search(q, d.formats).map { it.game.id }
         assertEquals(listOf("g2"), games("WING"))
         assertEquals(listOf("g3", "g4"), games("45 x 68"))
@@ -162,7 +162,7 @@ class LogicTest {
 
     @Test fun nomi() {
         val f = defaultFormats().associateBy { it.id }
-        assertEquals(15, f.size)
+        assertEquals(16, f.size)
         assertEquals("57,5 × 89", f["57_5x89"]!!.name)
         assertEquals("63,5 × 88 Perfect Size", f["63_5x88_perfect"]!!.name)
         assertEquals("Perfect", f["63_5x88_perfect"]!!.label)
@@ -222,6 +222,15 @@ class LogicTest {
         assertEquals("se mancano ai giochi si propone comunque", listOf(0, 3), listOf("59x86", "45x68").map { off.of(it).packsToBuy })
         assertEquals("resta rossa", Level.EMPTY, off.of("59x86").level)
         assertEquals(off, Backup.decode(Backup.encode(off)))
+    }
+
+    @Test fun iDatiDiPrimaRicevonoIlFormatoNuovo() {
+        val before = sample().let { d -> d.copy(formats = d.formats.filter { it.id != "92x146" }) }
+        val after = Backup.decode(Backup.encode(before))
+        assertEquals("92x146", after.formats.last().id)
+        assertEquals(0, after.formats.last().stock)
+        assertEquals(before.formats, after.formats.dropLast(1))
+        assertEquals(before.games, after.games)
     }
 
     @Test fun eliminareUnaMarcaTenendoLeSleeves() {

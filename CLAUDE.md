@@ -19,8 +19,8 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 
 ## Regole del dominio
 
-- 15 formati fissi (`defaultFormats()` in `Model.kt`). Gli id (`57_5x89`, `63_5x88_perfect`) stanno
-  nei dati salvati: non cambiarli.
+- 16 formati fissi (`defaultFormats()` in `Model.kt`). Gli id (`57_5x89`, `63_5x88_perfect`) stanno
+  nei dati salvati: non cambiarli. Un formato nuovo va in fondo: `Backup.decode` lo aggiunge a chi ha già l'app.
 - 1 pack = 100 sleeves (`PACK`); ogni marca ha la sua misura (`Brand.pack`).
 - `stock` = sleeves in casa, può essere negativo. `libere = stock − riservate`.
 - Le riservate sono la somma di ciò che serve ai giochi in elenco.
@@ -82,7 +82,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - Swipe: a sinistra "Imbustato", a destra "Elimina", solo l'etichetta e l'icona, senza quantità. Sopra
   l'elenco due miniature della scheda mostrano il gesto e cosa fa.
 - Modifica gioco: Imbustato ed Elimina sono due icone in alto a destra.
-- Aggiungi gioco: griglia dei 15 formati, non uno slider; niente "lib." né "quante?".
+- Aggiungi gioco: griglia dei 16 formati, non uno slider; niente "lib." né "quante?".
 - "Riservate per", nella scheda di un formato, apre il gioco.
 - Esporta e importa: solo CSV ed Excel, il JSON è stato tolto. I giochi sono sempre inclusi.
 

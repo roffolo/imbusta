@@ -78,7 +78,7 @@ class AppTest {
 
     @Test fun dashboardEMagazzino() {
         start(sample())
-        ui.onNodeWithText("1.793").assertIsDisplayed()
+        ui.onNodeWithText("1.893").assertIsDisplayed()
         ui.onNodeWithText("3 formati sotto soglia").assertExists()
         shot("03-dashboard")
         tab("Magazzino")
@@ -348,7 +348,7 @@ class AppTest {
         scenario!!.close()
         store.latest = null
         start(null)
-        ui.onNodeWithText("1.793").assertIsDisplayed()
+        ui.onNodeWithText("1.893").assertIsDisplayed()
         scenario!!.close()
         File(app.filesDir, "imbusta.json").writeText("rotto")
         store.latest = null
@@ -483,8 +483,10 @@ class AppTest {
         assertTrue(shown("2 pack da comprare"))
         tab("Impostazioni")
         shot("45-opzione-pack")
-        tap("Proponi un pack a zero")
+        tap("Tieni sempre una scorta")
         saved { !it.buyAtZero }
+        assertTrue(shown("Niente da comprare"))
+        shot("48-scorta-spenta")
         tab("Dashboard")
         assertTrue(shown("1 pack da comprare"))
         shot("46-zero-senza-pack")
