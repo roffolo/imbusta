@@ -117,16 +117,16 @@ class AppTest : ScreenTest() {
         tab("Giochi")
         shot("10-giochi")
         val mars = ui.onNodeWithText("Terraforming Mars")
-        mars.performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(-14f, 0f), 30) } }
+        mars.performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(14f, 0f), 30) } }
         ui.onAllNodesWithText("Imbustato").assertCountEquals(2) // indicazione e scheda aperta
         shot("11-swipe")
         mars.performTouchInput { advanceEventTime(300); up() }
         ui.waitForIdle()
         assertEquals("uno scorrimento breve non fa nulla", 4, store.read()!!.games.size)
 
-        ui.onNodeWithText("Wingspan").performTouchInput { swipe(center, center - androidx.compose.ui.geometry.Offset(400f, 0f)) }
+        ui.onNodeWithText("Wingspan").performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(400f, 0f)) }
         saved { it.games.size == 3 && it.formats[6].stock == 38 }
-        ui.onNodeWithText("Terraforming Mars").performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(400f, 0f)) }
+        ui.onNodeWithText("Terraforming Mars").performTouchInput { swipe(center, center - androidx.compose.ui.geometry.Offset(400f, 0f)) }
         saved { it.games.size == 2 && it.formats[10].stock == 420 }
         ui.onNodeWithText("Ultimi swipe").performScrollTo()
         shot("12-ultimi-swipe")
@@ -177,9 +177,9 @@ class AppTest : ScreenTest() {
     @Test fun loSwipeSiCompletaConPocoSpazioOConUnGestoVeloce() {
         start(sample())
         tab("Giochi")
-        drag("Wingspan", -100)
+        drag("Wingspan", 100)
         saved { it.games.size == 3 && it.formats[6].stock == 38 }
-        drag("Terraforming Mars", 50, pause = 0)
+        drag("Terraforming Mars", -50, pause = 0)
         saved { it.games.size == 2 && it.formats[10].stock == 420 }
         ui.onNodeWithText("Da imbustare").assertIsDisplayed()
     }

@@ -13,7 +13,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   vanno in `apk/`.
 - Ramo `marche`: marche, legenda, formati modificabili e soglie, in attesa di altre funzioni prima della prossima versione. `main`
   corrisponde alla 1.4 pubblicata.
-- Ramo `calcolatore`, nato da `marche`: costo dei giochi, simulazione e collezione (1.4.9).
+- Ramo `calcolatore`, nato da `marche`: costo dei giochi, simulazione e collezione (1.4.9), swipe invertiti (1.4.10).
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -102,7 +102,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
   `AppModel.update`, e le schermate seguono `data.formats`. Vale anche per l'elenco sotto soglia della dashboard.
 - Magazzino: la legenda fa da filtro, più voci insieme (vale almeno una). Nessun ordinamento.
 - Giochi: ricerca, bottone "Filtra" per formato, ordinamento. Toccando il gioco lo si modifica; niente matita.
-- Swipe: a sinistra "Imbustato", a destra "Elimina", solo l'etichetta e l'icona, senza quantità. Sopra
+- Swipe: a destra "Imbustato", a sinistra "Elimina" (invertiti nella 1.4.10; nella 1.4 era il contrario), solo l'etichetta e l'icona, senza quantità. Sopra
   l'elenco due miniature della scheda mostrano il gesto e cosa fa.
 - Modifica gioco: Imbustato ed Elimina sono due icone in alto a destra.
 - Aggiungi gioco: griglia dei formati, non uno slider, con "Nuovo" in fondo; niente "lib." né "quante?".

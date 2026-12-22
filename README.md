@@ -19,8 +19,9 @@ Funziona senza rete e senza account.
 - **Magazzino:** ricerca e filtri (libere, riservate, da comprare) che si possono combinare. Dalla
   scheda di un formato si caricano pack, si scalano sleeves anche senza un gioco e si corregge lo stock.
 - **Giochi:** l'elenco dei giochi da imbustare, con ricerca, ordinamento e filtro per formato.
-  - Scorri a sinistra, **Imbustato**: toglie il gioco e scala le sleeves.
-  - Scorri a destra, **Elimina**: toglie il gioco e libera le sleeves senza scalarle.
+  - Scorri a destra, **Imbustato**: toglie il gioco e scala le sleeves.
+  - Scorri a sinistra, **Elimina**: toglie il gioco e libera le sleeves senza scalarle.
+  - Nell'APK 1.4 le due direzioni sono ancora invertite.
   - Gli ultimi 5 swipe si possono annullare.
 - **Marche** (dalla prossima versione, non ancora nell'APK 1.4): un formato si può dividere per marca,
   con pack di qualsiasi misura. Le marche non si mescolano: per ogni gioco se ne sceglie una e

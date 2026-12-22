@@ -675,8 +675,8 @@ fun Games(m: AppModel) = Page(gap = 14, top = 22) {
             }
         }
         FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
-            SwipeHint("Imbustato", "scala le sleeves", Icons.SLEEVE, C.felt, left = true)
-            SwipeHint("Elimina", "non le scala", Icons.TRASH, C.missing, left = false)
+            SwipeHint("Elimina", "non le scala", Icons.TRASH, C.missing, left = true)
+            SwipeHint("Imbustato", "scala le sleeves", Icons.SLEEVE, C.felt, left = false)
         }
         val shown = all.search(m.gameQuery, m.data.formats).using(m.gameFormats).sort(m.sort)
         if (shown.isEmpty()) T(if (active > 0) "Nessun gioco trovato. Togli un filtro o cancella la ricerca." else "Nessun gioco trovato. Controlla il nome o cancella la ricerca.")
@@ -776,17 +776,17 @@ private fun GameRow(m: AppModel, g: GameStatus) {
         leaving = done
         settling = scope.launch {
             animate(x, if (!done) 0f else if (x > 0) width.toFloat() else -width.toFloat(), animationSpec = tween(180)) { v, _ -> x = v }
-            if (done) m.swipe(game, used = x < 0)
+            if (done) m.swipe(game, used = x > 0)
         }
     }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (right) C.missing else C.felt).onSizeChanged { width = it.width }) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (right) C.felt else C.missing).onSizeChanged { width = it.width }) {
         if (x != 0f) Row(
             Modifier.align(if (right) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 18.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
-            if (right) Icon(Icons.TRASH, Color.White)
-            T(if (right) "Elimina" else "Imbustato", weight = 700, color = Color.White)
-            if (!right) Icon(Icons.SLEEVE, Color.White)
+            if (right) Icon(Icons.SLEEVE, Color.White)
+            T(if (right) "Imbustato" else "Elimina", weight = 700, color = Color.White)
+            if (!right) Icon(Icons.TRASH, Color.White)
         }
         Column(
             Modifier.fillMaxWidth().offset { IntOffset(x.roundToInt(), 0) }
@@ -853,7 +853,7 @@ fun EditGame(m: AppModel, simulate: Boolean = false) = Column(Modifier.fillMaxSi
     Box(Modifier.weight(1f)) {
         Page(gap = 18, top = 16) {
             BackTitle(if (simulate) "Simulazione" else if (saved == null) "Nuovo gioco" else "Modifica gioco", { m.back() }) {
-                // Stesse icone e stesso ordine dello swipe: imbustato a sinistra, elimina a destra.
+                // Stesse icone dello swipe.
                 if (saved != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionIcon(Icons.SLEEVE, "Imbustato: scala ${d.total.it()} sleeves", C.felt, { m.useDraft() })
                     ActionIcon(Icons.TRASH, "Elimina il gioco", C.missing) { m.swipe(saved, used = false) }
