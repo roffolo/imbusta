@@ -168,9 +168,9 @@ class AppTest {
         assertEquals("uno scorrimento breve non fa nulla", 4, store.read()!!.games.size)
 
         ui.onNodeWithText("Wingspan").performTouchInput { swipe(center, center - androidx.compose.ui.geometry.Offset(400f, 0f)) }
-        saved { it.games.size == 3 && it.formats[5].stock == 38 }
+        saved { it.games.size == 3 && it.formats[6].stock == 38 }
         ui.onNodeWithText("Terraforming Mars").performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(400f, 0f)) }
-        saved { it.games.size == 2 && it.formats[9].stock == 420 }
+        saved { it.games.size == 2 && it.formats[10].stock == 420 }
         ui.onNodeWithText("Ultimi swipe").performScrollTo()
         shot("12-ultimi-swipe")
         ui.onNodeWithContentDescription("Annulla lo swipe di Wingspan").performScrollTo().performClick()
@@ -221,9 +221,9 @@ class AppTest {
         start(sample())
         tab("Giochi")
         drag("Wingspan", -100)
-        saved { it.games.size == 3 && it.formats[5].stock == 38 }
+        saved { it.games.size == 3 && it.formats[6].stock == 38 }
         drag("Terraforming Mars", 50, pause = 0)
-        saved { it.games.size == 2 && it.formats[9].stock == 420 }
+        saved { it.games.size == 2 && it.formats[10].stock == 420 }
         ui.onNodeWithText("Da imbustare").assertIsDisplayed()
     }
 
@@ -339,12 +339,12 @@ class AppTest {
 
         // Sul "nuovo cellulare" i dati sono diversi.
         tab("Magazzino"); tap("70 × 70"); tap("Carica 1 pack (100 sleeves)")
-        saved { it.formats[12].stock == 200 }
+        saved { it.formats[13].stock == 200 }
         scenario!!.onActivity { it.model.readImport(listOf(Uri.fromFile(file) to "prova.xlsx")) }
         waitFor { ui.onAllNodesWithText("Sostituisci e importa").fetchSemanticsNodes().isNotEmpty() }
         shot("16-importa")
         tap("Sostituisci e importa")
-        saved { it.formats[12].stock == 100 && it.games.map { g -> g.name to g.needs } == sample().games.map { g -> g.name to g.needs } }
+        saved { it.formats[13].stock == 100 && it.games.map { g -> g.name to g.needs } == sample().games.map { g -> g.name to g.needs } }
 
         file.writeText("Formato\tBustine\n45 x 68\t12\n")
         scenario!!.onActivity { it.model.readImport(listOf(Uri.fromFile(file) to "tabella.csv")) }
@@ -480,13 +480,13 @@ class AppTest {
         shot("31-formato-marche")
         ui.onNode(hasText("Gamegenic") and hasRole(androidx.compose.ui.semantics.Role.RadioButton)).performClick()
         tap("Carica 50 sleeves Gamegenic")
-        saved { it.brands(9) == listOf("Mayday" to 180, "Gamegenic" to 290) }
+        saved { it.brands(10) == listOf("Mayday" to 180, "Gamegenic" to 290) }
         ui.onNodeWithText("Annulla").performClick()
-        saved { it.brands(9) == listOf("Mayday" to 180, "Gamegenic" to 240) }
+        saved { it.brands(10) == listOf("Mayday" to 180, "Gamegenic" to 240) }
         tap("Correggi")
         field("Sleeves contate in casa").performTextReplacement("0")
         tap("Imposta Gamegenic a 0 sleeves")
-        saved { it.brands(9)[1].second == 0 }
+        saved { it.brands(10)[1].second == 0 }
         ui.onNodeWithText("Gamegenic: ne mancano 233, 5 pack da 50").assertExists()
         shot("32-marca-mancante")
     }
@@ -504,13 +504,13 @@ class AppTest {
         ui.waitForIdle()
         assertEquals(branded(), store.read())
         trash(); tap("Elimina marca")
-        saved { it.brands(9) == listOf("Mayday" to 180) && it.formats[9].stock == 240 }
+        saved { it.brands(10) == listOf("Mayday" to 180) && it.formats[10].stock == 240 }
         ui.waitForIdle()
         shot("44-marca-eliminata")
         ui.onNodeWithText("Annulla").performClick()
         saved { it == branded() }
         trash(); tap("Toglile dal magazzino"); tap("Elimina marca")
-        saved { it.brands(9) == listOf("Mayday" to 180) && it.formats[9].stock == 0 }
+        saved { it.brands(10) == listOf("Mayday" to 180) && it.formats[10].stock == 0 }
     }
 
     @Test fun aggiungeModificaETogliUnaMarca() {
@@ -604,7 +604,7 @@ class AppTest {
         field("Sleeves in casa").performScrollTo().performTextInput("50")
         shot("56-formato-compilato")
         tap("Crea formato")
-        val made = saved { it.formats.size == 19 }.formats.last()
+        val made = saved { it.formats.size == 19 }.formats.first { it.title == "Tarocchi" }
         assertEquals(listOf("88 × 126 Tarocchi", 50), listOf(made.name, made.stock))
         ui.waitForIdle()
         shot("57-formato-creato")
@@ -612,13 +612,13 @@ class AppTest {
         field("Nome del formato").performTextReplacement("Grandi")
         shot("58-modifica-formato")
         tap("Salva modifiche")
-        saved { it.formats.last().name == "88 × 126 Grandi" }
+        saved { it.formats.any { f -> f.name == "88 × 126 Grandi" } }
         ui.waitForIdle()
         assertTrue(shown("Formato modificato"))
         icon("Elimina formato"); tap("Elimina formato")
         saved { it == sample() }
         ui.onNodeWithText("Annulla").performClick()
-        saved { it.formats.last().name == "88 × 126 Grandi" }
+        saved { it.formats.any { f -> f.name == "88 × 126 Grandi" } }
         // Annullando la creazione dalla scheda, la scheda si chiude.
         tap("Formato")
         field("Larghezza in millimetri").performTextInput("30")
@@ -677,7 +677,7 @@ class AppTest {
         field("Sleeves 50 × 100 necessarie").performScrollTo().performTextInput("30")
         shot("64-gioco-con-formato-nuovo")
         tap("Riserva 30 sleeves")
-        saved { d -> d.games.last().needs == mapOf(d.formats.last().id to 30) }
+        saved { d -> d.games.last().needs == mapOf(d.formats.first { it.name == "50 × 100" }.id to 30) && d.formats.map { it.id } == d.formats.bySize().map { it.id } }
     }
 
     @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun formatiConSchermoPiccolo() {

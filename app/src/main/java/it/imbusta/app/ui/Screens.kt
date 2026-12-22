@@ -172,7 +172,6 @@ private fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnS
 fun Dashboard(m: AppModel) {
     val all = m.data.status()
     val low = all.filter { it.needsAttention }
-        .sortedWith(compareBy({ if (it.free <= 0) 0 else if (it.partlyOut) 1 else 2 }, { it.free }))
     // Una marca può essere finita anche in un formato sopra la soglia.
     val under = low.all { it.level != Level.OK }
     val packs = all.sumOf { it.packsToBuy }

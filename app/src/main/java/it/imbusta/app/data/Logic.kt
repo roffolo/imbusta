@@ -192,17 +192,9 @@ fun AppData.removeFormat(formatId: String): AppData {
 
 fun AppData.missingDefaults(): List<SleeveFormat> = defaultFormats().filter { formats.same(it) == null }
 
-/** Rimette i formati di base che mancano, vuoti e al loro posto. Quelli presenti non si toccano. */
-fun AppData.restoreDefaults(): AppData {
-    val order = defaultFormats()
-    val next = formats.toMutableList()
-    missingDefaults().forEach { f ->
-        val before = order.take(order.indexOf(f))
-        val at = next.indexOfLast { before.same(it) != null } + 1
-        next.add(at, next.withId(f))
-    }
-    return copy(formats = next)
-}
+/** Rimette i formati di base che mancano, vuoti. Quelli presenti non si toccano. */
+fun AppData.restoreDefaults(): AppData =
+    copy(formats = missingDefaults().fold(formats) { all, f -> all + all.withId(f) }.bySize())
 
 // --- marche ---
 

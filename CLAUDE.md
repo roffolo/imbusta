@@ -20,8 +20,8 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 ## Regole del dominio
 
 - 18 formati di base (`defaultFormats()` in `Model.kt`). Gli id (`57_5x89`, `63_5x88_perfect`) stanno
-  nei dati salvati: non cambiarli. Un formato di base nuovo va in fondo: `Backup.decode` lo aggiunge a chi ha già
-  l'app, ma non riporta quelli eliminati (`AppData.offered` ricorda quali sono già stati proposti).
+  nei dati salvati: non cambiarli. Un formato di base nuovo va al suo posto per dimensione e in
+  `laterFormats`: `Backup.decode` lo aggiunge a chi ha già l'app, ma non riporta quelli eliminati (`AppData.offered` ricorda quali sono già stati proposti).
 - Tutti i formati si creano, modificano ed eliminano, anche quelli di base; l'ultimo rimasto no. Due formati
   della stessa misura devono avere nomi diversi (`SleeveFormat.title`). Il lato corto è sempre il primo.
 - Eliminando un formato sparisce anche dai giochi; chi usava solo quello sparisce. "Ripristina" rimette vuoti
@@ -33,7 +33,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 - Le esportazioni fino alla 1.4.4 hanno le soglie nella tabella del magazzino e si devono poter importare ancora:
   `app/src/test/resources/esportazione-1.4.4.csv` è un file vero di allora, non rigenerarlo.
 - Importando un'esportazione, un formato vuoto che il file non elenca sparisce perché era stato eliminato. Quelli di
-  `laterFormats` (dal 17° in poi) no, a meno che il file li segni come "Eliminato": le versioni prima non li avevano.
+  `laterFormats` no, a meno che il file li segni come "Eliminato": le versioni prima non li avevano.
 - Una tabella scritta a mano (senza colonna Tipo) aggiorna solo le quantità e non crea formati.
 - Avvisi importati come accesi ma senza permesso di Android: restano spenti e si chiede il permesso.
 - 1 pack = 100 sleeves (`PACK`); ogni marca ha la sua misura (`Brand.pack`).
@@ -92,6 +92,8 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - La "i" in dashboard e magazzino apre la legenda. La voce sulle marche c'è solo per chi le usa.
 - Senza marche l'app resta com'era, a parte il bottone "Aggiungi una marca" nella scheda formato.
 - Nessun bottone "Carica pack" o "Scala" in dashboard: si apre il formato.
+- I formati si vedono sempre per dimensione (`bySize()`): lato corto, poi lato lungo, poi nome. Li ordina
+  `AppModel.update`, e le schermate seguono `data.formats`. Vale anche per l'elenco sotto soglia della dashboard.
 - Magazzino: la legenda fa da filtro, più voci insieme (vale almeno una). Nessun ordinamento.
 - Giochi: ricerca, bottone "Filtra" per formato, ordinamento. Toccando il gioco lo si modifica; niente matita.
 - Swipe: a sinistra "Imbustato", a destra "Elimina", solo l'etichetta e l'icona, senza quantità. Sopra

@@ -132,7 +132,7 @@ class TransferTest {
             assertEquals("sullo stesso telefono non si duplica nulla", data.view(), move(data, kind, data.formats).applyTo(data).view())
             val back = read.applyTo(sample())
             assertTrue("un formato con sleeves non sparisce", back.formats.any { it.id == "70x70" })
-            assertEquals(back, Backup.decode(Backup.encode(back)))
+            assertEquals(back.copy(formats = back.formats.bySize()), Backup.decode(Backup.encode(back)))
         }
         val general = data.copy(customThresholds = false)
         assertFalse(move(general, FileKind.CSV).applyTo(sample()).customThresholds)

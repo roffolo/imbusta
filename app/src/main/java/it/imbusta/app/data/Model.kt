@@ -94,12 +94,13 @@ data class AppData(
 
 const val PERFECT = "Perfect Size"
 
-/** I formati di base. Si possono modificare ed eliminare come gli altri. */
+/** I formati di base, per dimensione. Si possono modificare ed eliminare come gli altri. */
 fun defaultFormats(): List<SleeveFormat> = listOf(
     SleeveFormat("41x63", 41.0, 63.0),
     SleeveFormat("43x65", 43.0, 65.0),
     SleeveFormat("45x68", 45.0, 68.0),
     SleeveFormat("50x75", 50.0, 75.0),
+    SleeveFormat("54x80", 54.0, 80.0),
     SleeveFormat("56x87", 56.0, 87.0),
     SleeveFormat("57_5x89", 57.5, 89.0),
     SleeveFormat("59x86", 59.0, 86.0),
@@ -110,11 +111,13 @@ fun defaultFormats(): List<SleeveFormat> = listOf(
     SleeveFormat("65x100", 65.0, 100.0),
     SleeveFormat("70x70", 70.0, 70.0),
     SleeveFormat("70x120", 70.0, 120.0),
+    SleeveFormat("75x105", 75.0, 105.0),
     SleeveFormat("80x120", 80.0, 120.0),
     SleeveFormat("92x146", 92.0, 146.0),
-    SleeveFormat("54x80", 54.0, 80.0),
-    SleeveFormat("75x105", 75.0, 105.0),
 )
 
 /** I formati di base arrivati dopo la 1.4.5: le esportazioni di allora non li contengono, ma non perché eliminati. */
-val laterFormats: Set<String> = defaultFormats().drop(16).map { it.id }.toSet()
+val laterFormats: Set<String> = setOf("54x80", "75x105")
+
+/** L'ordine in cui si vedono ovunque: lato corto, lato lungo, poi quello senza nome e gli altri in ordine alfabetico. */
+fun List<SleeveFormat>.bySize() = sortedWith(compareBy({ it.width }, { it.height }, { it.title.lowercase() }))

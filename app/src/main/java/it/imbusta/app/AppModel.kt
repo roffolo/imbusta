@@ -91,8 +91,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         saves.close()
     }
 
-    private fun update(next: AppData, notify: Boolean = true) {
+    private fun update(changed: AppData, notify: Boolean = true) {
         val before = data
+        // Creando, modificando o importando un formato l'ordine può cambiare: si rimette a posto qui, per tutte le schermate.
+        val next = changed.copy(formats = changed.formats.bySize())
         data = next
         store.latest = next
         // Un formato può sparire: filtri e gioco in corso non devono più nominarlo.

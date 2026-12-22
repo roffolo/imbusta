@@ -229,9 +229,10 @@ class LogicTest {
     @Test fun iDatiDiPrimaRicevonoIlFormatoNuovo() {
         val before = sample().let { d -> d.copy(formats = d.formats.filter { it.id !in listOf("92x146", "54x80", "75x105") }) }
         val after = Backup.decode(old(before))
-        assertEquals(listOf("92x146", "54x80", "75x105"), after.formats.takeLast(3).map { it.id })
-        assertEquals(0, after.formats.takeLast(3).sumOf { it.stock })
-        assertEquals(before.formats, after.formats.dropLast(3))
+        val added = after.formats - before.formats.toSet()
+        assertEquals(listOf("54x80", "75x105", "92x146"), added.map { it.id })
+        assertEquals(0, added.sumOf { it.stock })
+        assertEquals(before.formats, after.formats - added.toSet())
         assertEquals(before.games, after.games)
     }
 
@@ -241,7 +242,7 @@ class LogicTest {
             d.copy(formats = d.formats.filter { it.id !in laterFormats } + sized("mio", 54.0, 80.0, "").copy(stock = 40), offered = d.offered - laterFormats)
         }
         val after = Backup.decode(Backup.encode(before))
-        assertEquals(before.formats + defaultFormats().last(), after.formats)
+        assertEquals((before.formats + defaultFormats().first { it.id == "75x105" }).bySize(), after.formats)
         assertEquals(40, after.formats.first { it.id == "mio" }.stock)
     }
 
@@ -263,7 +264,7 @@ class LogicTest {
         val d = sample().removeFormat("70x70")
         assertEquals(d, Backup.decode(Backup.encode(d)))
         val unseen = d.copy(offered = d.offered - "70x70")
-        assertEquals("uno mai proposto invece arriva", "70x70", Backup.decode(Backup.encode(unseen)).formats.last().id)
+        assertEquals("uno mai proposto invece arriva", "70x70", (Backup.decode(Backup.encode(unseen)).formats.map { it.id } - unseen.formats.map { it.id }.toSet()).single())
     }
 
     @Test fun soglieGeneraliOPersonalizzate() {
@@ -272,6 +273,14 @@ class LogicTest {
         val general = d.copy(customThresholds = false)
         assertEquals(listOf(Level.LOW, 100), general.of("70x120").let { listOf(it.level, it.threshold) })
         assertEquals("le soglie scritte non si perdono", d, general.copy(customThresholds = true))
+    }
+
+    @Test fun formatiSemprePerDimensione() {
+        assertEquals("i formati di base nascono in ordine", defaultFormats(), defaultFormats().bySize())
+        val mixed = listOf(sized("a", 126.0, 88.0, ""), sized("b", 63.5, 88.0, "Zeta"), sized("c", 63.5, 88.0, ""), sized("d", 63.5, 88.0, "alfa"), sized("e", 9.5, 200.0, ""), sized("f", 63.5, 70.0, ""))
+        assertEquals("efcdba", mixed.bySize().joinToString("") { it.id })
+        val d = AppData(formats = defaultFormats().shuffled(java.util.Random(1)))
+        assertEquals("anche i dati già salvati", defaultFormats(), Backup.decode(Backup.encode(d)).formats)
     }
 
     @Test fun problemiDiUnFormato() {
@@ -288,9 +297,9 @@ class LogicTest {
     @Test fun modificareUnFormatoConservaTuttoIlResto() {
         val d = branded()
         val after = d.editFormat("63_5x88", 90.0, 64.0, "Mie")
-        val f = after.formats[9]
+        val f = after.formats[10]
         assertEquals("64 × 90 Mie", f.name)
-        assertEquals(d.formats[9].copy(width = 64.0, height = 90.0, title = "Mie"), f)
+        assertEquals(d.formats[10].copy(width = 64.0, height = 90.0, title = "Mie"), f)
         assertEquals(d.gameStatus(), after.gameStatus())
         assertEquals("il Perfect non ha più un gemello", "63,5×88", after.of("63_5x88_perfect").label)
     }
@@ -319,9 +328,9 @@ class LogicTest {
         val d = sample().removeFormat("41x63").removeFormat("70x70").editFormat("56x87", 56.0, 88.0, "")
         assertEquals(listOf("41 × 63", "56 × 87", "70 × 70"), d.missingDefaults().map { it.name })
         val after = d.restoreDefaults()
-        assertEquals(defaultFormats().map { it.name }.toMutableList().apply { add(5, "56 × 88") }, after.formats.map { it.name })
+        assertEquals(defaultFormats().map { it.name }.toMutableList().apply { add(6, "56 × 88") }, after.formats.map { it.name })
         assertEquals("id tutti diversi", 19, after.formats.map { it.id }.toSet().size)
-        assertEquals(listOf(0, 0), listOf(after.formats[0].stock, after.formats[4].stock))
+        assertEquals(listOf(0, 0), listOf(after.formats[0].stock, after.formats[5].stock))
         assertEquals("quello modificato tiene le sue sleeves", 180, after.of("56x87").stock)
         assertEquals("41x63", after.formats[0].id)
         assertTrue(after.missingDefaults().isEmpty())

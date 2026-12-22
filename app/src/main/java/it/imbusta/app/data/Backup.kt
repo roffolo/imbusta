@@ -44,7 +44,7 @@ object Backup {
         val offered = if (old) ids else data.offered
         val added = defaultFormats().filter { it.id !in offered && it.id !in ids && formats.same(it) == null }
         return data.copy(
-            formats = formats + added,
+            formats = (formats + added).bySize(),
             offered = offered + defaultFormats().map { it.id },
             customThresholds = if (old) formats.any { it.threshold != null } else data.customThresholds,
         )
