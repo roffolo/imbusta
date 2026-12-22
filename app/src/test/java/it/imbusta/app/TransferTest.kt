@@ -131,6 +131,19 @@ class TransferTest {
         assertFalse(Transfer.decode(Transfer.encode(general, FileKind.CSV), formats).applyTo(sample()).customThresholds)
     }
 
+    @Test fun formatiModificatiConMarcheNelFile() {
+        val data = branded().editFormat("63_5x88", 64.0, 89.0, "Standard").editFormat("56x87", 56.0, 88.0, "")
+            .let { it.copy(formats = it.formats + sized("mio", 88.0, 126.0, "Tarocchi").copy(brands = listOf(Brand("u", "Ultimate Guard", 50, 60)))) }
+        fun AppData.view() = formats.map { f -> listOf(f.name, f.stock, f.threshold, f.brands.map { Triple(it.name, it.stock, it.pack) }) }.toSet() to
+            games.map { g -> g.name to formats.filter { it.id in g.needs }.map { f -> Triple(f.name, g.needs[f.id], f.brands.firstOrNull { it.id == g.brandIn(f) }?.name) }.toSet() }
+        FileKind.entries.forEach { kind ->
+            val bytes = Transfer.encode(data, kind)
+            assertEquals("$kind su un cellulare nuovo", data.view(), Transfer.decode(bytes, formats).applyTo(AppData()).view())
+            assertEquals("$kind sullo stesso", data.view(), Transfer.decode(bytes, data.formats).applyTo(data).view())
+        }
+        java.io.File("build/scambio").apply { mkdirs() }.resolve("modificati.csv").writeBytes(Transfer.encode(data, FileKind.CSV))
+    }
+
     @Test fun esportazioniDiPrima() {
         val old = Transfer.encode(sample(), FileKind.CSV).decodeToString()
             .replace("Soglia generale;Personalizzata", "Soglia generale;").lines().filter { "92 x 146" !in it }.joinToString("\n")
