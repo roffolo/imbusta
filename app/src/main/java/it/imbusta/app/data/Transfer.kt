@@ -17,11 +17,64 @@ enum class FileKind(val label: String, val extension: String, val mime: String) 
     EXCEL("Excel", "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
 }
 
+/** Le due metà di un'esportazione: quello che si ha e come è impostata l'app. */
+enum class Part(val label: String, private val file: String) {
+    DATA("Magazzino", "imbusta"),
+    OPTIONS("Opzioni", "imbusta-opzioni");
+
+    fun fileName(kind: FileKind, day: LocalDate = LocalDate.now()) = "$file-$day.${kind.extension}"
+}
+
+/** Le opzioni lette da un file; null = il file non ne parla e resta quella di questo telefono. */
+data class Options(
+    val custom: Boolean? = null,
+    val baseThreshold: Int? = null,
+    /** Misura e nome del formato con la sua soglia. Si cerca il formato solo dopo aver importato il magazzino. */
+    val limits: List<Pair<SleeveFormat, Int>> = emptyList(),
+    val buyAtZero: Boolean? = null,
+    val notify: Boolean? = null,
+) {
+    fun applyTo(data: AppData): AppData {
+        val found = limits.mapNotNull { (f, n) -> data.formats.matching(f)?.let { it.id to n } }.toMap()
+        return data.copy(
+            // Un'esportazione elenca tutte le soglie proprie: chi non c'è usa la generale.
+            formats = data.formats.map { f -> if (f.id in found || custom != null) f.copy(threshold = found[f.id]) else f },
+            customThresholds = custom ?: data.customThresholds,
+            baseThreshold = baseThreshold ?: data.baseThreshold,
+            buyAtZero = buyAtZero ?: data.buyAtZero,
+            notify = notify ?: data.notify,
+        )
+    }
+
+    /** I formati con una soglia che in [data] non esistono. */
+    fun missingIn(data: AppData): List<String> = limits.map { it.first }.filter { data.formats.matching(it) == null }.map { it.name }
+}
+
+/** Quello che si sta per importare, da uno o più file. [files] dice da quale file viene ogni parte. */
+data class Incoming(val data: Imported? = null, val options: Options? = null, val files: Map<Part, String> = emptyMap()) {
+    /** Le esportazioni di prima della 1.4.5 hanno già le soglie, le tabelle scritte a mano non c'entrano con le opzioni. */
+    val lacksOptions get() = options == null && data?.games != null && data.baseThreshold == null
+
+    fun applyTo(to: AppData): AppData = (data?.applyTo(to) ?: to).let { options?.applyTo(it) ?: it }
+
+    fun named(file: String) = copy(files = buildMap {
+        if (data != null) put(Part.DATA, file)
+        if (options != null) put(Part.OPTIONS, file)
+    })
+
+    operator fun plus(other: Incoming): Incoming {
+        if (data != null && other.data != null) throw TransferException("Hai scelto due file di magazzino e giochi: scegline uno solo.")
+        if (options != null && other.options != null) throw TransferException("Hai scelto due file di opzioni: scegline uno solo.")
+        return Incoming(data ?: other.data, options ?: other.options, files + other.files)
+    }
+}
+
 /**
- * Quello che si è letto da un file. [games] null = il file ha solo quantità, quindi giochi e soglie
+ * Magazzino e giochi letti da un file. [games] null = il file ha solo quantità, quindi giochi e soglie
  * di questo telefono non si toccano. [brands] sono le marche lette, per formato; [created] i formati che
  * su questo telefono non ci sono. [custom] dice se valgono le soglie dei formati, null = il file viene da
- * una versione che non lo scriveva.
+ * una versione che non lo scriveva. [complete] = il file elenca tutti i formati, quindi quelli che mancano erano
+ * stati eliminati.
  */
 data class Imported(
     val stock: Map<String, Int>,
@@ -31,6 +84,7 @@ data class Imported(
     val brands: Map<String, List<Brand>> = emptyMap(),
     val created: List<SleeveFormat> = emptyList(),
     val custom: Boolean? = null,
+    val complete: Boolean = false,
 ) {
     val formatIds: Set<String> get() = stock.keys + brands.keys + created.map { it.id }
 
@@ -58,13 +112,15 @@ data class Imported(
 
     /** I formati vuoti che un'esportazione non contiene erano stati eliminati: spariscono anche qui. */
     private fun kept(formats: List<SleeveFormat>) =
-        if (custom == null || formatIds.isEmpty()) formats
+        if (!complete || formatIds.isEmpty()) formats
         else formats.filter { it.id in formatIds || it.stock != 0 || it.brands.isNotEmpty() }
 }
 
 /**
- * Esporta e importa tutto in una sola tabella, uguale per CSV ed Excel:
- * una riga per formato, una per ogni marca, una per ogni formato usato da un gioco, una per la soglia generale.
+ * Esporta e importa due tabelle, uguali per CSV (due file) ed Excel (due fogli).
+ * Magazzino: una riga per formato, una per ogni marca, una per ogni formato usato da un gioco.
+ * Opzioni: una riga per opzione e una per ogni formato con una soglia sua.
+ * Fino alla 1.4.4 le soglie stavano nella prima tabella: si leggono ancora.
  * Le colonne delle marche ci sono solo se qualche formato è diviso per marca.
  */
 object Transfer {
@@ -81,53 +137,117 @@ object Transfer {
     private const val ROW_GAME = "Gioco"
     private const val ROW_BASE = "Soglia generale"
 
-    // Nella riga della soglia generale, sotto Nome: quale delle due vale.
+    private const val OPTION = "Opzione"
+    private const val VALUE = "Valore"
+    private const val OPTION_LIMIT = "Soglia"
+    private const val OPTION_FORMAT_LIMIT = "Soglia per formato"
+    private const val OPTION_STOCK = "Tieni sempre una scorta"
+    private const val OPTION_NOTIFY = "Avvisami sul telefono"
+
     private const val LIMIT_BASE = "Generale"
     private const val LIMIT_CUSTOM = "Personalizzata"
 
     private val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
-    fun encode(data: AppData, kind: FileKind, zone: ZoneId = ZoneId.systemDefault()): ByteArray {
+    /** Il contenuto di ogni file da salvare: con Excel le due parti stanno nello stesso. */
+    fun encode(data: AppData, kind: FileKind, parts: Set<Part> = Part.entries.toSet(), zone: ZoneId = ZoneId.systemDefault()): Map<Part, ByteArray> {
+        val tables = Part.entries.filter { it in parts }.associateWith { if (it == Part.DATA) dataRows(data, zone) else optionRows(data) }
+        return when (kind) {
+            FileKind.CSV -> tables.mapValues { Csv.write(it.value) }
+            FileKind.EXCEL -> if (tables.isEmpty()) emptyMap() else mapOf(
+                tables.keys.first() to Xlsx.write(tables.map { (part, rows) ->
+                    Xlsx.Sheet(part.label, if (part == Part.DATA) listOf(18, 34, 24, 10, 22, 24, 16) else listOf(28, 24, 18), rows)
+                }),
+            )
+        }
+    }
+
+    private fun dataRows(data: AppData, zone: ZoneId) = buildList<List<Any?>> {
         val branded = data.formats.any { it.brands.isNotEmpty() }
-        val rows = buildList<List<Any?>> {
-            fun row(vararg cells: Any?, brand: Brand? = null, pack: Int? = null) =
-                add(if (branded) cells.toList() + listOf(brand?.name, pack) else cells.toList())
-            add(listOf(TYPE, NAME, FORMAT, COUNT, LIMIT, ADDED) + if (branded) listOf(BRAND, PACK_SIZE) else emptyList())
+        fun row(vararg cells: Any?, brand: Brand? = null, pack: Int? = null) =
+            add(if (branded) cells.toList() + listOf(brand?.name, pack) else cells.toList())
+        add(listOf(TYPE, NAME, FORMAT, COUNT, ADDED) + if (branded) listOf(BRAND, PACK_SIZE) else emptyList())
+        data.formats.forEach { f ->
+            row(ROW_FORMAT, null, sizeText(f), f.stock, null)
+            f.brands.forEach { row(ROW_FORMAT, null, sizeText(f), it.stock, null, brand = it, pack = it.pack) }
+        }
+        data.games.forEach { g ->
+            val added = stamp.format(Instant.ofEpochMilli(g.addedAt).atZone(zone))
             data.formats.forEach { f ->
-                row(ROW_FORMAT, null, sizeText(f), f.stock, f.threshold, null)
-                f.brands.forEach { row(ROW_FORMAT, null, sizeText(f), it.stock, null, null, brand = it, pack = it.pack) }
-            }
-            data.games.forEach { g ->
-                val added = stamp.format(Instant.ofEpochMilli(g.addedAt).atZone(zone))
-                data.formats.forEach { f ->
-                    g.needs[f.id]?.let { n ->
-                        val brand = g.brandIn(f)
-                        row(ROW_GAME, g.name, sizeText(f), n, null, added, brand = f.brands.firstOrNull { it.id == brand })
-                    }
+                g.needs[f.id]?.let { n ->
+                    val brand = g.brandIn(f)
+                    row(ROW_GAME, g.name, sizeText(f), n, added, brand = f.brands.firstOrNull { it.id == brand })
                 }
             }
-            row(ROW_BASE, if (data.customThresholds) LIMIT_CUSTOM else LIMIT_BASE, null, null, data.baseThreshold, null)
         }
-        return when (kind) {
-            FileKind.CSV -> Csv.write(rows)
-            FileKind.EXCEL -> Xlsx.write(rows)
-        }
+    }
+
+    private fun optionRows(data: AppData): List<List<Any?>> {
+        fun yes(on: Boolean) = if (on) "Sì" else "No"
+        return listOf(
+            listOf(OPTION, FORMAT, VALUE),
+            listOf(OPTION_LIMIT, null, if (data.customThresholds) LIMIT_CUSTOM else LIMIT_BASE),
+            listOf(ROW_BASE, null, data.baseThreshold),
+        ) + data.formats.filter { it.threshold != null }.map { listOf(OPTION_FORMAT_LIMIT, sizeText(it), it.threshold) } + listOf(
+            listOf(OPTION_STOCK, null, yes(data.buyAtZero)),
+            listOf(OPTION_NOTIFY, null, yes(data.notify)),
+        )
     }
 
     private fun sizeText(f: SleeveFormat) = "${mm(f.width)} x ${mm(f.height)} ${f.title}".trim()
 
-    fun decode(bytes: ByteArray, formats: List<SleeveFormat>, zone: ZoneId = ZoneId.systemDefault(), now: Long = System.currentTimeMillis()): Imported {
+    fun decode(bytes: ByteArray, formats: List<SleeveFormat>, zone: ZoneId = ZoneId.systemDefault(), now: Long = System.currentTimeMillis()): Incoming {
         fun starts(vararg b: Int) = bytes.size >= b.size && b.indices.all { bytes[it] == b[it].toByte() }
-        val rows = when {
+        val tables = when {
             starts(0x50, 0x4B) -> Xlsx.read(bytes)
             starts(0xD0, 0xCF, 0x11, 0xE0) -> throw TransferException("Questo è un vecchio file .xls: aprilo in Excel e salvalo come .xlsx o CSV.")
             else -> {
                 val text = decodeText(bytes)
                 if (text.trimStart().startsWith("{")) throw TransferException("I file JSON non si usano più: serve un file CSV o Excel.")
-                Csv.read(text)
+                listOf(Csv.read(text))
+            }
+        }.filter { rows -> rows.any { row -> row.any(String::isNotBlank) } }
+        val options = tables.firstOrNull(::isOptions)
+        // Degli altri fogli conta solo il primo.
+        val data = tables.firstOrNull { !isOptions(it) }
+        if (options == null && data == null) throw TransferException("Il file è vuoto.")
+        return Incoming(data?.let { Reader(formats, zone, now).read(it) }, options?.let(::readOptions))
+    }
+
+    private fun isOptions(rows: List<List<String>>) = rows.any { column(it, OPTION) >= 0 && column(it, VALUE) >= 0 }
+
+    private fun readOptions(rows: List<List<String>>): Options {
+        val headerAt = rows.indexOfFirst { column(it, OPTION) >= 0 && column(it, VALUE) >= 0 }
+        val (option, size, value) = listOf(OPTION, FORMAT, VALUE).map { column(rows[headerAt], it) }
+        var read = Options()
+        val seen = HashSet<Any>()
+        rows.forEachIndexed { i, cells ->
+            fun cell(at: Int) = cells.getOrElse(at) { "" }.trim()
+            fun fail(why: String): Nothing = throw TransferException("Opzioni, riga ${i + 1}: $why")
+            val name = cell(option)
+            val text = cell(value)
+            if (i <= headerAt || cells.all(String::isBlank)) return@forEachIndexed
+            fun wrong(): Nothing = fail(if (text.isEmpty()) "manca il valore." else "\"${text.take(30)}\" non è un valore valido per \"${name.take(30)}\".")
+            fun limit() = (number(text) ?: wrong()).also { if (it !in 0..MAX_STOCK) fail("la soglia deve essere tra 0 e $MAX_STOCK.") }
+            fun yes() = when (text.lowercase()) { "sì", "si", "si'" -> true; "no" -> false; else -> wrong() }
+            val key: Any = if (!name.equals(OPTION_FORMAT_LIMIT, ignoreCase = true)) name.lowercase() else parse(cell(size))
+                ?: fail(if (cell(size).isEmpty()) "manca il formato." else "\"${cell(size).take(30)}\" non è un formato valido.")
+            if (!seen.add(key)) fail("${if (key is SleeveFormat) "la soglia di ${key.name}" else "\"${name.take(30)}\""} compare due volte.")
+            read = when {
+                key is SleeveFormat -> read.copy(limits = read.limits + (key to limit()))
+                key == OPTION_LIMIT.lowercase() -> read.copy(custom = when (text.lowercase()) {
+                    LIMIT_CUSTOM.lowercase() -> true
+                    LIMIT_BASE.lowercase() -> false
+                    else -> wrong()
+                })
+                key == ROW_BASE.lowercase() -> read.copy(baseThreshold = limit())
+                key == OPTION_STOCK.lowercase() -> read.copy(buyAtZero = yes())
+                key == OPTION_NOTIFY.lowercase() -> read.copy(notify = yes())
+                else -> fail("l'opzione \"${name.take(30)}\" non esiste.")
             }
         }
-        return Reader(formats, zone, now).read(rows)
+        if (seen.isEmpty()) throw TransferException("Il file delle opzioni non contiene righe da importare.")
+        return read
     }
 
     /** Excel in italiano salva i CSV in Windows-1252, quasi tutti gli altri programmi in UTF-8. */
@@ -144,14 +264,29 @@ object Transfer {
         return text.removePrefix("\uFEFF")
     }
 
+    private fun column(header: List<String>, vararg names: String) =
+        header.indexOfFirst { h -> names.any { it.equals(h.trim(), ignoreCase = true) } }
+
+    private val sizePattern = Regex("""^(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)(.*)$""", RegexOption.IGNORE_CASE)
+
+    private fun parse(text: String): SleeveFormat? {
+        val (w, h, rest) = sizePattern.find(text.trim())?.destructured ?: return null
+        return sized("", w.replace(',', '.').toDouble(), h.replace(',', '.').toDouble(), rest.trim().take(MAX_FORMAT_NAME))
+    }
+
+    private fun number(text: String): Int? {
+        val clean = text.replace('−', '-').filterNot { it.isWhitespace() || it == '\u00A0' }
+        val plain = if (Regex("""-?\d{1,3}(\.\d{3})+""").matches(clean)) clean.replace(".", "") else clean.replace(',', '.')
+        val value = plain.toDoubleOrNull() ?: return null
+        return if (value % 1.0 == 0.0 && value in -1e9..1e9) value.toInt() else null
+    }
+
     private class Reader(known: List<SleeveFormat>, private val zone: ZoneId, private val now: Long) {
         private val formats = known.toMutableList()
         private val created = ArrayList<SleeveFormat>()
-        private val sizePattern = Regex("""^(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)(.*)$""", RegexOption.IGNORE_CASE)
 
         fun read(rows: List<List<String>>): Imported {
             val filled = rows.mapIndexed { i, cells -> i + 1 to cells.map(String::trim) }.filter { (_, c) -> c.any(String::isNotEmpty) }
-            if (filled.isEmpty()) throw TransferException("Il file è vuoto.")
 
             val headerAt = filled.indexOfFirst { (_, c) -> column(c, FORMAT) >= 0 && column(c, COUNT, "Sleeve", "Bustine", "Quantità", "Quantita") >= 0 }
             val header = if (headerAt >= 0) filled[headerAt].second else {
@@ -251,30 +386,10 @@ object Transfer {
                 }
             }
             if (stock.isEmpty() && brands.isEmpty() && games.isEmpty()) throw TransferException("Il file non contiene righe da importare.")
-            return Imported(stock, limits, base, if (type >= 0) games else null, brands, created, custom)
+            return Imported(stock, limits, base, if (type >= 0) games else null, brands, created, custom, complete = type >= 0 && (limit < 0 || custom != null))
         }
 
-        private fun column(header: List<String>, vararg names: String) = header.indexOfFirst { h -> names.any { it.equals(h, ignoreCase = true) } }
-
-        private fun parse(text: String): SleeveFormat? {
-            val (w, h, rest) = sizePattern.find(text.trim())?.destructured ?: return null
-            return sized("", w.replace(',', '.').toDouble(), h.replace(',', '.').toDouble(), rest.trim().take(MAX_FORMAT_NAME))
-        }
-
-        private fun format(text: String): SleeveFormat? {
-            val read = parse(text) ?: return null
-            fun String.plain() = lowercase().replace('×', 'x')
-            val sizes = formats.filter { it.width == read.width && it.height == read.height }
-            return sizes.firstOrNull { it.title.plain() == read.title.plain() }
-                ?: sizes.firstOrNull { "perfect" in read.title.plain() && it.title == PERFECT }
-        }
-
-        private fun number(text: String): Int? {
-            val clean = text.replace('−', '-').filterNot { it.isWhitespace() || it == '\u00A0' }
-            val plain = if (Regex("""-?\d{1,3}(\.\d{3})+""").matches(clean)) clean.replace(".", "") else clean.replace(',', '.')
-            val value = plain.toDoubleOrNull() ?: return null
-            return if (value % 1.0 == 0.0 && value in -1e9..1e9) value.toInt() else null
-        }
+        private fun format(text: String) = parse(text)?.let(formats::matching)
 
         /** Riconosce anche le date riscritte da Excel, come testo italiano o come numero di giorni. */
         private fun date(text: String): Long? {
@@ -294,6 +409,14 @@ object Transfer {
             return null
         }
     }
+}
+
+/** Il formato con la misura e il nome scritti in un file. */
+private fun List<SleeveFormat>.matching(read: SleeveFormat): SleeveFormat? {
+    fun String.plain() = lowercase().replace('×', 'x')
+    val sizes = filter { it.width == read.width && it.height == read.height }
+    return sizes.firstOrNull { it.title.plain() == read.title.plain() }
+        ?: sizes.firstOrNull { "perfect" in read.title.plain() && it.title == PERFECT }
 }
 
 internal object Csv {

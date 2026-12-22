@@ -32,7 +32,8 @@ Funziona senza rete e senza account.
 - **Scorta** (dalla prossima versione): scegli se un formato a zero va ricomprato anche quando nessun gioco
   ne ha bisogno.
 - **Soglie:** una generale e, se serve, una per formato, con avviso sul telefono facoltativo.
-- **Cambio cellulare:** esporta e importa quantità, giochi e soglie in CSV o Excel.
+- **Cambio cellulare:** esporta e importa quantità, giochi e soglie in CSV o Excel. Dalla prossima versione le
+  opzioni hanno un file a parte (in Excel, un secondo foglio).
 
 ## Installazione
 
@@ -62,6 +63,18 @@ Tipo;Nome;Formato;Sleeves;Soglia;Inserito
 Magazzino;;57,5 x 89;300;50;
 Gioco;Wingspan;57,5 x 89;212;;2026-12-09 10:30:00
 Soglia generale;;;;100;
+```
+
+Dalla prossima versione le soglie passano nel file delle opzioni, che si può importare insieme all'altro o da solo.
+I file esportati prima si importano ancora:
+
+```csv
+Opzione;Formato;Valore
+Soglia;;Personalizzata
+Soglia generale;;100
+Soglia per formato;57,5 x 89;50
+Tieni sempre una scorta;;Sì
+Avvisami sul telefono;;No
 ```
 
 Con le marche (dalla prossima versione) si aggiungono le colonne `Marca` e `Sleeves per pack`. Una riga senza marca riguarda solo le sleeves senza marca:

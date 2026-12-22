@@ -325,36 +325,110 @@ class AppTest {
         start(sample())
         tab("Impostazioni"); tap("Esporta i dati")
         shot("15-esporta")
-        ui.onNodeWithText(".csv", substring = true).assertExists()
+        ui.onNodeWithText("imbusta-opzioni-", substring = true).assertExists()
         tap("Excel")
         ui.onNodeWithText(".xlsx", substring = true).assertExists()
+        assertTrue(shown("16 formati e 4 giochi") && shown("Foglio \"Opzioni\""))
+        shot("69-esporta-excel")
         ui.onNodeWithText("Salva il file").assertExists()
         ui.onNodeWithText("Annulla").performClick()
 
         val file = File(app.cacheDir, "prova.xlsx")
-        scenario!!.onActivity { it.model.export(Uri.fromFile(file), FileKind.EXCEL) }
+        scenario!!.onActivity { it.model.export(FileKind.EXCEL, Part.entries.toSet()) { Uri.fromFile(file) } }
         saved { it.lastExport != null }
 
         // Sul "nuovo cellulare" i dati sono diversi.
         tab("Magazzino"); tap("70 × 70"); tap("Carica 1 pack (100 sleeves)")
         saved { it.formats[12].stock == 200 }
-        scenario!!.onActivity { it.model.readImport(Uri.fromFile(file), "prova.xlsx") }
+        scenario!!.onActivity { it.model.readImport(listOf(Uri.fromFile(file) to "prova.xlsx")) }
         waitFor { ui.onAllNodesWithText("Sostituisci e importa").fetchSemanticsNodes().isNotEmpty() }
         shot("16-importa")
         tap("Sostituisci e importa")
         saved { it.formats[12].stock == 100 && it.games.map { g -> g.name to g.needs } == sample().games.map { g -> g.name to g.needs } }
 
         file.writeText("Formato\tBustine\n45 x 68\t12\n")
-        scenario!!.onActivity { it.model.readImport(Uri.fromFile(file), "tabella.csv") }
+        scenario!!.onActivity { it.model.readImport(listOf(Uri.fromFile(file) to "tabella.csv")) }
         waitFor { ui.onAllNodesWithText("Aggiornerà solo", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("24-importa-tabella")
         tap("Importa")
         saved { it.formats[2].stock == 12 && it.games.size == 4 }
 
         file.writeText("{\"altro\": 1}")
-        scenario!!.onActivity { it.model.readImport(Uri.fromFile(file), "prova.xlsx") }
+        scenario!!.onActivity { it.model.readImport(listOf(Uri.fromFile(file) to "prova.xlsx")) }
         waitFor { ui.onAllNodesWithText("I file JSON non si usano più: serve un file CSV o Excel.").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(4, store.read()!!.games.size)
+    }
+
+    @Test fun esportaEImportaDueCsv() {
+        start(sample().copy(buyAtZero = false, notify = true))
+        tab("Impostazioni"); tap("Esporta i dati")
+        tap("Opzioni"); tap("Magazzino e giochi")
+        shot("70-esporta-niente")
+        assertTrue(shown("Scegli almeno una cosa da esportare."))
+        tap("Annulla")
+
+        // Una cartella vera di Android, scelta come farebbe la schermata di sistema.
+        val dir = File(app.cacheDir, "cartella").apply { deleteRecursively(); mkdirs() }
+        FolderProvider.dir = dir
+        org.robolectric.Robolectric.buildContentProvider(FolderProvider::class.java).create(
+            android.content.pm.ProviderInfo().apply {
+                authority = FolderProvider.AUTHORITY; exported = true; grantUriPermissions = true
+                readPermission = android.Manifest.permission.MANAGE_DOCUMENTS; writePermission = readPermission
+            },
+        )
+        tap("Esporta i dati"); tap("Salva 2 file")
+        scenario!!.onActivity {
+            val shadow = org.robolectric.Shadows.shadowOf(it)
+            val asked = shadow.nextStartedActivityForResult
+            assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT_TREE, asked.intent.action)
+            val tree = android.provider.DocumentsContract.buildTreeDocumentUri(FolderProvider.AUTHORITY, "radice")
+            shadow.receiveResult(asked.intent, android.app.Activity.RESULT_OK, android.content.Intent().setData(tree))
+        }
+        waitFor { ui.onAllNodesWithText("2 file esportati").fetchSemanticsNodes().isNotEmpty() }
+        val files = dir.listFiles()!!.sortedBy { it.name }
+        assertEquals(listOf(Part.DATA, Part.OPTIONS).map { it.fileName(FileKind.CSV) }, files.map { it.name })
+        assertEquals(1, saved { it.lastExport != null }.let { 1 })
+
+        // Un altro cellulare: magazzino vuoto e opzioni diverse.
+        val picked = files.map { Uri.fromFile(it) to it.name }
+        scenario!!.onActivity { a ->
+            a.model.setBuyAtZero(true); a.model.setNotify(false); a.model.setLimit("70x120", null)
+            a.model.readImport(picked.take(1))
+        }
+        waitFor { ui.onAllNodesWithText("Aggiungi il file delle opzioni").fetchSemanticsNodes().isNotEmpty() }
+        shot("71-importa-senza-opzioni")
+        scenario!!.onActivity { it.model.addOptions(picked[0]) }
+        waitFor { ui.onAllNodesWithText("In questo file non ci sono le opzioni.").fetchSemanticsNodes().isNotEmpty() }
+        scenario!!.onActivity { it.model.addOptions(picked[1]) }
+        waitFor { ui.onAllNodesWithText("Soglie personalizzate, scorta e avvisi").fetchSemanticsNodes().isNotEmpty() }
+        shot("72-importa-due-file")
+        tap("Sostituisci e importa")
+        val after = saved { !it.buyAtZero && it.formats.first { f -> f.id == "70x120" }.threshold == 50 }
+        assertFalse("senza permesso gli avvisi aspettano", after.notify)
+        scenario!!.onActivity { it.model.importedWithoutNotify() }
+        ui.waitForIdle()
+        assertTrue(shown("Dati importati. Gli avvisi restano spenti"))
+        ui.onNodeWithText("Annulla").performClick()
+        saved { it.buyAtZero }
+
+        // Due volte lo stesso tipo di file, poi solo le opzioni con un formato che qui non c'è.
+        scenario!!.onActivity { it.model.readImport(listOf(picked[0], picked[0])) }
+        waitFor { ui.onAllNodesWithText("Hai scelto due file di magazzino", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        files[1].appendText("Soglia per formato;88 x 126 Tarocchi;40\r\n")
+        scenario!!.onActivity { it.model.readImport(picked.drop(1)) }
+        waitFor { ui.onAllNodesWithText("Cambierà solo le opzioni", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(shown("Salto la soglia di 88 × 126 Tarocchi: qui quel formato non c'è."))
+        shot("73-importa-solo-opzioni")
+        tap("Importa")
+        assertEquals(sample().games, saved { !it.buyAtZero }.games)
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun esportaConSchermoPiccolo() {
+        start(sample())
+        tab("Impostazioni"); tap("Esporta i dati")
+        shot("74-piccolo-esporta")
+        ui.onNodeWithText("Salva 2 file").performScrollTo().assertIsDisplayed()
+        shot("75-piccolo-esporta-fondo")
     }
 
     @Test fun ripartendoRitrovaIDatiEConservaIlFileIlleggibile() {
@@ -641,5 +715,22 @@ class AppTest {
         tab("Dashboard")
         ui.onNodeWithContentDescription("Cosa significano i colori").performClick()
         shot("42-piccolo-legenda")
+    }
+}
+
+/** Una cartella del telefono, come la offre il selettore di file di Android. */
+class FolderProvider : android.provider.DocumentsProvider() {
+    override fun onCreate() = true
+    override fun isChildDocument(parent: String, id: String) = true
+    override fun createDocument(parent: String, mime: String, name: String): String = name.also { check(File(dir, it).createNewFile()) }
+    override fun openDocument(id: String, mode: String, signal: android.os.CancellationSignal?): android.os.ParcelFileDescriptor =
+        android.os.ParcelFileDescriptor.open(File(dir, id), android.os.ParcelFileDescriptor.parseMode(mode))
+    override fun queryRoots(p: Array<out String>?) = android.database.MatrixCursor(p ?: emptyArray())
+    override fun queryDocument(id: String, p: Array<out String>?) = android.database.MatrixCursor(p ?: emptyArray())
+    override fun queryChildDocuments(id: String, p: Array<out String>?, sort: String?) = android.database.MatrixCursor(p ?: emptyArray())
+
+    companion object {
+        const val AUTHORITY = "it.imbusta.prova"
+        lateinit var dir: File
     }
 }

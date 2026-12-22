@@ -20,8 +20,8 @@ android {
         applicationId = "it.imbusta.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.4.4"
+        versionCode = 10
+        versionName = "1.4.5"
     }
     signingConfigs {
         if (!signing.isEmpty) create("release") {
@@ -45,6 +45,7 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.maxHeapSize = "2g"
+            it.maxParallelForks = 2
         }
     }
 }

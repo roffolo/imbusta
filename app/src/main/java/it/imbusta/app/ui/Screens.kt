@@ -1087,9 +1087,9 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
         Heading("Cambio cellulare")
         Card {
             val last = m.data.lastExport
-            Transfer(Icons.EXPORT, "Esporta i dati", if (last == null) "Quantità, giochi e soglie in un file" else "Ultima esportazione: ${day(last)}", onClick = askExport)
+            Transfer(Icons.EXPORT, "Esporta i dati", if (last == null) "Formati, marche, giochi e opzioni" else "Ultima esportazione: ${day(last)}", onClick = askExport)
             Rule()
-            Transfer(Icons.IMPORT, "Importa i dati", "Da un file CSV o Excel", onClick = askImport)
+            Transfer(Icons.IMPORT, "Importa i dati", "Da file CSV o Excel", onClick = askImport)
         }
     }
 }

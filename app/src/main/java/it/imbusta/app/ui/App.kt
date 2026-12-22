@@ -3,10 +3,15 @@ package it.imbusta.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,17 +26,25 @@ import androidx.compose.ui.unit.dp
 import it.imbusta.app.AppModel
 import it.imbusta.app.Message
 import it.imbusta.app.Screen
-import it.imbusta.app.data.FileKind
+import it.imbusta.app.data.*
+import it.imbusta.app.it
 import kotlinx.coroutines.delay
 
 /** Le azioni che richiedono il sistema Android. */
-class SystemActions(val export: (FileKind) -> Unit, val import: () -> Unit, val notify: (Boolean) -> Unit)
+class SystemActions(
+    val export: (FileKind, Set<Part>) -> Unit,
+    val import: () -> Unit,
+    /** Sceglie il file delle opzioni che manca all'importazione in corso. */
+    val addOptions: () -> Unit,
+    val notify: (Boolean) -> Unit,
+    /** Chiede il permesso per gli avvisi accesi da un'importazione. */
+    val notifyAfterImport: () -> Unit,
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ImbustaApp(m: AppModel, actions: SystemActions) {
-    var confirmExport by remember { mutableStateOf(false) }
-    var kind by remember { mutableStateOf(FileKind.CSV) }
+    var exporting by rememberSaveable { mutableStateOf(false) }
     MaterialTheme(colorScheme = lightColorScheme(primary = C.felt, surface = Color.White, onSurface = C.ink)) {
         val screen = m.screen
         BackHandler(screen != Screen.Dashboard && screen != Screen.Setup) { m.back() }
@@ -50,7 +63,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                         is Screen.Edit -> EditGame(m)
                         is Screen.FormatForm -> FormatForm(m, screen.id)
                         Screen.Limits -> Limits(m)
-                        Screen.Settings -> Settings(m, { confirmExport = true }, actions.import, actions.notify)
+                        Screen.Settings -> Settings(m, { exporting = true }, actions.import, actions.notify)
                     }
                 }
                 // Le pagine di dettaglio ripartono da capo ogni volta che si aprono.
@@ -71,43 +84,151 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                 else -> NavBar(screen, m::go)
             }
         }
-        if (confirmExport) TransferSheet(
-            "Esporta i dati", "Salva il file o invialo al nuovo cellulare, poi aprilo da Impostazioni, Importa i dati.",
-            exportName(kind), "${m.data.formats.size} formati con le quantità, ${games(m.data.games.size)} e le soglie", null, false, "Salva il file",
-            { confirmExport = false },
-            {
-                confirmExport = false
-                actions.export(kind)
-            },
-        ) {
-            Row(Modifier.background(C.ground, RoundedCornerShape(8.dp)).padding(3.dp)) {
-                FileKind.entries.forEach { Segment(it.label, it == kind) { kind = it } }
-            }
-        }
-        m.pendingImport?.let { (name, incoming) ->
-            val new = incoming.created.size
-            val sizes = (if (incoming.formatIds.size == 1) "1 formato" else "${incoming.formatIds.size} formati") +
-                if (new == 0) "" else if (new == 1) " (1 nuovo)" else " ($new nuovi)"
-            val full = incoming.games
-            val first = screen == Screen.Setup
-            TransferSheet(
-                "Importa i dati", "Ecco cosa contiene il file che hai scelto.", name,
-                if (full == null) "$sizes con le quantità" else "$sizes con le quantità, ${games(full.size)} e le soglie",
-                when {
-                    first -> null
-                    full == null -> "Aggiornerà solo le quantità di questi formati. Giochi e soglie restano come sono."
-                    else -> "Sostituirà formati, quantità, giochi e soglie presenti su questo cellulare."
-                },
-                full != null,
-                if (first || full == null) "Importa" else "Sostituisci e importa", m::cancelImport, m::confirmImport,
-            )
-        }
+        if (exporting) ExportSheet(m.data, { exporting = false }, actions.export)
+        m.pendingImport?.let { ImportSheet(m, it, screen == Screen.Setup, actions) }
     }
 }
 
-fun exportName(kind: FileKind): String = "imbusta-${java.time.LocalDate.now()}.${kind.extension}"
+private fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "${n.it()} $many"
 
-private fun games(n: Int) = if (n == 1) "1 gioco" else "$n giochi"
+/** "17 formati (1 tuo), 2 marche e 3 giochi" */
+private fun contents(formats: List<SleeveFormat>, brands: Collection<Brand>, games: Int, more: String? = null): String {
+    val mine = formats.count { f -> defaultFormats().none { it.name == f.name } }
+    val marks = brands.map { it.name.lowercase() }.toSet().size
+    val all = listOfNotNull(
+        count(formats.size, "formato", "formati") + if (mine == 0) "" else if (mine == 1) " (1 tuo)" else " ($mine tuoi)",
+        if (marks == 0) null else count(marks, "marca", "marche"),
+        if (games == 0) null else count(games, "gioco", "giochi"),
+        more,
+    )
+    return if (all.size == 1) all[0] else all.dropLast(1).joinToString(", ") + " e " + all.last()
+}
+
+@Composable
+private fun ExportSheet(data: AppData, close: () -> Unit, export: (FileKind, Set<Part>) -> Unit) {
+    var kind by rememberSaveable { mutableStateOf(FileKind.CSV) }
+    var withData by rememberSaveable { mutableStateOf(true) }
+    var withOptions by rememberSaveable { mutableStateOf(true) }
+    val parts = setOfNotNull(Part.DATA.takeIf { withData }, Part.OPTIONS.takeIf { withOptions })
+    val twoFiles = kind == FileKind.CSV && parts.size == 2
+    TransferSheet("Esporta i dati", if (twoFiles) "Salva 2 file" else "Salva il file", close, {
+        if (parts.isNotEmpty()) {
+            close()
+            export(kind, parts)
+        }
+    }) {
+        Row(Modifier.background(C.ground, RoundedCornerShape(8.dp)).padding(3.dp)) {
+            FileKind.entries.forEach { Segment(it.label, it == kind) { kind = it } }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            fun file(part: Part) = if (kind == FileKind.EXCEL) "Foglio \"${part.label}\"" else part.fileName(kind)
+            PartCard(
+                "Magazzino e giochi", contents(data.formats, data.formats.flatMap { it.brands }, data.games.size), file(Part.DATA),
+                Modifier.toggleable(withData, role = Role.Checkbox) { withData = it },
+            ) { CheckMark(withData) }
+            PartCard(
+                "Opzioni", (if (data.customThresholds) "Soglie personalizzate" else "Soglia generale") + ", scorta e avvisi", file(Part.OPTIONS),
+                Modifier.toggleable(withOptions, role = Role.Checkbox) { withOptions = it },
+            ) { CheckMark(withOptions) }
+        }
+        val later = "sul nuovo cellulare da Impostazioni, Importa i dati."
+        T(
+            when {
+                parts.isEmpty() -> "Scegli almeno una cosa da esportare."
+                twoFiles -> "Scegli una cartella, per esempio Documenti, e li salvo insieme. Sul nuovo cellulare selezionali tutti e due."
+                kind == FileKind.EXCEL -> "Un solo file, ${parts.min().fileName(kind)}. Aprilo $later"
+                else -> "Aprilo $later"
+            },
+            size = 15, weight = if (parts.isEmpty()) 600 else 400, color = if (parts.isEmpty()) C.missing else C.muted,
+        )
+    }
+}
+
+@Composable
+private fun ImportSheet(m: AppModel, incoming: Incoming, first: Boolean, actions: SystemActions) {
+    val read = incoming.data
+    val full = read?.games != null
+    val options = incoming.options
+    val replaces = full && !first
+    TransferSheet("Importa i dati", if (replaces) "Sostituisci e importa" else "Importa", m::cancelImport, {
+        if (m.confirmImport()) actions.notifyAfterImport()
+    }) {
+        T(if (incoming.files.values.toSet().size == 1) "Ecco cosa ho trovato nel file che hai scelto." else "Ecco cosa ho trovato nei file che hai scelto.", color = C.muted)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val done: @Composable () -> Unit = { Icon(Icons.CHECK, C.felt, stroke = 2.8f) }
+            if (read != null) PartCard(
+                if (full) "Magazzino e giochi" else "Magazzino",
+                contents(
+                    (m.data.formats + read.created).filter { it.id in read.formatIds }, read.brands.values.flatten(), read.games?.size ?: 0,
+                    if (read.baseThreshold != null) "le soglie" else null,
+                ),
+                incoming.files[Part.DATA].orEmpty(), trailing = done,
+            )
+            if (options != null) {
+                val missing = remember(incoming) { options.missingIn(incoming.applyTo(m.data)) }
+                PartCard("Opzioni", optionsText(options), incoming.files[Part.OPTIONS].orEmpty(), more = {
+                    if (missing.isNotEmpty()) T(
+                        if (missing.size == 1) "Salto la soglia di ${missing[0]}: qui quel formato non c'è."
+                        else "Salto le soglie di ${missing.dropLast(1).joinToString(", ")} e ${missing.last()}: qui quei formati non ci sono.",
+                        size = 15, weight = 600, color = C.lowText,
+                    )
+                }, trailing = done)
+            }
+            if (incoming.lacksOptions) Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).dashed(C.felt, 10.dp, 1.5.dp)
+                    .clickable(role = Role.Button, onClick = actions.addOptions).padding(16.dp, 14.dp),
+                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    T("Aggiungi il file delle opzioni", weight = 700, color = C.felt)
+                    T("Senza, restano le opzioni di questo cellulare", size = 15, color = C.muted)
+                }
+                Icon(Icons.PLUS, C.felt)
+            }
+            m.importProblem?.let { T(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, size = 15, weight = 600, color = C.missing) }
+        }
+        val warning = when {
+            first -> null
+            read == null -> "Cambierà solo le opzioni. Magazzino e giochi restano come sono."
+            !full -> "Aggiornerà solo le quantità di questi formati. Giochi e soglie restano come sono."
+            options != null -> "Sostituirà formati, quantità, giochi e opzioni presenti su questo cellulare."
+            read.baseThreshold != null -> "Sostituirà formati, quantità, giochi e soglie presenti su questo cellulare."
+            else -> "Sostituirà formati, quantità e giochi presenti su questo cellulare."
+        }
+        if (warning != null) T(warning, weight = 600, color = if (replaces) C.missing else C.muted)
+    }
+}
+
+/** Solo quello che il file contiene davvero. */
+private fun optionsText(o: Options): String {
+    val all = listOfNotNull(
+        when {
+            o.custom == true -> "soglie personalizzate"
+            o.custom == false || o.baseThreshold != null -> "soglia generale"
+            o.limits.isNotEmpty() -> "soglie per formato"
+            else -> null
+        },
+        "scorta".takeIf { o.buyAtZero != null }, "avvisi".takeIf { o.notify != null },
+    )
+    val text = if (all.size == 1) all[0] else all.dropLast(1).joinToString(", ") + " e " + all.last()
+    return text.replaceFirstChar(Char::uppercase)
+}
+
+@Composable
+private fun PartCard(
+    title: String, text: String, file: String, modifier: Modifier = Modifier, more: @Composable () -> Unit = {}, trailing: @Composable () -> Unit,
+) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.ground).then(modifier).padding(16.dp, 14.dp),
+    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        T(title, weight = 700)
+        T(text, size = 15, color = C.muted)
+        T(file, Modifier.padding(top = 4.dp), size = 14, weight = 600, color = C.felt)
+        more()
+    }
+    trailing()
+}
 
 private fun Screen.key() = when (this) {
     is Screen.Format -> "format-$id"
@@ -162,22 +283,17 @@ private fun NavBar(screen: Screen, go: (Screen) -> Unit) = Column(Modifier.backg
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TransferSheet(
-    title: String, text: String, file: String, contents: String, warning: String?, replaces: Boolean, confirm: String,
-    close: () -> Unit, act: () -> Unit, options: @Composable () -> Unit = {},
-) = ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White) {
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        T(title, Modifier.semantics { heading() }, size = 26, weight = 800, width = 85)
-        T(text)
-        options()
-        Column(Modifier.fillMaxWidth().background(C.ground, RoundedCornerShape(10.dp)).padding(16.dp, 14.dp)) {
-            T(file, weight = 700)
-            T(contents, size = 15, color = C.muted)
-        }
-        if (warning != null) T(warning, weight = 600, color = if (replaces) C.missing else C.muted)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Btn(confirm, act, Modifier.fillMaxWidth(), height = 54.dp)
-            TextButton(close, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { T("Annulla", weight = 700, color = C.felt) }
+private fun TransferSheet(title: String, confirm: String, close: () -> Unit, act: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
+    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            T(title, Modifier.semantics { heading() }, size = 26, weight = 800, width = 85)
+            content()
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Btn(confirm, act, Modifier.fillMaxWidth(), height = 54.dp)
+                TextButton(close, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { T("Annulla", weight = 700, color = C.felt) }
+            }
         }
     }
-}

@@ -65,7 +65,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var sort by mutableStateOf(Sort())
 
     /** Dati letti da un file, in attesa di conferma. */
-    var pendingImport by mutableStateOf<Pair<String, Imported>?>(null)
+    var pendingImport by mutableStateOf<Incoming?>(null)
+        private set
+
+    /** Perché il file aggiunto a [pendingImport] non va bene. */
+    var importProblem by mutableStateOf<String?>(null)
         private set
 
     init {
@@ -335,55 +339,97 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun setBuyAtZero(on: Boolean) = update(data.copy(buyAtZero = on), notify = false)
     fun setNotify(on: Boolean) = update(data.copy(notify = on), notify = false)
 
-    fun export(uri: Uri, kind: FileKind) {
+    /** [create] prepara il documento in cui scrivere, dato il nome del file. */
+    fun export(kind: FileKind, parts: Set<Part>, create: (String) -> Uri?) {
         val snapshot = data
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
+            val resolver = getApplication<Application>().contentResolver
+            val files = withContext(Dispatchers.IO) {
                 try {
-                    val out = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
-                        ?: return@withContext false
-                    out.use { it.write(Transfer.encode(snapshot, kind)) }
-                    true
+                    val files = Transfer.encode(snapshot, kind, parts)
+                    val done = files.all { (part, bytes) ->
+                        val out = create(part.fileName(kind))?.let { resolver.openOutputStream(it, "wt") } ?: return@all false
+                        out.use { it.write(bytes) }
+                        true
+                    }
+                    if (done) files.size else 0
                 } catch (_: IOException) {
-                    false
+                    0
                 } catch (_: SecurityException) {
-                    false
+                    0
+                } catch (_: IllegalArgumentException) { // la cartella non c'è più
+                    0
                 }
             }
-            if (ok) update(data.copy(lastExport = System.currentTimeMillis()), notify = false)
-            say(if (ok) "File esportato" else "Esportazione non riuscita: scegli un'altra cartella")
+            if (files > 0 && Part.DATA in parts) update(data.copy(lastExport = System.currentTimeMillis()), notify = false)
+            say(
+                when (files) {
+                    0 -> "Esportazione non riuscita: scegli un'altra cartella"
+                    1 -> "File esportato"
+                    else -> "$files file esportati"
+                },
+            )
         }
     }
 
-    fun readImport(uri: Uri, name: String) {
+    private suspend fun read(files: List<Pair<Uri, String>>): Result<Incoming> {
         val formats = data.formats
-        viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                files.map { (uri, name) ->
                     val input = getApplication<Application>().contentResolver.openInputStream(uri)
                         ?: throw TransferException("Non riesco ad aprire il file.")
                     val bytes = input.use { it.readAtMost(MAX_FILE) }
                         ?: throw TransferException("Il file è troppo grande.")
-                    Transfer.decode(bytes, formats)
-                }
+                    Transfer.decode(bytes, formats).named(name)
+                }.reduce(Incoming::plus)
             }
-            result.onSuccess { pendingImport = name to it }
-                .onFailure { say((it as? TransferException)?.message ?: "Non riesco a leggere il file.") }
+        }
+    }
+
+    private fun why(e: Throwable) = (e as? TransferException)?.message ?: "Non riesco a leggere il file."
+
+    fun readImport(files: List<Pair<Uri, String>>) {
+        if (files.isEmpty()) return
+        viewModelScope.launch {
+            importProblem = null
+            read(files).onSuccess { pendingImport = it }.onFailure { say(why(it)) }
+        }
+    }
+
+    /** Aggiunge le opzioni a un'importazione che non le ha. */
+    fun addOptions(file: Pair<Uri, String>) {
+        viewModelScope.launch {
+            val result = read(listOf(file))
+            val pending = pendingImport ?: return@launch
+            val options = result.getOrNull()?.options
+            importProblem = result.exceptionOrNull()?.let(::why) ?: if (options == null) "In questo file non ci sono le opzioni." else null
+            if (options != null) pendingImport = pending.copy(options = options, files = pending.files + (Part.OPTIONS to file.second))
         }
     }
 
     fun cancelImport() {
         pendingImport = null
+        importProblem = null
     }
 
-    fun confirmImport() {
-        val (_, incoming) = pendingImport ?: return
-        pendingImport = null
+    /** true se il file accende gli avvisi ma manca ancora il permesso di Android: restano spenti finché non arriva. */
+    fun confirmImport(): Boolean {
+        val incoming = pendingImport ?: return false
+        cancelImport()
         val before = data
         val firstRun = screen == Screen.Setup
-        update(incoming.applyTo(before), notify = false)
+        val next = incoming.applyTo(before)
+        val ask = incoming.options?.notify == true && !LowStockNotifier.allowed(getApplication())
+        update(if (ask) next.copy(notify = false) else next, notify = false)
         if (firstRun) go(Screen.Dashboard)
         message = Message("Dati importati", undo = if (firstRun) null else { _ -> before })
+        return ask
+    }
+
+    /** Il permesso per gli avvisi importati non è arrivato. */
+    fun importedWithoutNotify() {
+        message = Message("Dati importati. Gli avvisi restano spenti", undo = message?.undo)
     }
 
     private companion object {

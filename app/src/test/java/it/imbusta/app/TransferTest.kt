@@ -6,7 +6,14 @@ import org.junit.Test
 
 class TransferTest {
     private val formats = defaultFormats()
-    private fun csv(text: String) = Transfer.decode(text.encodeToByteArray(), formats)
+    private fun csv(text: String) = Transfer.decode(text.encodeToByteArray(), formats).data!!
+    private fun options(text: String) = Transfer.decode("Opzione;Formato;Valore\n$text".encodeToByteArray(), formats).options!!
+
+    /** Come passare da un cellulare all'altro: tutti i file esportati, scelti insieme. */
+    private fun move(data: AppData, kind: FileKind, known: List<SleeveFormat> = formats) =
+        Transfer.encode(data, kind).values.map { Transfer.decode(it, known) }.reduce(Incoming::plus)
+
+    private fun dataCsv(data: AppData) = Transfer.encode(data, FileKind.CSV).getValue(Part.DATA).decodeToString()
 
     private val table = """
         Formato	Bustine	Stato
@@ -32,11 +39,11 @@ class TransferTest {
             Game("g5", "Zombicide; \"Notte\", <a> & perché 🎲", mapOf("41x63" to 3, "80x120" to 1000), 1_796_600_000_000),
         ).setStock(mapOf("70x70" to -40))
         FileKind.entries.forEach { kind ->
-            val back = Transfer.decode(Transfer.encode(data, kind), formats).applyTo(AppData(notify = true))
+            val back = move(data, kind).applyTo(AppData(notify = true, buyAtZero = false))
             assertEquals(kind.name, data.formats, back.formats)
             assertEquals(120, back.baseThreshold)
             assertEquals(data.games.map { Triple(it.name, it.needs, it.addedAt) }, back.games.map { Triple(it.name, it.needs, it.addedAt) })
-            assertTrue("gli avvisi restano come sul telefono", back.notify)
+            assertEquals(listOf(true, true, false), listOf(back.customThresholds, back.buyAtZero, back.notify))
         }
     }
 
@@ -61,22 +68,22 @@ class TransferTest {
             "Il mio magazzino\n\nFormato;Note;Sleeve\n57,5 x 89;ciao;1250,0\n45 x 68;;-3",
         ).forEach { assertEquals(it, expected, csv(it).stock) }
         val windows = "Formato;Quantità\n45 x 68;7".toByteArray(charset("windows-1252"))
-        assertEquals(mapOf("45x68" to 7), Transfer.decode(windows, formats).stock)
+        assertEquals(mapOf("45x68" to 7), Transfer.decode(windows, formats).data!!.stock)
         val utf16 = "\uFEFFFormato\tSleeves\n45 x 68\t7".toByteArray(Charsets.UTF_16LE)
-        assertEquals(mapOf("45x68" to 7), Transfer.decode(utf16, formats).stock)
+        assertEquals(mapOf("45x68" to 7), Transfer.decode(utf16, formats).data!!.stock)
     }
 
     @Test fun dateRiscritteDaExcel() {
         val rome = java.time.ZoneId.of("Europe/Rome")
         val times = listOf("2026-12-09 10:30:00", "09/12/2026 10:30", "46365,4375").map {
-            Transfer.decode("Tipo;Nome;Formato;Sleeves;Soglia;Inserito\nGioco;A;45 x 68;5;;$it".encodeToByteArray(), formats, rome).games!![0].addedAt
+            Transfer.decode("Tipo;Nome;Formato;Sleeves;Soglia;Inserito\nGioco;A;45 x 68;5;;$it".encodeToByteArray(), formats, rome).data!!.games!![0].addedAt
         }
         assertEquals(1, times.toSet().size)
     }
 
     @Test fun dueGiochiUgualiRestanoDue() {
         val data = AppData().saveGame(Game("a", "Uno", mapOf("41x63" to 1), 0)).saveGame(Game("b", "Uno", mapOf("41x63" to 2), 0))
-        assertEquals(listOf(1, 2), Transfer.decode(Transfer.encode(data, FileKind.CSV), formats).games!!.map { it.total })
+        assertEquals(listOf(1, 2), move(data, FileKind.CSV).data!!.games!!.map { it.total })
     }
 
     @Test fun erroriChiari() {
@@ -89,17 +96,17 @@ class TransferTest {
         assertTrue(error("Formato;Sleeves\n45 x 68;99999").contains("tra -10000 e 10000"))
         assertTrue(error("Tipo;Nome;Formato;Sleeves\nGioco;;45 x 68;3").contains("nome del gioco"))
         assertTrue(error("{\"version\":1}").contains("JSON"))
-        val broken = Transfer.encode(sample(), FileKind.EXCEL).copyOf(300)
+        val broken = Transfer.encode(sample(), FileKind.EXCEL).values.single().copyOf(300)
         assertThrows(TransferException::class.java) { Transfer.decode(broken, formats) }
     }
 
     /** File scritti da programmi veri, preparati fuori dall'app se presenti. */
     @Test fun excelDiAltriProgrammi() {
         java.io.File("build/scambio").apply { mkdirs() }.let { dir ->
-            java.io.File(dir, "app.xlsx").writeBytes(Transfer.encode(sample(), FileKind.EXCEL))
-            java.io.File(dir, "app.csv").writeBytes(Transfer.encode(sample(), FileKind.CSV))
+            java.io.File(dir, "app.xlsx").writeBytes(Transfer.encode(sample(), FileKind.EXCEL).values.single())
+            Transfer.encode(sample(), FileKind.CSV).forEach { (part, bytes) -> java.io.File(dir, "app-${part.label}.csv").writeBytes(bytes) }
             dir.listFiles { f -> f.name.startsWith("da-") }!!.forEach { f ->
-                val read = Transfer.decode(f.readBytes(), formats)
+                val read = Transfer.decode(f.readBytes(), formats).data!!
                 val back = read.applyTo(AppData())
                 // I file preparati prima di un formato nuovo non lo contengono.
                 fun AppData.inFile() = formats.filter { it.id in read.formatIds }
@@ -119,16 +126,16 @@ class TransferTest {
         fun AppData.view() = listOf(customThresholds, formats.map { f -> listOf(f.name, f.stock, f.threshold, f.brands.map { it.name to it.stock }) },
             games.map { g -> g.name to formats.filter { it.id in g.needs }.map { listOf(it.name, g.needs[it.id], g.brandIn(it) != null) } })
         FileKind.entries.forEach { kind ->
-            val read = Transfer.decode(Transfer.encode(data, kind), formats)
-            assertEquals(2, read.created.size)
+            val read = move(data, kind)
+            assertEquals(2, read.data!!.created.size)
             assertEquals(kind.name, data.view(), read.applyTo(AppData()).view())
-            assertEquals("sullo stesso telefono non si duplica nulla", data.view(), Transfer.decode(Transfer.encode(data, kind), data.formats).applyTo(data).view())
+            assertEquals("sullo stesso telefono non si duplica nulla", data.view(), move(data, kind, data.formats).applyTo(data).view())
             val back = read.applyTo(sample())
             assertTrue("un formato con sleeves non sparisce", back.formats.any { it.id == "70x70" })
             assertEquals(back, Backup.decode(Backup.encode(back)))
         }
         val general = data.copy(customThresholds = false)
-        assertFalse(Transfer.decode(Transfer.encode(general, FileKind.CSV), formats).applyTo(sample()).customThresholds)
+        assertFalse(move(general, FileKind.CSV).applyTo(sample()).customThresholds)
     }
 
     @Test fun formatiModificatiConMarcheNelFile() {
@@ -137,19 +144,28 @@ class TransferTest {
         fun AppData.view() = formats.map { f -> listOf(f.name, f.stock, f.threshold, f.brands.map { Triple(it.name, it.stock, it.pack) }) }.toSet() to
             games.map { g -> g.name to formats.filter { it.id in g.needs }.map { f -> Triple(f.name, g.needs[f.id], f.brands.firstOrNull { it.id == g.brandIn(f) }?.name) }.toSet() }
         FileKind.entries.forEach { kind ->
-            val bytes = Transfer.encode(data, kind)
-            assertEquals("$kind su un cellulare nuovo", data.view(), Transfer.decode(bytes, formats).applyTo(AppData()).view())
-            assertEquals("$kind sullo stesso", data.view(), Transfer.decode(bytes, data.formats).applyTo(data).view())
+            assertEquals("$kind su un cellulare nuovo", data.view(), move(data, kind).applyTo(AppData()).view())
+            assertEquals("$kind sullo stesso", data.view(), move(data, kind, data.formats).applyTo(data).view())
         }
-        java.io.File("build/scambio").apply { mkdirs() }.resolve("modificati.csv").writeBytes(Transfer.encode(data, FileKind.CSV))
     }
 
     @Test fun esportazioniDiPrima() {
-        val old = Transfer.encode(sample(), FileKind.CSV).decodeToString()
-            .replace("Soglia generale;Personalizzata", "Soglia generale;").lines().filter { "92 x 146" !in it }.joinToString("\n")
-        val after = csv(old).applyTo(AppData())
-        assertEquals("i formati aggiunti dopo restano", 16, after.formats.size)
-        assertTrue("con soglie proprie valgono quelle", after.customThresholds)
+        // Un file vero della 1.4.4: soglie e tipo di soglia stanno insieme al magazzino.
+        val text = javaClass.getResource("/esportazione-1.4.4.csv")!!.readText()
+        val read = Transfer.decode(text.encodeToByteArray(), formats)
+        assertNull(read.options)
+        assertFalse("le soglie ci sono già", read.lacksOptions)
+        val after = read.applyTo(AppData(buyAtZero = false))
+        assertEquals(17, after.formats.size)
+        assertTrue(after.customThresholds)
+        assertFalse(after.buyAtZero)
+        assertEquals(50, after.formats.first { it.name == "70 × 120" }.threshold)
+        assertEquals(listOf("Mayday" to 180, "Gamegenic" to 240), after.formats.first { it.name == "64 × 89 Standard" }.brands.map { it.name to it.stock })
+        // Prima della 1.4.4 il tipo di soglia non c'era e i formati non si eliminavano.
+        val older = text.replace("Soglia generale;Personalizzata", "Soglia generale;").lines().filter { "92 x 146" !in it }.joinToString("\n")
+        val restored = csv(older).applyTo(AppData())
+        assertTrue("i formati aggiunti dopo restano", restored.formats.any { it.id == "92x146" })
+        assertTrue("con soglie proprie valgono quelle", restored.customThresholds)
         fun error(size: String) = assertThrows(TransferException::class.java) { csv("Tipo;Nome;Formato;Sleeves\nMagazzino;;$size;1") }.message!!
         assertEquals("Riga 2: le misure devono essere tra 20 e 300 mm.", error("5 x 88"))
         assertEquals("Riga 2: \"boh\" non è un formato valido.", error("boh"))
@@ -160,16 +176,16 @@ class TransferTest {
             games.map { g -> Triple(g.name, g.needs, formats.mapNotNull { f -> f.brands.firstOrNull { it.id == g.brandIn(f) }?.name }) }
         val data = branded().setThreshold("63_5x88", 70)
         FileKind.entries.forEach { kind ->
-            val back = Transfer.decode(Transfer.encode(data, kind), formats)
+            val back = move(data, kind)
             assertEquals(kind.name, data.view(), back.applyTo(sample().addBrand("41x63", Brand("x", "Vecchia"))).view())
             assertEquals(70, back.applyTo(AppData()).formats.first { it.id == "63_5x88" }.threshold)
         }
-        assertFalse("senza marche il file resta quello di sempre", "Marca" in Transfer.encode(sample(), FileKind.CSV).decodeToString())
+        assertFalse("senza marche il file resta quello di sempre", "Marca" in dataCsv(sample()))
     }
 
     @Test fun tabellaConMarcheAggiornaSoloQuelle() {
         val data = branded()
-        val read = Transfer.decode("Formato;Sleeves;Marca\n63,5 x 88;200;mayday\n63,5 x 88;30;Ultimate Guard\n45 x 68;5;".encodeToByteArray(), data.formats)
+        val read = Transfer.decode("Formato;Sleeves;Marca\n63,5 x 88;200;mayday\n63,5 x 88;30;Ultimate Guard\n45 x 68;5;".encodeToByteArray(), data.formats).data!!
         val after = read.applyTo(data)
         val f = after.formats.first { it.id == "63_5x88" }
         assertEquals(listOf("Mayday" to 200, "Gamegenic" to 240, "Ultimate Guard" to 30), f.brands.map { it.name to it.stock })
@@ -178,5 +194,59 @@ class TransferTest {
         assertEquals(2, read.formatIds.size)
         fun error(text: String) = assertThrows(TransferException::class.java) { csv("Formato;Sleeves;Marca\n$text") }.message!!
         assertTrue(error("45 x 68;1;Mayday\n45 x 68;2;mayday").contains("compare due volte"))
+    }
+
+    @Test fun opzioniInUnFileAParte() {
+        val data = sample().copy(baseThreshold = 120, buyAtZero = false, notify = true)
+        val files = Transfer.encode(data, FileKind.CSV)
+        assertEquals(listOf("imbusta-2026-12-22.csv", "imbusta-opzioni-2026-12-22.csv"), files.keys.map { it.fileName(FileKind.CSV, java.time.LocalDate.of(2026, 12, 22)) })
+        assertFalse("oglia" in dataCsv(data))
+        assertEquals(
+            "\uFEFFOpzione;Formato;Valore\r\nSoglia;;Personalizzata\r\nSoglia generale;;120\r\nSoglia per formato;70 x 120;50\r\n" +
+                "Tieni sempre una scorta;;No\r\nAvvisami sul telefono;;Sì\r\n", files.getValue(Part.OPTIONS).decodeToString(),
+        )
+        val mine = AppData().setThreshold("41x63", 7).setStock(mapOf("41x63" to 9))
+        // Solo le opzioni: il magazzino non si tocca.
+        val onlyOptions = Transfer.decode(files.getValue(Part.OPTIONS), formats)
+        assertNull(onlyOptions.data)
+        val a = onlyOptions.applyTo(mine)
+        assertEquals(mine.formats.map { it.stock } to mine.games, a.formats.map { it.stock } to a.games)
+        assertEquals(mapOf("70x120" to 50), a.formats.filter { it.threshold != null }.associate { it.id to it.threshold })
+        assertEquals(listOf(true, false, true, 120), listOf(a.customThresholds, a.buyAtZero, a.notify, a.baseThreshold))
+        // Solo il magazzino: restano le opzioni di qui.
+        val onlyData = Transfer.decode(files.getValue(Part.DATA), formats)
+        assertTrue(onlyData.lacksOptions)
+        val b = onlyData.applyTo(mine)
+        assertEquals(85, b.formats[0].stock)
+        assertEquals(listOf(7, 100, false, true, false), listOf(b.formats[0].threshold, b.baseThreshold, b.customThresholds, b.buyAtZero, b.notify))
+        assertEquals("l'ordine dei file non conta", (onlyData + onlyOptions).applyTo(mine), (onlyOptions + onlyData).applyTo(mine))
+        assertThrows(TransferException::class.java) { onlyData + onlyData }
+        assertThrows(TransferException::class.java) { onlyOptions + onlyOptions }
+        // Excel: un file solo, anche con i fogli esportati uno per volta.
+        assertEquals(1, Transfer.encode(data, FileKind.EXCEL).size)
+        val sheet = Transfer.decode(Transfer.encode(data, FileKind.EXCEL, setOf(Part.OPTIONS)).getValue(Part.OPTIONS), formats)
+        assertEquals(onlyOptions, sheet)
+        assertNull(Transfer.decode(Transfer.encode(data, FileKind.EXCEL, setOf(Part.DATA)).getValue(Part.DATA), formats).options)
+        assertEquals(3, FileKind.entries.sumOf { Transfer.encode(data, it).size })
+    }
+
+    @Test fun soglieDiFormatiCheNonCiSono() {
+        val o = options("Soglia per formato;88 x 126 Tarocchi;40\nSoglia per formato;63,5×88 perfect;30")
+        assertEquals(listOf("88 × 126 Tarocchi"), o.missingIn(AppData()))
+        val after = o.applyTo(sample())
+        assertEquals("senza il tipo di soglia le altre restano", mapOf("63_5x88_perfect" to 30, "70x120" to 50), after.formats.filter { it.threshold != null }.associate { it.id to it.threshold })
+        val here = AppData().let { it.copy(formats = it.formats + sized("t", 88.0, 126.0, "Tarocchi")) }
+        assertEquals(40, o.applyTo(here).formats.last().threshold)
+    }
+
+    @Test fun erroriNelleOpzioni() {
+        fun error(text: String) = assertThrows(TransferException::class.java) { options(text) }.message!!
+        assertEquals("Opzioni, riga 2: \"forse\" non è un valore valido per \"Avvisami sul telefono\".", error("Avvisami sul telefono;;forse"))
+        assertEquals("Opzioni, riga 3: l'opzione \"Boh\" non esiste.", error("Soglia;;Generale\nBoh;;1"))
+        assertEquals("Opzioni, riga 2: manca il valore.", error("Soglia generale;;"))
+        assertEquals("Opzioni, riga 2: la soglia deve essere tra 0 e 10000.", error("Soglia generale;;-1"))
+        assertEquals("Opzioni, riga 3: la soglia di 45 × 68 compare due volte.", error("Soglia per formato;45 x 68;1\nSoglia per formato;68x45;2"))
+        assertEquals("Il file delle opzioni non contiene righe da importare.", error(""))
+        assertTrue(options("Tieni sempre una scorta;;si").buyAtZero!!)
     }
 }

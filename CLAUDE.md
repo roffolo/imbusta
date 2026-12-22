@@ -28,8 +28,12 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   solo i formati di base che mancano, confrontando misura e nome.
 - Soglia generale o personalizzata (`customThresholds`): con la generale le soglie dei formati restano salvate
   ma non contano. Usa `AppData.thresholdOf`, non `format.threshold`.
-- L'esportazione porta anche i formati creati ed eliminati e il tipo di soglia (colonna Nome della riga
-  "Soglia generale"). Una tabella scritta a mano invece non crea formati.
+- L'esportazione ha due parti: magazzino e giochi (con i formati creati ed eliminati) e opzioni (soglie, scorta,
+  avvisi). In CSV sono due file, in Excel due fogli. Un'opzione nuova va aggiunta a `Options` e `optionRows`.
+- Le esportazioni fino alla 1.4.4 hanno le soglie nella tabella del magazzino e si devono poter importare ancora:
+  `app/src/test/resources/esportazione-1.4.4.csv` è un file vero di allora, non rigenerarlo.
+- Una tabella scritta a mano (senza colonna Tipo) aggiorna solo le quantità e non crea formati.
+- Avvisi importati come accesi ma senza permesso di Android: restano spenti e si chiede il permesso.
 - 1 pack = 100 sleeves (`PACK`); ogni marca ha la sua misura (`Brand.pack`).
 - `stock` = sleeves in casa, può essere negativo. `libere = stock − riservate`.
 - Le riservate sono la somma di ciò che serve ai giochi in elenco.
@@ -93,7 +97,8 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - Modifica gioco: Imbustato ed Elimina sono due icone in alto a destra.
 - Aggiungi gioco: griglia dei formati, non uno slider, con "Nuovo" in fondo; niente "lib." né "quante?".
 - "Riservate per", nella scheda di un formato, apre il gioco.
-- Esporta e importa: solo CSV ed Excel, il JSON è stato tolto. I giochi sono sempre inclusi.
+- Esporta e importa: solo CSV ed Excel, il JSON è stato tolto. Si sceglie se includere
+  magazzino e giochi, opzioni o entrambi; importando si possono selezionare i due file insieme.
 
 L'aspetto segue la "proposta G" di un canvas di mockup privato: se serve, chiedi il link. Quando cambia
 l'interfaccia, chiedi se aggiornare anche i mockup.
