@@ -46,7 +46,7 @@ class TransferTest {
         assertNull(read.games)
         val after = read.applyTo(sample())
         assertEquals(1785, after.formats.sumOf { it.stock })
-        assertEquals(60, after.formats.first { it.perfect }.stock)
+        assertEquals(60, after.formats.first { it.title == PERFECT }.stock)
         assertEquals(sample().games, after.games)
         assertEquals(50, after.formats.first { it.id == "70x120" }.threshold)
     }
@@ -83,7 +83,7 @@ class TransferTest {
         fun error(text: String) = assertThrows(TransferException::class.java) { csv(text) }.message!!
         assertEquals("Il file è vuoto.", error(" \n\n"))
         assertEquals("Non trovo le colonne Formato e Sleeves nel file.", error("ciao;mondo\n1;2"))
-        assertEquals("Riga 3: il formato \"44 x 60\" non esiste in Imbusta.", error("Formato;Sleeves\n45 x 68;1\n44 x 60;2"))
+        assertEquals("Riga 3: il formato \"44 x 60\" non esiste in Imbusta. Crealo prima in Magazzino.", error("Formato;Sleeves\n45 x 68;1\n44 x 60;2"))
         assertEquals("Riga 2: \"tante\" non è un numero valido per il numero di sleeves.", error("Formato;Sleeves\n45 x 68;tante"))
         assertEquals("Riga 3: il formato 45x68 compare due volte.", error("Formato;Sleeves\n45 x 68;1\n45x68;2"))
         assertTrue(error("Formato;Sleeves\n45 x 68;99999").contains("tra -10000 e 10000"))
@@ -109,6 +109,37 @@ class TransferTest {
                 println("letto ${f.name}")
             }
         }
+    }
+
+    @Test fun formatiCreatiEdEliminatiPassanoAlNuovoCellulare() {
+        val mine = sized("mio", 126.0, 88.0, "Tarocchi × 2").copy(stock = 50, brands = listOf(Brand("b", "Mayday", 30)))
+        val used = sized("usato", 40.5, 60.0, "").copy(threshold = 20)
+        val data = sample().removeFormat("70x70").let { it.copy(formats = it.formats + mine + used) }
+            .saveGame(Game("g9", "Arkham", mapOf("mio" to 10, "usato" to 5), 9_000, mapOf("mio" to "b")))
+        fun AppData.view() = listOf(customThresholds, formats.map { f -> listOf(f.name, f.stock, f.threshold, f.brands.map { it.name to it.stock }) },
+            games.map { g -> g.name to formats.filter { it.id in g.needs }.map { listOf(it.name, g.needs[it.id], g.brandIn(it) != null) } })
+        FileKind.entries.forEach { kind ->
+            val read = Transfer.decode(Transfer.encode(data, kind), formats)
+            assertEquals(2, read.created.size)
+            assertEquals(kind.name, data.view(), read.applyTo(AppData()).view())
+            assertEquals("sullo stesso telefono non si duplica nulla", data.view(), Transfer.decode(Transfer.encode(data, kind), data.formats).applyTo(data).view())
+            val back = read.applyTo(sample())
+            assertTrue("un formato con sleeves non sparisce", back.formats.any { it.id == "70x70" })
+            assertEquals(back, Backup.decode(Backup.encode(back)))
+        }
+        val general = data.copy(customThresholds = false)
+        assertFalse(Transfer.decode(Transfer.encode(general, FileKind.CSV), formats).applyTo(sample()).customThresholds)
+    }
+
+    @Test fun esportazioniDiPrima() {
+        val old = Transfer.encode(sample(), FileKind.CSV).decodeToString()
+            .replace("Soglia generale;Personalizzata", "Soglia generale;").lines().filter { "92 x 146" !in it }.joinToString("\n")
+        val after = csv(old).applyTo(AppData())
+        assertEquals("i formati aggiunti dopo restano", 16, after.formats.size)
+        assertTrue("con soglie proprie valgono quelle", after.customThresholds)
+        fun error(size: String) = assertThrows(TransferException::class.java) { csv("Tipo;Nome;Formato;Sleeves\nMagazzino;;$size;1") }.message!!
+        assertEquals("Riga 2: le misure devono essere tra 20 e 300 mm.", error("5 x 88"))
+        assertEquals("Riga 2: \"boh\" non è un formato valido.", error("boh"))
     }
 
     @Test fun marcheNelFile() {

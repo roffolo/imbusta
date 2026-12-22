@@ -29,6 +29,8 @@ data class FormatStatus(
     val format: SleeveFormat, val reserved: Int, val threshold: Int,
     val lots: List<Lot> = listOf(Lot(null, format.stock, reserved)),
     val buyAtZero: Boolean = true,
+    /** Etichetta per le carte piccole. */
+    val label: String = format.short,
 ) {
     val id get() = format.id
     val split get() = format.brands.isNotEmpty()
@@ -71,13 +73,15 @@ data class GameStatus(val game: Game, val missing: Int, val packsToBuy: Int)
 
 fun packsFor(sleeves: Int, pack: Int = PACK): Int = (sleeves + pack - 1) / pack
 
+fun AppData.thresholdOf(format: SleeveFormat) = format.threshold?.takeIf { customThresholds } ?: baseThreshold
+
 fun AppData.status(): List<FormatStatus> = formats.map { f ->
     val reserved = games.filter { f.id in it.needs }.groupBy({ it.brandIn(f) }, { it.needs.getValue(f.id) }).mapValues { it.value.sum() }
     val loose = Lot(null, f.stock, reserved[null] ?: 0)
     val lots = f.brands.map { Lot(it, it.stock, reserved[it.id] ?: 0) }
     // In un formato diviso, "Senza marca" si vede solo finché serve.
     val shown = if (lots.isEmpty() || loose.stock != 0 || loose.reserved != 0) lots + loose else lots
-    FormatStatus(f, reserved.values.sum(), f.threshold ?: baseThreshold, shown, buyAtZero)
+    FormatStatus(f, reserved.values.sum(), thresholdOf(f), shown, buyAtZero, formats.labelOf(f))
 }
 
 fun AppData.gameStatus(): List<GameStatus> {
@@ -129,6 +133,75 @@ fun AppData.setStock(values: Map<String, Int>) =
 /** Scala ([sign] = -1) o rimette ([sign] = 1) le sleeves di un gioco, ognuna nella sua marca. */
 private fun AppData.applyGame(game: Game, sign: Int): AppData = formats.fold(this) { d, f ->
     game.needs[f.id]?.let { n -> d.changeStock(f.id, game.brandIn(f)) { it + sign * n } } ?: d
+}
+
+// --- formati ---
+
+/** La misura, oppure l'inizio del nome se ce n'è un altro uguale ("Perfect"). */
+fun List<SleeveFormat>.labelOf(format: SleeveFormat): String {
+    val twins = any { it.id != format.id && it.width == format.width && it.height == format.height }
+    if (!twins || format.title.isEmpty()) return format.short
+    return format.title.substringBefore(' ').let { if (it.length > 9) it.take(8) + "." else it }
+}
+
+/** Il lato corto viene sempre prima. */
+fun sized(id: String, a: Double, b: Double, title: String) =
+    SleeveFormat(id, min(a, b), max(a, b), title = title.trim().replace(Regex("\\s+"), " "))
+
+fun List<SleeveFormat>.same(format: SleeveFormat, except: String? = null) =
+    firstOrNull { it.id != except && it.name.equals(format.name, ignoreCase = true) }
+
+/** Un formato di base che torna riprende il suo id, se è libero. */
+fun List<SleeveFormat>.withId(format: SleeveFormat): SleeveFormat {
+    val base = defaultFormats().same(format)?.id?.takeIf { id -> none { it.id == id } }
+    return format.copy(id = base ?: java.util.UUID.randomUUID().toString())
+}
+
+/** null se si può salvare, altrimenti che cosa sistemare. */
+fun AppData.formatProblem(width: Double?, height: Double?, title: String, except: String? = null): String? {
+    if (width == null || height == null) return "Scrivi larghezza e altezza."
+    if (width !in SIZES || height !in SIZES) return "Scrivi misure tra ${mm(SIZES.start)} e ${mm(SIZES.endInclusive)} mm."
+    val same = formats.same(sized("", width, height, title), except) ?: return null
+    return "Hai già ${same.name}. Per ${if (except == null) "crearne" else "averne"} un altro della stessa misura " +
+        if (title.isBlank()) "dagli un nome." else "cambia nome."
+}
+
+/** Cambia misura e nome; sleeves, marche, soglia e giochi restano. */
+fun AppData.editFormat(formatId: String, width: Double, height: Double, title: String) = mapFormat(formatId) { f ->
+    sized(f.id, width, height, title).let { f.copy(width = it.width, height = it.height, title = it.title) }
+}
+
+fun AppData.gamesUsing(formatId: String) = games.filter { formatId in it.needs }
+
+/** Serve chiedere conferma solo se con il formato si perde qualcosa. */
+fun AppData.formatInUse(formatId: String): Boolean {
+    val f = formats.firstOrNull { it.id == formatId } ?: return false
+    return f.stock > 0 || f.brands.any { it.stock > 0 } || gamesUsing(formatId).isNotEmpty()
+}
+
+/** Sparisce anche dai giochi; quelli che usavano solo questo formato spariscono del tutto. L'ultimo formato resta. */
+fun AppData.removeFormat(formatId: String): AppData {
+    if (formats.size < 2 || formats.none { it.id == formatId }) return this
+    fun Game.without() = copy(needs = needs - formatId, brands = brands - formatId).takeIf { it.needs.isNotEmpty() }
+    return copy(
+        formats = formats.filter { it.id != formatId },
+        games = games.mapNotNull { it.without() },
+        history = history.mapNotNull { e -> e.game.without()?.let { e.copy(game = it) } },
+    )
+}
+
+fun AppData.missingDefaults(): List<SleeveFormat> = defaultFormats().filter { formats.same(it) == null }
+
+/** Rimette i formati di base che mancano, vuoti e al loro posto. Quelli presenti non si toccano. */
+fun AppData.restoreDefaults(): AppData {
+    val order = defaultFormats()
+    val next = formats.toMutableList()
+    missingDefaults().forEach { f ->
+        val before = order.take(order.indexOf(f))
+        val at = next.indexOfLast { before.same(it) != null } + 1
+        next.add(at, next.withId(f))
+    }
+    return copy(formats = next)
 }
 
 // --- marche ---

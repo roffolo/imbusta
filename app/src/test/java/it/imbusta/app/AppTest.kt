@@ -299,12 +299,26 @@ class AppTest {
         start(sample())
         tab("Impostazioni")
         shot("14-impostazioni")
+        tap("Personalizzata")
+        shot("50-soglia-menu")
+        tap("Generale")
+        saved { !it.customThresholds }
+        shot("51-soglia-generale")
         field("Soglia generale").performTextReplacement("150")
         saved { it.baseThreshold == 150 }
+        tap("Generale"); tap("Personalizzata")
+        saved { it.customThresholds }
+        assertTrue(shown("1 ha la sua, gli altri 150"))
+        tap("Soglie per formato")
+        ui.waitForIdle()
+        shot("52-soglie-per-formato")
         field("Soglia 70 × 120").performScrollTo().performTextReplacement("")
         saved { it.formats.first { f -> f.id == "70x120" }.threshold == null }
         field("Soglia 41 × 63").performScrollTo().performTextReplacement("20")
         saved { it.formats[0].threshold == 20 }
+        ui.onNodeWithContentDescription("Indietro").performScrollTo().performClick()
+        ui.waitForIdle()
+        assertTrue(shown("Impostazioni") && shown("1 ha la sua, gli altri 150"))
     }
 
     @Test fun esportaEImporta() {
@@ -493,6 +507,111 @@ class AppTest {
         tab("Magazzino"); tap("59 × 86")
         assertTrue(shown("Sleeves finite") && !shown("Compra 1 pack"))
         shot("47-formato-zero-senza-pack")
+    }
+
+    private fun icon(label: String) = ui.onNodeWithContentDescription(label).performScrollToIfNeeded().performClick()
+
+    @Test fun creaModificaEliminaUnFormato() {
+        start(sample())
+        tab("Magazzino"); shot("53-magazzino-formato")
+        tap("Formato")
+        shot("54-nuovo-formato")
+        tap("Crea formato")
+        assertTrue(shown("Scrivi larghezza e altezza."))
+        field("Larghezza in millimetri").performTextInput("63.5")
+        field("Altezza in millimetri").performTextInput("88")
+        assertTrue(shown("Hai già 63,5 × 88. Per crearne un altro della stessa misura dagli un nome."))
+        shot("55-formato-esiste")
+        tap("Crea formato")
+        assertEquals(16, store.read()!!.formats.size)
+        field("Larghezza in millimetri").performTextReplacement("126")
+        field("Altezza in millimetri").performTextReplacement("88")
+        field("Nome del formato").performTextInput("Tarocchi")
+        field("Sleeves in casa").performScrollTo().performTextInput("50")
+        shot("56-formato-compilato")
+        tap("Crea formato")
+        val made = saved { it.formats.size == 17 }.formats.last()
+        assertEquals(listOf("88 × 126 Tarocchi", 50), listOf(made.name, made.stock))
+        ui.waitForIdle()
+        shot("57-formato-creato")
+        icon("Modifica formato")
+        field("Nome del formato").performTextReplacement("Grandi")
+        shot("58-modifica-formato")
+        tap("Salva modifiche")
+        saved { it.formats.last().name == "88 × 126 Grandi" }
+        ui.waitForIdle()
+        assertTrue(shown("Formato modificato"))
+        icon("Elimina formato"); tap("Elimina formato")
+        saved { it == sample() }
+        ui.onNodeWithText("Annulla").performClick()
+        saved { it.formats.last().name == "88 × 126 Grandi" }
+        // Annullando la creazione dalla scheda, la scheda si chiude.
+        tap("Formato")
+        field("Larghezza in millimetri").performTextInput("30")
+        field("Altezza in millimetri").performTextInput("30")
+        tap("Crea formato")
+        saved { it.formats.size == 18 }
+        ui.onNodeWithText("Annulla").performClick()
+        saved { it.formats.size == 17 }
+        ui.waitForIdle()
+        assertTrue(shown("Cerca un formato"))
+    }
+
+    @Test fun eliminaUnFormatoDiBaseERipristina() {
+        start(sample())
+        tab("Magazzino"); tap("45 × 68"); icon("Elimina formato")
+        assertTrue(shown("Lo usano 2 giochi") && shown("Le 230 sleeves in casa spariscono dal magazzino."))
+        assertTrue(shown("Usa solo questo: sparisce dai giochi") && shown("Resta con gli altri formati"))
+        shot("59-elimina-formato")
+        tap("Annulla")
+        ui.waitForIdle()
+        assertEquals(sample(), store.read())
+        icon("Elimina formato"); tap("Elimina formato")
+        saved { d -> d.formats.none { it.id == "45x68" } && d.games.map { it.id } == listOf("g1", "g2", "g4") }
+        ui.waitForIdle()
+        shot("60-formato-eliminato")
+        tab("Impostazioni")
+        ui.onNodeWithText("Manca 45\u00A0×\u00A068. Torna vuoto.").performScrollTo()
+        shot("61-ripristina")
+        tap("Ripristina i formati di base")
+        saved { it.formats[2].id == "45x68" && it.formats[2].stock == 0 }
+        ui.waitForIdle()
+        assertTrue(shown("Ci sono tutti e 16") && shown("45 × 68 ripristinato"))
+        shot("62-ripristinato")
+    }
+
+    @Test fun formatoNuovoMentreSiAggiungeUnGioco() {
+        start(sample())
+        tab("Giochi"); tap("Aggiungi gioco")
+        field("Nome del gioco").performTextInput("Arkham Horror")
+        shot("63-gioco-nuovo-formato")
+        icon("Crea un nuovo formato")
+        field("Larghezza in millimetri").performTextInput("50")
+        field("Altezza in millimetri").performTextInput("100")
+        tap("Crea formato")
+        ui.waitForIdle()
+        assertTrue(shown("50 × 100 creato") && shown("Arkham Horror"))
+        ui.onNodeWithText("Annulla").performClick()
+        saved { it.formats.size == 16 }
+        ui.waitForIdle()
+        assertFalse(shown("Quante ne servono?"))
+        icon("Crea un nuovo formato")
+        field("Larghezza in millimetri").performTextInput("50")
+        field("Altezza in millimetri").performTextInput("100")
+        tap("Crea formato")
+        ui.waitForIdle()
+        field("Sleeves 50 × 100 necessarie").performScrollTo().performTextInput("30")
+        shot("64-gioco-con-formato-nuovo")
+        tap("Riserva 30 sleeves")
+        saved { d -> d.games.last().needs == mapOf(d.formats.last().id to 30) }
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun formatiConSchermoPiccolo() {
+        start(sample())
+        tab("Magazzino"); shot("65-piccolo-magazzino")
+        tap("Formato"); shot("66-piccolo-nuovo-formato")
+        tab("Impostazioni"); shot("67-piccolo-impostazioni")
+        tap("Personalizzata"); shot("68-piccolo-menu")
     }
 
     @Test fun legenda() {

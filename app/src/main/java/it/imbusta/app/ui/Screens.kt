@@ -16,6 +16,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -100,10 +101,11 @@ private fun CardGrid(list: List<FormatStatus>, open: (String) -> Unit) = BoxWith
 }
 
 @Composable
-private fun TitleWithInfo(text: String, m: AppModel, color: Color) {
+private fun TitleWithInfo(text: String, m: AppModel, color: Color, action: @Composable () -> Unit = {}) {
     var open by rememberSaveable { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Title(text, Modifier.weight(1f), color = color)
+        action()
         IconButton(Icons.INFO, "Cosa significano i colori", { open = true }, Modifier.offset(x = 10.dp), color = if (color == Color.White) color else C.felt)
     }
     if (open) LegendSheet(m.data.formats.any { it.brands.isNotEmpty() }) { open = false }
@@ -225,10 +227,30 @@ fun Dashboard(m: AppModel) {
     }
 }
 
+@Composable
+private fun NewFormatButton(m: AppModel, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        modifier.heightIn(min = 44.dp).clip(shape).background(Color.White).border(1.5.dp, C.felt, shape)
+            .clickable(onClickLabel = "Crea un formato", role = Role.Button, onClick = m::newFormat).padding(start = 10.dp, end = 14.dp),
+        Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+    ) {
+        Icon(Icons.PLUS, C.felt, size = 22.dp)
+        T("Formato", size = 15, weight = 700, color = C.felt)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Stock(m: AppModel) = Page {
-    TitleWithInfo("Magazzino", m, C.ink)
+    BoxWithConstraints {
+        // Con lo schermo stretto o il testo grande il bottone va sotto il titolo.
+        val fits = maxWidth / LocalDensity.current.fontScale >= 345.dp
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TitleWithInfo("Magazzino", m, C.ink) { if (fits) NewFormatButton(m, Modifier.padding(end = 4.dp)) }
+            if (!fits) NewFormatButton(m)
+        }
+    }
     TextInput(m.stockQuery, { m.stockQuery = it }, "Cerca un formato", placeholder = "Cerca un formato", search = true)
     // La legenda fa anche da filtro: se ne possono accendere più di uno, un secondo tocco li spegne.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -312,7 +334,17 @@ fun RowScope.Segment(text: String, on: Boolean, weight: Float = 1f, onClick: () 
 @Composable
 fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
     val s = m.data.status().firstOrNull { it.id == id } ?: return@Page
-    BackTitle(s.format.name, { m.back() })
+    var dropping by rememberSaveable { mutableStateOf(false) }
+    BackTitle(s.format.name, { m.back() }) {
+        Row(Modifier.offset(x = 12.dp)) {
+            IconButton(Icons.EDIT, "Modifica formato", { m.go(Screen.FormatForm(m.screen, id)) }, color = C.muted)
+            // L'ultimo formato non si elimina: l'app resterebbe vuota.
+            if (m.data.formats.size > 1) IconButton(Icons.TRASH, "Elimina formato", {
+                if (m.data.formatInUse(id)) dropping = true else m.removeFormat(id)
+            }, color = C.muted)
+        }
+    }
+    if (dropping) FormatRemover(m, s) { dropping = false }
     Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
         SleeveCard(s, 128.dp, Modifier.clearAndSetSemantics {}, big = true)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -432,6 +464,114 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
     }
 }
 
+/** Dice che cosa si perde eliminando un formato, gioco per gioco. */
+@Composable
+private fun FormatRemover(m: AppModel, s: FormatStatus, close: () -> Unit) = Sheet("Elimina ${s.format.name}?", close) {
+    val home = s.lots.sumOf { maxOf(0, it.stock) }
+    if (home > 0) T(
+        if (home == 1) "La sleeve in casa sparisce dal magazzino." else "Le ${home.it()} sleeves in casa spariscono dal magazzino.",
+        color = C.muted,
+    )
+    val games = m.data.gamesUsing(s.id)
+    if (games.isNotEmpty()) Column {
+        T(if (games.size == 1) "Lo usa un gioco" else "Lo usano ${games.size} giochi", weight = 600)
+        games.forEach { g ->
+            val alone = g.needs.size == 1
+            Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    T(g.name, weight = 700)
+                    T(
+                        if (alone) "Usa solo questo: sparisce dai giochi" else "Resta con gli altri formati",
+                        size = 15, weight = if (alone) 600 else 400, color = if (alone) C.missing else C.muted,
+                    )
+                }
+                val n = g.needs.getValue(s.id)
+                T(if (n == 1) "1 sleeve" else "${n.it()} sleeves", size = 15, color = C.muted)
+            }
+            Rule()
+        }
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Btn("Elimina formato", { close(); m.removeFormat(s.id) }, Modifier.fillMaxWidth(), height = 54.dp, background = C.missing)
+        LinkBtn("Annulla", C.felt, close)
+    }
+}
+
+/** Crea un formato, oppure modifica quello con questo [id]. */
+@Composable
+fun FormatForm(m: AppModel, id: String?) = Column(Modifier.fillMaxSize()) {
+    val old = m.data.formats.firstOrNull { it.id == id }
+    var width by rememberSaveable { mutableStateOf(old?.let { mm(it.width) } ?: "") }
+    var height by rememberSaveable { mutableStateOf(old?.let { mm(it.height) } ?: "") }
+    var name by rememberSaveable { mutableStateOf(old?.title ?: "") }
+    var home by rememberSaveable { mutableStateOf<Int?>(null) }
+    var tried by rememberSaveable { mutableStateOf(false) }
+    val w = width.replace(',', '.').toDoubleOrNull()
+    val h = height.replace(',', '.').toDoubleOrNull()
+    val problem = m.data.formatProblem(w, h, name, except = id)
+    val both = w != null && h != null
+    // Finché si sta scrivendo la prima misura non è ancora un errore.
+    val shown = problem?.takeIf { tried || both }
+    val card = if (w != null && h != null && w in SIZES && h in SIZES) sized("", w, h, name) else null
+    Box(Modifier.weight(1f)) {
+        Page(gap = 20, top = 16) {
+            BackTitle(if (id == null) "Nuovo formato" else "Modifica formato", { m.back() })
+            Card(padding = PaddingValues(16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SizePreview(card?.let { it.width to it.height })
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val reference = "63,5\u00A0×\u00A088"
+                        T(card?.name ?: "La tua carta", size = 24, weight = 800, width = 80)
+                        T(
+                            when {
+                                card == null -> "Scrivi le misure e la vedi in proporzione. Il tratteggio è una $reference."
+                                card.short == "63,5×88" -> "Grande come una $reference."
+                                else -> "Il tratteggio è una $reference, per confronto."
+                            }, size = 15, color = C.muted,
+                        )
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+                        T("Larghezza (mm)", weight = 700)
+                        SizeInput(width, { width = it }, "Larghezza in millimetri", shown != null, Modifier.fillMaxWidth())
+                    }
+                    Box(Modifier.height(56.dp), Alignment.Center) { T("×", size = 22, weight = 700) }
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+                        T("Altezza (mm)", weight = 700)
+                        SizeInput(height, { height = it }, "Altezza in millimetri", shown != null, Modifier.fillMaxWidth())
+                    }
+                }
+                shown?.let { T(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, size = 15, weight = 600, color = C.missing) }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                T("Nome (facoltativo)", weight = 700)
+                TextInput(name, { name = it.take(MAX_FORMAT_NAME) }, "Nome del formato", placeholder = "Per esempio Tarocchi")
+            }
+            if (id == null) Card(padding = PaddingValues(16.dp, 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        T("Sleeves in casa", weight = 700)
+                        T("Quelle che hai già", size = 15, color = C.muted)
+                    }
+                    NumberInput(home, { home = it }, "Sleeves in casa", MAX_STOCK, Modifier.width(96.dp))
+                }
+            } else T("Cambiano solo misura e nome. Sleeves, marche e giochi restano come sono.", size = 15, color = C.muted)
+        }
+    }
+    Rule(C.rule)
+    Row(Modifier.padding(20.dp, 10.dp)) {
+        Btn(if (id == null) "Crea formato" else "Salva modifiche", {
+            tried = true
+            if (problem == null && w != null && h != null) {
+                if (id == null) m.createFormat(w, h, name, home ?: 0) else m.editFormat(id, w, h, name)
+            }
+        }, Modifier.weight(1f))
+    }
+}
+
 @Composable
 private fun Step(sign: String, label: String, onClick: () -> Unit) = Box(
     Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).border(1.5.dp, C.border, RoundedCornerShape(8.dp))
@@ -537,7 +677,7 @@ private fun GameFilterSheet(m: AppModel, all: List<GameStatus>, close: () -> Uni
         val games = all.count { f.id in it.game.needs }
         val on = f.id in m.gameFormats
         Tile(
-            f.label, games.toString(), if (games == 0) C.border else C.muted, on,
+            m.data.formats.labelOf(f), games.toString(), if (games == 0) C.border else C.muted, on,
             "${f.name}, " + if (games == 1) "1 gioco" else "$games giochi",
         ) { m.gameFormats = m.gameFormats.toggle(f.id) }
     }
@@ -662,12 +802,12 @@ fun EditGame(m: AppModel) = Column(Modifier.fillMaxSize()) {
             }
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Heading("Quali formati usa?", size = 17)
-                TileGrid(m.data.formats) { f ->
+                TileGrid(m.data.formats, last = { NewTile(m::newFormat) }) { f ->
                     val free = available.getValue(f.id)
                     val on = f.id in d.needs
                     val n = d.needs[f.id] ?: 0
                     Tile(
-                        f.label, if (n > 0) "usa ${n.it()}" else free.it(), if (free < 1) C.missing else C.muted, on,
+                        m.data.formats.labelOf(f), if (n > 0) "usa ${n.it()}" else free.it(), if (free < 1) C.missing else C.muted, on,
                         "${f.name}, " + if (on) "scelto, vai alla quantità" else "${free.it()} libere, aggiungi",
                     ) {
                         if (!on) need(f.id, null)
@@ -857,15 +997,32 @@ private fun BrandRemover(m: AppModel, s: FormatStatus, lot: Lot, close: () -> Un
 
 /** I formati come piccole carte, cinque per riga. */
 @Composable
-private fun TileGrid(formats: List<SleeveFormat>, tile: @Composable RowScope.(SleeveFormat) -> Unit) =
+private fun TileGrid(formats: List<SleeveFormat>, last: (@Composable RowScope.() -> Unit)? = null, tile: @Composable RowScope.(SleeveFormat) -> Unit) =
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        formats.chunked(5).forEach { row ->
+        // null = la casella in più, dopo i formati.
+        (formats + if (last == null) emptyList() else listOf(null)).chunked(5).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                row.forEach { tile(it) }
+                row.forEach { if (it == null) last?.invoke(this) else tile(it) }
                 repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
+
+/** La casella "Nuovo", in fondo ai formati di un gioco. */
+@Composable
+private fun RowScope.NewTile(onClick: () -> Unit) = Column(
+    Modifier.weight(1f).height(62.dp).clip(RoundedCornerShape(7.dp)).dashed(C.felt, 7.dp, 1.5.dp)
+        .clickable(role = Role.Button, onClick = onClick)
+        .clearAndSetSemantics {
+            contentDescription = "Crea un nuovo formato"
+            role = Role.Button
+            onClick { onClick(); true }
+        },
+    Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+) {
+    Icon(Icons.PLUS, C.felt, size = 22.dp)
+    Text("Nuovo", style = type(16.dp.fixedSp(), 700, 75, C.felt), maxLines = 1, softWrap = false)
+}
 
 @Composable
 private fun RowScope.Tile(label: String, note: String, noteColor: Color, on: Boolean, description: String, onClick: () -> Unit) {
@@ -890,12 +1047,7 @@ private fun RowScope.Tile(label: String, note: String, noteColor: Color, on: Boo
 fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotify: (Boolean) -> Unit) = Page(gap = 18) {
     Title("Impostazioni")
     T("Un formato va in dashboard quando le sleeves libere scendono sotto la sua soglia.", size = 15, color = C.muted)
-    Card(padding = PaddingValues(16.dp, 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            T("Soglia generale", Modifier.weight(1f), weight = 700)
-            NumberInput(m.data.baseThreshold, { m.setBase(it ?: 0) }, "Soglia generale", MAX_STOCK, Modifier.width(84.dp), emptyAs = 0, height = 48.dp, size = 19)
-        }
-    }
+    LimitCard(m)
     Option("Avvisami sul telefono", "Quando un formato va sotto soglia", m.data.notify, setNotify)
     Option(
         "Tieni sempre una scorta", "Quando un formato arriva a zero, segna 1 pack da comprare anche se nessun gioco ne ha bisogno.",
@@ -917,22 +1069,123 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Heading("Formati")
+        val missing = m.data.missingDefaults().map { it.name.replace(" × ", "\u00A0×\u00A0") }
+        Card {
+            Transfer(
+                if (missing.isEmpty()) Icons.CHECK else Icons.RESTORE, "Ripristina i formati di base",
+                when (missing.size) {
+                    0 -> "Ci sono tutti e ${defaultFormats().size}"
+                    1 -> "Manca ${missing[0]}. Torna vuoto."
+                    2, 3 -> "Mancano ${missing.dropLast(1).joinToString(", ")} e ${missing.last()}. Tornano vuoti."
+                    else -> "Mancano ${missing.take(2).joinToString(", ")} e altri ${missing.size - 2}. Tornano vuoti."
+                }, enabled = missing.isNotEmpty(), onClick = m::restoreDefaults,
+            )
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Heading("Cambio cellulare")
         Card {
             val last = m.data.lastExport
-            Transfer(Icons.EXPORT, "Esporta i dati", if (last == null) "Quantità, giochi e soglie in un file" else "Ultima esportazione: ${day(last)}", askExport)
+            Transfer(Icons.EXPORT, "Esporta i dati", if (last == null) "Quantità, giochi e soglie in un file" else "Ultima esportazione: ${day(last)}", onClick = askExport)
             Rule()
-            Transfer(Icons.IMPORT, "Importa i dati", "Da un file CSV o Excel", askImport)
+            Transfer(Icons.IMPORT, "Importa i dati", "Da un file CSV o Excel", onClick = askImport)
         }
     }
-    Heading("Soglie per formato")
+}
+
+@Composable
+private fun BaseLimit(m: AppModel) =
+    NumberInput(m.data.baseThreshold, { m.setBase(it ?: 0) }, "Soglia generale", MAX_STOCK, Modifier.width(84.dp), emptyAs = 0, height = 48.dp, size = 19)
+
+/** La soglia: una per tutti, oppure una per formato in una pagina a parte. */
+@Composable
+private fun LimitCard(m: AppModel) = Card {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val custom = m.data.customThresholds
+    val shape = RoundedCornerShape(8.dp)
+    FlowRowBetween {
+        T("Soglia", Modifier.align(Alignment.CenterVertically).padding(end = 12.dp), weight = 700)
+        Box {
+            Row(
+                Modifier.widthIn(min = 176.dp).heightIn(min = 48.dp).clip(shape).border(1.5.dp, C.border, shape)
+                    .clickable(onClickLabel = "Scegli la soglia", role = Role.DropdownList) { open = true }.padding(start = 14.dp, end = 12.dp),
+                Arrangement.SpaceBetween, Alignment.CenterVertically,
+            ) {
+                T(if (custom) "Personalizzata" else "Generale", Modifier.padding(end = 10.dp), weight = 600)
+                Icon(if (open) Icons.UP else Icons.DOWN, C.felt, size = 20.dp)
+            }
+            DropdownMenu(open, { open = false }, shape = RoundedCornerShape(10.dp), containerColor = Color.White) {
+                listOf(
+                    Triple(false, "Generale", "Una soglia uguale per tutti i formati"),
+                    Triple(true, "Personalizzata", "Scegli la soglia formato per formato"),
+                ).forEach { (value, title, text) ->
+                    val on = value == custom
+                    Row(
+                        Modifier.width(320.dp).padding(horizontal = 6.dp).clip(RoundedCornerShape(7.dp)).background(if (on) C.ground else Color.White)
+                            .selectable(on, role = Role.RadioButton) { m.setCustomLimits(value); open = false }.padding(12.dp, 10.dp),
+                        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            T(title, weight = 700)
+                            T(text, size = 15, color = C.muted)
+                        }
+                        Icon(Icons.CHECK, if (on) C.felt else Color.Transparent, size = 22.dp)
+                    }
+                }
+            }
+        }
+    }
+    Rule()
+    if (!custom) Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        T("Uguale per tutti i formati", Modifier.weight(1f))
+        BaseLimit(m)
+    } else Row(
+        Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(role = Role.Button) { m.go(Screen.Limits) }.padding(vertical = 10.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        val own = m.data.formats.count { it.threshold != null }
+        val base = m.data.baseThreshold.it()
+        Column(Modifier.weight(1f)) {
+            T("Soglie per formato", weight = 700)
+            T(
+                when (own) {
+                    0 -> "Usano tutti la generale, $base"
+                    m.data.formats.size -> "Ognuno ha la sua"
+                    1 -> "1 ha la sua, gli altri $base"
+                    else -> "$own hanno la loro, gli altri $base"
+                }, size = 15, color = C.muted,
+            )
+        }
+        Icon(Icons.NEXT, C.felt, size = 22.dp)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FlowRowBetween(content: @Composable FlowRowScope.() -> Unit) =
+    FlowRow(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.SpaceBetween, content = content)
+
+@Composable
+fun Limits(m: AppModel) = Page(gap = 18, top = 16) {
+    BackTitle("Soglie per formato", { m.back() })
+    Card(padding = PaddingValues(16.dp, 10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                T("Soglia generale", weight = 700)
+                T("Vale per i formati che non cambi", size = 15, color = C.muted)
+            }
+            BaseLimit(m)
+        }
+    }
     Card {
         m.data.formats.forEachIndexed { i, f ->
             if (i > 0) Rule()
             Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                val own = f.threshold != null
                 Column(Modifier.weight(1f)) {
                     T(f.name, weight = 700)
-                    T(if (f.threshold == null) "Usa la generale" else "Soglia propria", size = 14, color = C.muted)
+                    T(if (own) "Personalizzata" else "Usa la generale", size = 14, weight = if (own) 600 else 400, color = if (own) C.felt else C.muted)
                 }
                 NumberInput(
                     f.threshold, { m.setLimit(f.id, it) }, "Soglia ${f.name}", MAX_STOCK, Modifier.width(84.dp),
@@ -962,13 +1215,13 @@ private fun Option(title: String, note: String, on: Boolean, change: (Boolean) -
 }
 
 @Composable
-private fun Transfer(icon: String, title: String, note: String, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp),
+private fun Transfer(icon: String, title: String, note: String, enabled: Boolean = true, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(enabled, role = Role.Button, onClick = onClick).padding(vertical = 10.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
-    Icon(icon, C.felt)
+    Icon(icon, if (enabled) C.felt else C.border)
     Column {
-        T(title, weight = 700)
+        T(title, weight = 700, color = if (enabled) C.ink else C.muted)
         T(note, size = 15, color = C.muted)
     }
 }

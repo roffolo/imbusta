@@ -26,6 +26,9 @@ Funziona senza rete e senza account.
   con pack di qualsiasi misura. Le marche non si mescolano: per ogni gioco se ne sceglie una e
   l'app dice se basta. Chi non le usa non vede differenze.
 - **Legenda** (dalla prossima versione): la "i" in dashboard e magazzino spiega colori e bordi.
+- **Formati** (dalla prossima versione): crei quelli che ti mancano, anche mentre aggiungi un gioco, e puoi
+  modificare o eliminare quelli di base. Da Impostazioni li ripristini.
+- **Soglia generale o personalizzata** (dalla prossima versione): una per tutti, oppure una per formato.
 - **Scorta** (dalla prossima versione): scegli se un formato a zero va ricomprato anche quando nessun gioco
   ne ha bisogno.
 - **Soglie:** una generale e, se serve, una per formato, con avviso sul telefono facoltativo.

@@ -11,7 +11,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 - I mockup vanno mostrati prima di sviluppare una funzione nuova.
 - Le versioni di prova dal ramo sono 1.4.x; la 1.5 esce quando il ramo entra in `main`. Gli APK di prova non
   vanno in `apk/`.
-- Ramo `marche`: marche e legenda, in attesa di altre funzioni prima della prossima versione. `main`
+- Ramo `marche`: marche, legenda, formati modificabili e soglie, in attesa di altre funzioni prima della prossima versione. `main`
   corrisponde alla 1.4 pubblicata.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
@@ -19,12 +19,21 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 
 ## Regole del dominio
 
-- 16 formati fissi (`defaultFormats()` in `Model.kt`). Gli id (`57_5x89`, `63_5x88_perfect`) stanno
-  nei dati salvati: non cambiarli. Un formato nuovo va in fondo: `Backup.decode` lo aggiunge a chi ha già l'app.
+- 16 formati di base (`defaultFormats()` in `Model.kt`). Gli id (`57_5x89`, `63_5x88_perfect`) stanno
+  nei dati salvati: non cambiarli. Un formato di base nuovo va in fondo: `Backup.decode` lo aggiunge a chi ha già
+  l'app, ma non riporta quelli eliminati (`AppData.offered` ricorda quali sono già stati proposti).
+- Tutti i formati si creano, modificano ed eliminano, anche quelli di base; l'ultimo rimasto no. Due formati
+  della stessa misura devono avere nomi diversi (`SleeveFormat.title`). Il lato corto è sempre il primo.
+- Eliminando un formato sparisce anche dai giochi; chi usava solo quello sparisce. "Ripristina" rimette vuoti
+  solo i formati di base che mancano, confrontando misura e nome.
+- Soglia generale o personalizzata (`customThresholds`): con la generale le soglie dei formati restano salvate
+  ma non contano. Usa `AppData.thresholdOf`, non `format.threshold`.
+- L'esportazione porta anche i formati creati ed eliminati e il tipo di soglia (colonna Nome della riga
+  "Soglia generale"). Una tabella scritta a mano invece non crea formati.
 - 1 pack = 100 sleeves (`PACK`); ogni marca ha la sua misura (`Brand.pack`).
 - `stock` = sleeves in casa, può essere negativo. `libere = stock − riservate`.
 - Le riservate sono la somma di ciò che serve ai giochi in elenco.
-- La soglia si confronta con le **libere**: quella del formato, altrimenti quella generale (100).
+- La soglia si confronta con le **libere**.
 - Livelli: `OK`, `LOW` (sotto soglia), `EMPTY` (libere = 0), `MISSING` (libere < 0). Se mancano
   sleeves si propone sempre almeno 1 pack; a zero solo con l'opzione `buyAtZero`, attiva di default.
 - Le sleeves si assegnano ai giochi in ordine di inserimento (`gameStatus()`).
@@ -82,7 +91,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - Swipe: a sinistra "Imbustato", a destra "Elimina", solo l'etichetta e l'icona, senza quantità. Sopra
   l'elenco due miniature della scheda mostrano il gesto e cosa fa.
 - Modifica gioco: Imbustato ed Elimina sono due icone in alto a destra.
-- Aggiungi gioco: griglia dei 16 formati, non uno slider; niente "lib." né "quante?".
+- Aggiungi gioco: griglia dei formati, non uno slider, con "Nuovo" in fondo; niente "lib." né "quante?".
 - "Riservate per", nella scheda di un formato, apre il gioco.
 - Esporta e importa: solo CSV ed Excel, il JSON è stato tolto. I giochi sono sempre inclusi.
 

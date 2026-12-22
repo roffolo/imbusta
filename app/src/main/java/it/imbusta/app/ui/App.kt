@@ -48,16 +48,21 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                         is Screen.Format -> FormatDetail(m, screen.id)
                         Screen.Games -> Games(m)
                         is Screen.Edit -> EditGame(m)
+                        is Screen.FormatForm -> FormatForm(m, screen.id)
+                        Screen.Limits -> Limits(m)
                         Screen.Settings -> Settings(m, { confirmExport = true }, actions.import, actions.notify)
                     }
                 }
                 // Le pagine di dettaglio ripartono da capo ogni volta che si aprono.
                 LaunchedEffect(screen) {
                     if (screen !is Screen.Format) m.data.formats.forEach { holder.removeState("format-${it.id}") }
-                    if (screen !is Screen.Edit) holder.removeState("edit")
+                    if (screen !is Screen.FormatForm) holder.removeState("format-form")
+                    // Creando un formato da un gioco poi si torna al gioco.
+                    if (screen !is Screen.Edit && (screen as? Screen.FormatForm)?.from !is Screen.Edit) holder.removeState("edit")
+                    if (screen != Screen.Limits) holder.removeState(Screen.Limits.key())
                 }
                 m.message?.let {
-                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (screen is Screen.Edit || screen == Screen.Setup) 73.dp else 0.dp))
+                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (screen is Screen.Edit || screen is Screen.FormatForm || screen == Screen.Setup) 73.dp else 0.dp))
                 }
             }
             when {
@@ -80,7 +85,9 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
             }
         }
         m.pendingImport?.let { (name, incoming) ->
-            val sizes = if (incoming.formatIds.size == 1) "1 formato" else "${incoming.formatIds.size} formati"
+            val new = incoming.created.size
+            val sizes = (if (incoming.formatIds.size == 1) "1 formato" else "${incoming.formatIds.size} formati") +
+                if (new == 0) "" else if (new == 1) " (1 nuovo)" else " ($new nuovi)"
             val full = incoming.games
             val first = screen == Screen.Setup
             TransferSheet(
@@ -89,7 +96,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                 when {
                     first -> null
                     full == null -> "Aggiornerà solo le quantità di questi formati. Giochi e soglie restano come sono."
-                    else -> "Sostituirà quantità, giochi e soglie presenti su questo cellulare."
+                    else -> "Sostituirà formati, quantità, giochi e soglie presenti su questo cellulare."
                 },
                 full != null,
                 if (first || full == null) "Importa" else "Sostituisci e importa", m::cancelImport, m::confirmImport,
@@ -105,6 +112,7 @@ private fun games(n: Int) = if (n == 1) "1 gioco" else "$n giochi"
 private fun Screen.key() = when (this) {
     is Screen.Format -> "format-$id"
     is Screen.Edit -> "edit"
+    is Screen.FormatForm -> "format-form"
     else -> this::class.java.name
 }
 
@@ -130,6 +138,8 @@ private fun NavBar(screen: Screen, go: (Screen) -> Unit) = Column(Modifier.backg
     val root = when (screen) {
         is Screen.Format -> Screen.Stock
         is Screen.Edit -> Screen.Games
+        is Screen.FormatForm -> if (screen.from is Screen.Edit) Screen.Games else Screen.Stock
+        Screen.Limits -> Screen.Settings
         else -> screen
     }
     Row(Modifier.navigationBarsPadding()) {

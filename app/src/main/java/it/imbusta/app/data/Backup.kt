@@ -11,12 +11,15 @@ object Backup {
     fun encode(data: AppData): String = json.encodeToString(AppData.serializer(), data)
 
     fun decode(text: String): AppData {
+        var old = false
         // "formats" ha un valore predefinito: senza questo controllo un JSON qualsiasi passerebbe.
         val data = try {
             val root = json.parseToJsonElement(text)
             if (root !is kotlinx.serialization.json.JsonObject || "formats" !in root || "version" !in root) {
                 throw BackupException("Questo file non è un'esportazione di Imbusta.")
             }
+            // Dati di prima della 1.4.4, quando formati e soglie non si potevano scegliere.
+            old = "customThresholds" !in root
             json.decodeFromJsonElement(AppData.serializer(), root)
         } catch (e: IllegalArgumentException) { // comprende SerializationException
             throw BackupException("Questo file non è un'esportazione di Imbusta.")
@@ -36,7 +39,14 @@ object Backup {
             data.games.map { it.id }.toSet().size == data.games.size &&
             allGames.all { g -> g.name.isNotBlank() && g.needs.all { (id, n) -> id in ids && n in 1..MAX_NEED } }
         if (!valid) throw BackupException("Il file è danneggiato: i dati non sono coerenti.")
-        // Chi aveva già l'app trova in fondo, a zero, i formati aggiunti dopo.
-        return data.copy(formats = data.formats + defaultFormats().filter { it.id !in ids })
+        val formats = data.formats.map { if (it.perfect) it.copy(perfect = false, title = PERFECT) else it }
+        // Chi aveva già l'app trova in fondo, a zero, i formati di base aggiunti dopo; non quelli che ha eliminato.
+        val offered = if (old) ids else data.offered
+        val added = defaultFormats().filter { it.id !in offered && it.id !in ids && formats.same(it) == null }
+        return data.copy(
+            formats = formats + added,
+            offered = offered + defaultFormats().map { it.id },
+            customThresholds = if (old) formats.any { it.threshold != null } else data.customThresholds,
+        )
     }
 }

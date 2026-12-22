@@ -19,7 +19,9 @@ enum class FileKind(val label: String, val extension: String, val mime: String) 
 
 /**
  * Quello che si è letto da un file. [games] null = il file ha solo quantità, quindi giochi e soglie
- * di questo telefono non si toccano. [brands] sono le marche lette, per formato.
+ * di questo telefono non si toccano. [brands] sono le marche lette, per formato; [created] i formati che
+ * su questo telefono non ci sono. [custom] dice se valgono le soglie dei formati, null = il file viene da
+ * una versione che non lo scriveva.
  */
 data class Imported(
     val stock: Map<String, Int>,
@@ -27,12 +29,14 @@ data class Imported(
     val baseThreshold: Int? = null,
     val games: List<Game>? = null,
     val brands: Map<String, List<Brand>> = emptyMap(),
+    val created: List<SleeveFormat> = emptyList(),
+    val custom: Boolean? = null,
 ) {
-    val formatIds: Set<String> get() = stock.keys + brands.keys
+    val formatIds: Set<String> get() = stock.keys + brands.keys + created.map { it.id }
 
     fun applyTo(data: AppData): AppData {
         val next = data.copy(
-            formats = data.formats.map { f ->
+            formats = (kept(data.formats) + created).map { f ->
                 val read = brands[f.id].orEmpty()
                 when {
                     f.id !in formatIds -> f
@@ -46,10 +50,16 @@ data class Imported(
                 }.let { if (f.id in thresholds) it.copy(threshold = thresholds[f.id]) else it }
             },
             baseThreshold = baseThreshold ?: data.baseThreshold,
+            customThresholds = custom ?: (data.customThresholds || thresholds.values.any { it != null }),
         )
         // Gli swipe annullabili si riferiscono ai giochi di prima: con giochi nuovi non valgono più.
         return if (games == null) next else next.copy(games = games, history = emptyList())
     }
+
+    /** I formati vuoti che un'esportazione non contiene erano stati eliminati: spariscono anche qui. */
+    private fun kept(formats: List<SleeveFormat>) =
+        if (custom == null || formatIds.isEmpty()) formats
+        else formats.filter { it.id in formatIds || it.stock != 0 || it.brands.isNotEmpty() }
 }
 
 /**
@@ -70,6 +80,10 @@ object Transfer {
     private const val ROW_FORMAT = "Magazzino"
     private const val ROW_GAME = "Gioco"
     private const val ROW_BASE = "Soglia generale"
+
+    // Nella riga della soglia generale, sotto Nome: quale delle due vale.
+    private const val LIMIT_BASE = "Generale"
+    private const val LIMIT_CUSTOM = "Personalizzata"
 
     private val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
@@ -92,7 +106,7 @@ object Transfer {
                     }
                 }
             }
-            row(ROW_BASE, null, null, null, data.baseThreshold, null)
+            row(ROW_BASE, if (data.customThresholds) LIMIT_CUSTOM else LIMIT_BASE, null, null, data.baseThreshold, null)
         }
         return when (kind) {
             FileKind.CSV -> Csv.write(rows)
@@ -100,7 +114,7 @@ object Transfer {
         }
     }
 
-    private fun sizeText(f: SleeveFormat) = f.name.replace('×', 'x')
+    private fun sizeText(f: SleeveFormat) = "${mm(f.width)} x ${mm(f.height)} ${f.title}".trim()
 
     fun decode(bytes: ByteArray, formats: List<SleeveFormat>, zone: ZoneId = ZoneId.systemDefault(), now: Long = System.currentTimeMillis()): Imported {
         fun starts(vararg b: Int) = bytes.size >= b.size && b.indices.all { bytes[it] == b[it].toByte() }
@@ -130,7 +144,9 @@ object Transfer {
         return text.removePrefix("\uFEFF")
     }
 
-    private class Reader(private val formats: List<SleeveFormat>, private val zone: ZoneId, private val now: Long) {
+    private class Reader(known: List<SleeveFormat>, private val zone: ZoneId, private val now: Long) {
+        private val formats = known.toMutableList()
+        private val created = ArrayList<SleeveFormat>()
         private val sizePattern = Regex("""^(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)(.*)$""", RegexOption.IGNORE_CASE)
 
         fun read(rows: List<List<String>>): Imported {
@@ -161,13 +177,20 @@ object Transfer {
             val counted = HashSet<String>()
             var gameKey: Pair<String, String>? = null
             var base: Int? = null
+            var custom: Boolean? = null
 
             filled.drop(headerAt + 1).forEach { (line, cells) ->
                 fun cell(i: Int) = cells.getOrElse(i) { "" }
                 fun fail(why: String): Nothing = throw TransferException("Riga $line: $why")
                 fun known(): String {
                     val text = cell(size)
-                    return format(text)?.id ?: fail(if (text.isEmpty()) "manca il formato." else "il formato \"${text.take(30)}\" non esiste in Imbusta.")
+                    format(text)?.let { return it.id }
+                    if (text.isEmpty()) fail("manca il formato.")
+                    val new = parse(text) ?: fail("\"${text.take(30)}\" non è un formato valido.")
+                    // In una tabella scritta a mano è più probabile un errore; un'esportazione ha anche i formati creati.
+                    if (type < 0) fail("il formato \"${text.take(30)}\" non esiste in Imbusta. Crealo prima in Magazzino.")
+                    if (new.width !in SIZES || new.height !in SIZES) fail("le misure devono essere tra ${mm(SIZES.start)} e ${mm(SIZES.endInclusive)} mm.")
+                    return formats.withId(new).also { formats += it; created += it }.id
                 }
                 fun int(i: Int, range: IntRange, what: String): Int {
                     val text = cell(i)
@@ -216,22 +239,34 @@ object Transfer {
                         }
                         gameKey = key
                     }
-                    ROW_BASE.lowercase() -> base = int(limit, 0..MAX_STOCK, "la soglia generale")
+                    ROW_BASE.lowercase() -> {
+                        base = int(limit, 0..MAX_STOCK, "la soglia generale")
+                        custom = when (cell(name).lowercase()) {
+                            LIMIT_CUSTOM.lowercase() -> true
+                            LIMIT_BASE.lowercase() -> false
+                            else -> null
+                        }
+                    }
                     else -> fail("il tipo \"${cell(type).take(30)}\" non esiste.")
                 }
             }
             if (stock.isEmpty() && brands.isEmpty() && games.isEmpty()) throw TransferException("Il file non contiene righe da importare.")
-            return Imported(stock, limits, base, if (type >= 0) games else null, brands)
+            return Imported(stock, limits, base, if (type >= 0) games else null, brands, created, custom)
         }
 
         private fun column(header: List<String>, vararg names: String) = header.indexOfFirst { h -> names.any { it.equals(h, ignoreCase = true) } }
 
-        private fun format(text: String): SleeveFormat? {
+        private fun parse(text: String): SleeveFormat? {
             val (w, h, rest) = sizePattern.find(text.trim())?.destructured ?: return null
-            val perfect = rest.contains("perfect", ignoreCase = true)
-            return formats.firstOrNull {
-                it.width == w.replace(',', '.').toDouble() && it.height == h.replace(',', '.').toDouble() && it.perfect == perfect
-            }
+            return sized("", w.replace(',', '.').toDouble(), h.replace(',', '.').toDouble(), rest.trim().take(MAX_FORMAT_NAME))
+        }
+
+        private fun format(text: String): SleeveFormat? {
+            val read = parse(text) ?: return null
+            fun String.plain() = lowercase().replace('×', 'x')
+            val sizes = formats.filter { it.width == read.width && it.height == read.height }
+            return sizes.firstOrNull { it.title.plain() == read.title.plain() }
+                ?: sizes.firstOrNull { "perfect" in read.title.plain() && it.title == PERFECT }
         }
 
         private fun number(text: String): Int? {

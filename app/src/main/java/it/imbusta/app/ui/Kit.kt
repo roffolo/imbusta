@@ -113,6 +113,11 @@ object Icons {
     const val GAMES = "M8 3h11v15H8zM8 6H5v15h11v-3"
     const val SETTINGS = "M3 8h11M18 8h3M16 5v6M3 16h3M10 16h11M8 13v6"
     const val INFO = "M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 11v6M12 7.2v.1"
+    const val EDIT = "M4 20h4L19 9l-4-4L4 16zM13 7l4 4"
+    const val PLUS = "M12 5v14M5 12h14"
+    const val DOWN = "M6 9l6 6 6-6"
+    const val UP = "M6 15l6-6 6 6"
+    const val RESTORE = "M4 4v6h6M4.6 10a8 8 0 1 1 -.6 4"
     const val CHECK = "M5 12.5l4.5 4.5L19 7"
 }
 
@@ -222,6 +227,21 @@ fun NumberInput(
             inner()
         }
     }
+}
+
+/** Campo per una misura in millimetri, con al massimo un decimale. */
+@Composable
+fun SizeInput(value: String, onChange: (String) -> Unit, label: String, wrong: Boolean, modifier: Modifier = Modifier) = BasicTextField(
+    value, { next -> next.replace('.', ',').let { if (Regex("""\d{0,3}(,\d?)?""").matches(it)) onChange(it) } },
+    modifier.semantics { contentDescription = label },
+    textStyle = type(24.sp, 700, align = TextAlign.Center), singleLine = true, cursorBrush = SolidColor(C.felt),
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+) { inner ->
+    Box(
+        Modifier.heightIn(min = 56.dp).clip(fieldShape).background(Color.White)
+            .border(1.5.dp, if (wrong) C.missing else C.border, fieldShape).padding(horizontal = 6.dp),
+        Alignment.Center,
+    ) { inner() }
 }
 
 /** Il quadratino di una spunta; il tocco lo gestisce la riga che lo contiene. */

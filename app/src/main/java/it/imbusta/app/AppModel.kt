@@ -25,6 +25,10 @@ sealed interface Screen {
     data object Games : Screen
     data class Edit(val from: Screen) : Screen
     data object Settings : Screen
+    /** Le soglie formato per formato. */
+    data object Limits : Screen
+    /** Crea un formato, o modifica quello con questo [id]. */
+    data class FormatForm(val from: Screen, val id: String? = null) : Screen
 }
 
 /** Il gioco che si sta scrivendo. Quantità null = formato scelto ma campo ancora vuoto. */
@@ -87,6 +91,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val before = data
         data = next
         store.latest = next
+        // Un formato può sparire: filtri e gioco in corso non devono più nominarlo.
+        val ids = next.formats.map { it.id }.toSet()
+        if (!ids.containsAll(gameFormats)) gameFormats = gameFormats intersect ids
+        if (!ids.containsAll(draft.needs.keys)) draft = draft.copy(needs = draft.needs.filterKeys { it in ids })
         saves.trySend(next)
         if (notify && next.notify) newlyLow(before, next).forEach { LowStockNotifier.show(getApplication(), it) }
     }
@@ -105,6 +113,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val previous = when (val s = screen) {
             is Screen.Format -> s.from
             is Screen.Edit -> s.from
+            is Screen.FormatForm -> s.from
+            Screen.Limits -> Screen.Settings
             Screen.Dashboard, Screen.Setup -> return false
             else -> Screen.Dashboard
         }
@@ -123,6 +133,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun undo(shown: Message) {
         val action = shown.undo ?: return
         update(action(data), notify = false)
+        // Annullando la creazione di un formato, la sua scheda non esiste più.
+        (screen as? Screen.Format)?.let { s -> if (data.formats.none { it.id == s.id }) screen = s.from }
         message = null
     }
 
@@ -153,6 +165,47 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun correct(id: String, count: Int, brand: String? = null) =
         changeStock(id, brand, data.setStock(id, count, brand), if (brand == null) "Stock corretto a ${count.it()}" else "Corretto a ${count.it()} sleeves")
+
+    // --- formati ---
+
+    fun newFormat() = go(Screen.FormatForm(screen))
+
+    fun createFormat(width: Double, height: Double, title: String, stock: Int) {
+        val from = (screen as? Screen.FormatForm)?.from ?: return
+        val before = data
+        val format = data.formats.withId(sized("", width, height, title)).copy(stock = stock)
+        update(data.copy(formats = data.formats + format), notify = false)
+        if (from is Screen.Edit) {
+            // Creato mentre si aggiungeva un gioco: si torna lì, con il formato già scelto.
+            draft = draft.copy(needs = draft.needs + (format.id to null))
+            go(from)
+        } else go(Screen.Format(format.id, from))
+        message = Message("${format.name} creato", undo = { _ -> before })
+    }
+
+    fun editFormat(id: String, width: Double, height: Double, title: String) {
+        val before = data
+        update(data.editFormat(id, width, height, title), notify = false)
+        back()
+        message = Message("Formato modificato", undo = { _ -> before })
+    }
+
+    fun removeFormat(id: String) {
+        val before = data
+        val name = format(id).name
+        val from = (screen as? Screen.Format)?.from ?: Screen.Stock
+        update(data.removeFormat(id), notify = false)
+        go(from)
+        message = Message("$name eliminato", undo = { _ -> before })
+    }
+
+    fun restoreDefaults() {
+        val before = data
+        val missing = data.missingDefaults()
+        if (missing.isEmpty()) return
+        update(data.restoreDefaults(), notify = false)
+        message = Message(if (missing.size == 1) "${missing[0].name} ripristinato" else "${missing.size} formati ripristinati", undo = { _ -> before })
+    }
 
     // --- marche ---
 
@@ -277,6 +330,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // --- impostazioni ---
 
     fun setBase(value: Int) = update(data.copy(baseThreshold = value), notify = false)
+    fun setCustomLimits(on: Boolean) = update(data.copy(customThresholds = on), notify = false)
     fun setLimit(id: String, value: Int?) = update(data.setThreshold(id, value), notify = false)
     fun setBuyAtZero(on: Boolean) = update(data.copy(buyAtZero = on), notify = false)
     fun setNotify(on: Boolean) = update(data.copy(notify = on), notify = false)

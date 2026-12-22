@@ -89,7 +89,7 @@ private fun FormatStatus.dash() = when {
     else -> null
 }
 
-private fun Modifier.dashed(color: Color?, radius: Dp, width: Dp) = if (color == null) this else drawWithContent {
+fun Modifier.dashed(color: Color?, radius: Dp, width: Dp) = if (color == null) this else drawWithContent {
     drawContent()
     val w = width.toPx()
     drawRoundRect(
@@ -126,7 +126,7 @@ fun SleeveCard(s: FormatStatus, width: Dp, modifier: Modifier = Modifier, big: B
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val title = (if (big) 24.dp else 13.dp * k).fixedSp()
-            Text(s.format.label, style = type(title, 700, 75, fg).copy(lineHeight = title * 1.25f), maxLines = 1, softWrap = false)
+            Text(s.label, style = type(title, 700, 75, fg).copy(lineHeight = title * 1.25f), maxLines = 1, softWrap = false)
             Art(s, if (big) 58.dp else 24.dp * k, if (big) 2.dp else 1.5.dp, if (big) 6.dp else 3.dp, Modifier.fillMaxWidth().weight(1f))
             val number = s.free.it()
             // Con cifre lunghe ("−1.250") il numero si stringe per restare nella carta.
@@ -138,6 +138,36 @@ fun SleeveCard(s: FormatStatus, width: Dp, modifier: Modifier = Modifier, big: B
             BuyBadge(s.packsToBuy, Modifier.align(Alignment.TopEnd).offset(if (big) 7.dp else 8.dp, if (big) (-7).dp else 29.dp * k))
         }
     }
+}
+
+/** Il formato in proporzione, con una 63,5 × 88 tratteggiata per confronto. Senza misure resta solo quella. */
+@Composable
+fun SizePreview(size: Pair<Double, Double>?) = Canvas(Modifier.size(132.dp, 164.dp)) {
+    val (w, h) = size ?: (0.0 to 0.0)
+    val k = minOf(1.3, 164 / maxOf(h, 88.0), 132 / maxOf(w, 63.5)).toFloat().dp.toPx()
+    fun box(w: Double, h: Double) = Size(w.toFloat() * k, h.toFloat() * k)
+    if (size != null) {
+        val box = box(w, h)
+        val at = Offset(0f, this.size.height - box.height)
+        val corner = CornerRadius(6.dp.toPx())
+        drawRoundRect(C.free, at, box, corner)
+        drawRoundRect(C.ink, at, box, corner, Stroke(1.5.dp.toPx()))
+        val px = minOf(box.width, box.height) * .55f
+        translate(at.x + (box.width - px) / 2, at.y + (box.height - px) / 2) {
+            scale(px / 24f, Offset.Zero) {
+                drawPath(meeple, Color.White, style = Fill)
+                drawPath(meeple, C.ink, style = Stroke(1.6f, join = StrokeJoin.Round))
+            }
+        }
+    }
+    val ref = box(63.5, 88.0)
+    val line = 2.dp.toPx()
+    val inside = size != null && w >= 63.5 && h >= 88
+    drawRoundRect(
+        if (inside) Color.White else C.border, Offset(line / 2, this.size.height - ref.height + line / 2),
+        Size(ref.width - line, ref.height - line), CornerRadius(5.dp.toPx()),
+        Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(line * 3, line * 2))),
+    )
 }
 
 @Composable

@@ -9,6 +9,10 @@ const val MAX_PACKS = 50
 const val MAX_HISTORY = 5
 const val MAX_PACK_SIZE = 1_000
 const val MAX_BRAND_NAME = 24
+const val MAX_FORMAT_NAME = 20
+
+/** Misure accettate per un formato, in millimetri. */
+val SIZES = 20.0..300.0
 
 /** Una marca di sleeves in un formato: le marche non si mescolano, quindi ognuna ha il suo stock. */
 @Serializable
@@ -26,25 +30,25 @@ data class SleeveFormat(
     val id: String,
     val width: Double,
     val height: Double,
+    /** Solo nei dati di prima della 1.4.4: ora è un nome come gli altri, vedi [title]. */
     val perfect: Boolean = false,
     val stock: Int = 0,
     /** Soglia propria; null = vale quella generale. */
     val threshold: Int? = null,
     /** Vuoto = formato non diviso per marca. */
     val brands: List<Brand> = emptyList(),
+    /** Nome facoltativo, che distingue due formati della stessa misura. */
+    val title: String = "",
 ) {
     /** "63,5×88" */
     val short: String get() = "${mm(width)}×${mm(height)}"
 
-    /** Etichetta per le carte piccole. */
-    val label: String get() = if (perfect) "Perfect" else short
-
     /** "63,5 × 88 Perfect Size" */
-    val name: String get() = "${mm(width)} × ${mm(height)}" + if (perfect) " Perfect Size" else ""
-
-    private fun mm(v: Double) =
-        if (v % 1.0 == 0.0) v.toInt().toString() else v.toString().replace('.', ',')
+    val name: String get() = "${mm(width)} × ${mm(height)}" + if (title.isEmpty()) "" else " $title"
 }
+
+/** 63.5 -> "63,5", 88.0 -> "88" */
+fun mm(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString().replace('.', ',')
 
 /** Un gioco da imbustare con le sleeves riservate per formato (id formato -> quantità). */
 @Serializable
@@ -73,17 +77,24 @@ data class AppData(
     /** In ordine di inserimento: è anche la priorità con cui si assegnano le sleeves. */
     val games: List<Game> = emptyList(),
     val baseThreshold: Int = 100,
+    /** false = vale per tutti [baseThreshold]; le soglie dei formati restano salvate ma non contano. */
+    val customThresholds: Boolean = false,
     val notify: Boolean = false,
     val history: List<SwipeEntry> = emptyList(),
     val lastExport: Long? = null,
     /** Propone un pack anche per i formati a zero, non solo quando mancano sleeves ai giochi. */
     val buyAtZero: Boolean = true,
+    /** Formati di base già proposti a questo telefono: se ne manca uno, è stato eliminato e non deve tornare da solo. */
+    val offered: Set<String> = defaultFormats().map { it.id }.toSet(),
 ) {
     companion object {
         const val VERSION = 1
     }
 }
 
+const val PERFECT = "Perfect Size"
+
+/** I formati di base. Si possono modificare ed eliminare come gli altri. */
 fun defaultFormats(): List<SleeveFormat> = listOf(
     SleeveFormat("41x63", 41.0, 63.0),
     SleeveFormat("43x65", 43.0, 65.0),
@@ -95,7 +106,7 @@ fun defaultFormats(): List<SleeveFormat> = listOf(
     SleeveFormat("59x92", 59.0, 92.0),
     SleeveFormat("61x112", 61.0, 112.0),
     SleeveFormat("63_5x88", 63.5, 88.0),
-    SleeveFormat("63_5x88_perfect", 63.5, 88.0, perfect = true),
+    SleeveFormat("63_5x88_perfect", 63.5, 88.0, title = PERFECT),
     SleeveFormat("65x100", 65.0, 100.0),
     SleeveFormat("70x70", 70.0, 70.0),
     SleeveFormat("70x120", 70.0, 120.0),

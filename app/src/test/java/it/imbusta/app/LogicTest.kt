@@ -20,7 +20,7 @@ fun sample(): AppData {
             Game("g3", "Ticket to Ride Europa", mapOf("45x68" to 156), dec1 + 13 * day),
             Game("g4", "Le case della follia", mapOf("45x68" to 110, "63_5x88" to 36), dec1 + 19 * day),
         ),
-    ).setStock(stock).setThreshold("70x120", 50)
+    ).setStock(stock).setThreshold("70x120", 50).copy(customThresholds = true)
 }
 
 /** Come [sample], con il 63,5 × 88 diviso in due marche. */
@@ -165,7 +165,9 @@ class LogicTest {
         assertEquals(16, f.size)
         assertEquals("57,5 × 89", f["57_5x89"]!!.name)
         assertEquals("63,5 × 88 Perfect Size", f["63_5x88_perfect"]!!.name)
-        assertEquals("Perfect", f["63_5x88_perfect"]!!.label)
+        assertEquals("Perfect", defaultFormats().labelOf(f["63_5x88_perfect"]!!))
+        assertEquals("63,5×88", f["63_5x88"]!!.let(defaultFormats()::labelOf))
+        assertEquals("senza un gemello si legge la misura", "63,5×88", listOf(f["63_5x88_perfect"]!!).let { it.labelOf(it[0]) })
     }
 
     @Test fun leMarcheNonSiMescolano() {
@@ -226,11 +228,93 @@ class LogicTest {
 
     @Test fun iDatiDiPrimaRicevonoIlFormatoNuovo() {
         val before = sample().let { d -> d.copy(formats = d.formats.filter { it.id != "92x146" }) }
-        val after = Backup.decode(Backup.encode(before))
+        val after = Backup.decode(old(before))
         assertEquals("92x146", after.formats.last().id)
         assertEquals(0, after.formats.last().stock)
         assertEquals(before.formats, after.formats.dropLast(1))
         assertEquals(before.games, after.games)
+    }
+
+    /** I dati come li scriveva la 1.4.3. */
+    private fun old(d: AppData) = Backup.encode(d)
+        .replace(Regex(""",\s*"customThresholds": \w+"""), "").replace(Regex(""",\s*"offered": \[[^]]*]"""), "")
+        .replace(Regex(""""perfect": false(?=[^}]*"title": "Perfect Size")"""), "\"perfect\": true")
+        .replace(Regex(""",\s*"title": "[^"]*""""), "")
+
+    @Test fun aggiornandoDalla143NonCambiaNulla() {
+        val text = old(sample())
+        assertTrue("\"perfect\": true" in text && "title" !in text && "offered" !in text && "customThresholds" !in text)
+        assertEquals("con soglie proprie si parte da Personalizzata", sample(), Backup.decode(text))
+        val plain = sample().setThreshold("70x120", null)
+        assertFalse(Backup.decode(old(plain)).customThresholds)
+    }
+
+    @Test fun unFormatoEliminatoNonTornaDaSolo() {
+        val d = sample().removeFormat("70x70")
+        assertEquals(d, Backup.decode(Backup.encode(d)))
+        val unseen = d.copy(offered = d.offered - "70x70")
+        assertEquals("uno mai proposto invece arriva", "70x70", Backup.decode(Backup.encode(unseen)).formats.last().id)
+    }
+
+    @Test fun soglieGeneraliOPersonalizzate() {
+        val d = sample()
+        assertEquals(listOf(Level.OK, 50), d.of("70x120").let { listOf(it.level, it.threshold) })
+        val general = d.copy(customThresholds = false)
+        assertEquals(listOf(Level.LOW, 100), general.of("70x120").let { listOf(it.level, it.threshold) })
+        assertEquals("le soglie scritte non si perdono", d, general.copy(customThresholds = true))
+    }
+
+    @Test fun problemiDiUnFormato() {
+        val d = sample()
+        assertEquals("Scrivi larghezza e altezza.", d.formatProblem(null, 88.0, ""))
+        assertEquals("Scrivi misure tra 20 e 300 mm.", d.formatProblem(19.9, 88.0, ""))
+        assertEquals("Scrivi misure tra 20 e 300 mm.", d.formatProblem(88.0, 301.0, ""))
+        assertEquals("Hai già 63,5 × 88. Per crearne un altro della stessa misura dagli un nome.", d.formatProblem(88.0, 63.5, " "))
+        assertEquals("Hai già 63,5 × 88 Perfect Size. Per crearne un altro della stessa misura cambia nome.", d.formatProblem(63.5, 88.0, "perfect  size"))
+        assertNull(d.formatProblem(63.5, 88.0, "Premium"))
+        assertNull("è lui stesso", d.formatProblem(63.5, 88.0, "", except = "63_5x88"))
+    }
+
+    @Test fun modificareUnFormatoConservaTuttoIlResto() {
+        val d = branded()
+        val after = d.editFormat("63_5x88", 90.0, 64.0, "Mie")
+        val f = after.formats[9]
+        assertEquals("64 × 90 Mie", f.name)
+        assertEquals(d.formats[9].copy(width = 64.0, height = 90.0, title = "Mie"), f)
+        assertEquals(d.gameStatus(), after.gameStatus())
+        assertEquals("il Perfect non ha più un gemello", "63,5×88", after.of("63_5x88_perfect").label)
+    }
+
+    @Test fun eliminareUnFormatoETogliereloDaiGiochi() {
+        val d = branded().removeGame("g3", true, "s")
+        val after = d.removeFormat("45x68")
+        assertEquals(15, after.formats.size)
+        assertEquals("resta chi usa altri formati", mapOf("63_5x88" to 36), after.games.first { it.id == "g4" }.needs)
+        assertTrue("lo swipe di un gioco sparito non si annulla più", after.history.isEmpty())
+        assertEquals(after, Backup.decode(Backup.encode(after)))
+        val gone = d.removeFormat("63_5x88")
+        assertEquals("chi usava solo quello sparisce", listOf("g2", "g4"), gone.games.map { it.id })
+        assertTrue(gone.games.all { it.brands.isEmpty() })
+        val one = AppData(formats = listOf(SleeveFormat("a", 50.0, 50.0)))
+        assertEquals("l'ultimo resta", one, one.removeFormat("a"))
+    }
+
+    @Test fun quandoChiederePrimaDiEliminareUnFormato() {
+        val d = sample().setStock(mapOf("45x68" to 0, "59x86" to 0, "70x70" to -5))
+        assertEquals(listOf(true, false, false, true), listOf("45x68", "59x86", "70x70", "41x63").map(d::formatInUse))
+        assertTrue(branded().formatInUse("63_5x88"))
+    }
+
+    @Test fun ripristinareIFormatiDiBase() {
+        val d = sample().removeFormat("41x63").removeFormat("70x70").editFormat("56x87", 56.0, 88.0, "")
+        assertEquals(listOf("41 × 63", "56 × 87", "70 × 70"), d.missingDefaults().map { it.name })
+        val after = d.restoreDefaults()
+        assertEquals(defaultFormats().map { it.name }.toMutableList().apply { add(5, "56 × 88") }, after.formats.map { it.name })
+        assertEquals("id tutti diversi", 17, after.formats.map { it.id }.toSet().size)
+        assertEquals(listOf(0, 0), listOf(after.formats[0].stock, after.formats[4].stock))
+        assertEquals("quello modificato tiene le sue sleeves", 180, after.of("56x87").stock)
+        assertEquals("41x63", after.formats[0].id)
+        assertTrue(after.missingDefaults().isEmpty())
     }
 
     @Test fun eliminareUnaMarcaTenendoLeSleeves() {
