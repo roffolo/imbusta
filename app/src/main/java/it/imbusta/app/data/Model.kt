@@ -10,22 +10,15 @@ const val MAX_HISTORY = 5
 const val MAX_PACK_SIZE = 1_000
 const val MAX_BRAND_NAME = 24
 
-@Serializable
-enum class Thickness(val label: String) { THIN("Sottili"), MEDIUM("Medie"), THICK("Spesse") }
-
 /** Una marca di sleeves in un formato: le marche non si mescolano, quindi ognuna ha il suo stock. */
 @Serializable
 data class Brand(
     val id: String,
     val name: String,
-    val thickness: Thickness = Thickness.MEDIUM,
     val stock: Int = 0,
     /** Sleeves in un pack. */
     val pack: Int = PACK,
-) {
-    /** "Mayday, sottili" */
-    val label: String get() = "$name, ${thickness.label.lowercase()}"
-}
+)
 
 /** Un formato di sleeves. [stock] sono le sleeves in casa senza marca e può andare sotto zero. */
 @Serializable

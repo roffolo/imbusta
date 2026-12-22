@@ -612,7 +612,7 @@ private fun GameRow(m: AppModel, g: GameStatus) {
                     game.needs[f.id]?.let { n ->
                         Row {
                             val brand = f.brands.firstOrNull { it.id == game.brandIn(f) }
-                            T(f.name + if (brand == null) "" else ", ${brand.label}", Modifier.weight(1f), size = 16)
+                            T(f.name + if (brand == null) "" else ", ${brand.name}", Modifier.weight(1f), size = 16)
                             T(n.it(), size = 16, weight = 700)
                         }
                     }
@@ -767,7 +767,6 @@ private fun ChoiceRow(on: Boolean, pick: () -> Unit, content: @Composable RowSco
 private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -> Unit, added: (String) -> Unit) =
     Sheet(if (brand == null) "Aggiungi una marca" else "Modifica marca", close) {
         var name by rememberSaveable { mutableStateOf(brand?.name ?: "") }
-        var thickness by rememberSaveable { mutableStateOf(brand?.thickness ?: Thickness.MEDIUM) }
         var pack by rememberSaveable { mutableStateOf<Int?>(brand?.pack ?: PACK) }
         var home by rememberSaveable { mutableStateOf<Int?>(null) }
         var takeLoose by rememberSaveable { mutableStateOf(false) }
@@ -778,12 +777,6 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             T("Marca", weight = 600)
             TextInput(name, { name = it.take(MAX_BRAND_NAME); problem = null }, "Marca", placeholder = "Per esempio Mayday")
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            T("Spessore", weight = 600)
-            Row(Modifier.background(C.ground, RoundedCornerShape(8.dp)).padding(3.dp)) {
-                Thickness.entries.forEach { Segment(it.label, it == thickness) { thickness = it; problem = null } }
-            }
         }
         if (brand == null && loose != null) Row(
             Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(takeLoose, role = Role.Checkbox) { takeLoose = it },
@@ -808,10 +801,10 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
         problem?.let { T(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, weight = 600, color = C.missing) }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Btn(if (brand == null) "Aggiungi marca" else "Salva marca", {
-                problem = m.brandProblem(s.id, name, thickness, pack, except = brand?.id)
+                problem = m.brandProblem(s.id, name, pack, except = brand?.id)
                 if (problem == null) {
-                    if (brand == null) added(m.addBrand(s.id, name, thickness, pack ?: PACK, home ?: 0, takeLoose && loose != null))
-                    else m.editBrand(s.id, brand.copy(name = name, thickness = thickness, pack = pack ?: PACK))
+                    if (brand == null) added(m.addBrand(s.id, name, pack ?: PACK, home ?: 0, takeLoose && loose != null))
+                    else m.editBrand(s.id, brand.copy(name = name, pack = pack ?: PACK))
                     close()
                 }
             }, Modifier.fillMaxWidth(), height = 54.dp)

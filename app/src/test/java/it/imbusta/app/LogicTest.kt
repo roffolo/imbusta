@@ -25,8 +25,8 @@ fun sample(): AppData {
 
 /** Come [sample], con il 63,5 × 88 diviso in due marche. */
 fun branded(): AppData = sample().setStock(mapOf("63_5x88" to 0))
-    .addBrand("63_5x88", Brand("may", "Mayday", Thickness.THIN, 180))
-    .addBrand("63_5x88", Brand("gam", "Gamegenic", Thickness.THICK, 240, 50))
+    .addBrand("63_5x88", Brand("may", "Mayday", 180))
+    .addBrand("63_5x88", Brand("gam", "Gamegenic", 240, 50))
     .let { d -> d.copy(games = d.games.map { if (it.id == "g1") it.copy(brands = mapOf("63_5x88" to "gam")) else if (it.id == "g4") it.copy(brands = mapOf("63_5x88" to "may")) else it }) }
 
 class LogicTest {

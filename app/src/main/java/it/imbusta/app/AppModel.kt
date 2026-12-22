@@ -157,17 +157,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // --- marche ---
 
     /** null se si può salvare, altrimenti che cosa sistemare. */
-    fun brandProblem(id: String, name: String, thickness: Thickness, pack: Int?, except: String? = null): String? = when {
+    fun brandProblem(id: String, name: String, pack: Int?, except: String? = null): String? = when {
         name.isBlank() -> "Scrivi il nome della marca"
         pack == null || pack == 0 -> "Scrivi quante sleeves ha un pack"
-        format(id).hasBrand(name, thickness, except) -> "Questa marca c'è già, con lo stesso spessore"
+        format(id).hasBrand(name, except) -> "Questa marca c'è già"
         else -> null
     }
 
     /** Restituisce l'id della marca nuova. */
-    fun addBrand(id: String, name: String, thickness: Thickness, pack: Int, stock: Int, takeLoose: Boolean): String {
+    fun addBrand(id: String, name: String, pack: Int, stock: Int, takeLoose: Boolean): String {
         val before = data
-        val brand = Brand(UUID.randomUUID().toString(), name.trim(), thickness, stock, pack)
+        val brand = Brand(UUID.randomUUID().toString(), name.trim(), stock, pack)
         update(data.addBrand(id, brand, takeLoose), notify = false)
         message = Message("${brand.name} aggiunta", undo = { _ -> before })
         return brand.id

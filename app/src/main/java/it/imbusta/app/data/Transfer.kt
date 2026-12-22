@@ -65,7 +65,6 @@ object Transfer {
     private const val LIMIT = "Soglia"
     private const val ADDED = "Inserito"
     private const val BRAND = "Marca"
-    private const val THICKNESS = "Spessore"
     private const val PACK_SIZE = "Sleeves per pack"
 
     private const val ROW_FORMAT = "Magazzino"
@@ -78,8 +77,8 @@ object Transfer {
         val branded = data.formats.any { it.brands.isNotEmpty() }
         val rows = buildList<List<Any?>> {
             fun row(vararg cells: Any?, brand: Brand? = null, pack: Int? = null) =
-                add(if (branded) cells.toList() + listOf(brand?.name, brand?.thickness?.label, pack) else cells.toList())
-            add(listOf(TYPE, NAME, FORMAT, COUNT, LIMIT, ADDED) + if (branded) listOf(BRAND, THICKNESS, PACK_SIZE) else emptyList())
+                add(if (branded) cells.toList() + listOf(brand?.name, pack) else cells.toList())
+            add(listOf(TYPE, NAME, FORMAT, COUNT, LIMIT, ADDED) + if (branded) listOf(BRAND, PACK_SIZE) else emptyList())
             data.formats.forEach { f ->
                 row(ROW_FORMAT, null, sizeText(f), f.stock, f.threshold, null)
                 f.brands.forEach { row(ROW_FORMAT, null, sizeText(f), it.stock, null, null, brand = it, pack = it.pack) }
@@ -153,7 +152,6 @@ object Transfer {
             val limit = column(header, LIMIT)
             val added = column(header, ADDED)
             val brand = column(header, BRAND)
-            val thickness = column(header, THICKNESS)
             val packSize = column(header, PACK_SIZE, "Pack")
 
             val stock = LinkedHashMap<String, Int>()
@@ -177,18 +175,14 @@ object Transfer {
                     if (n !in range) fail("$what deve essere tra ${range.first} e ${range.last}.")
                     return n
                 }
-                /** La marca scritta nella riga, null se non c'è. Senza spessore vale la prima con quel nome. */
+                /** La marca scritta nella riga, null se non c'è. */
                 fun brandOf(formatId: String): Brand? {
                     val title = cell(brand).take(MAX_BRAND_NAME).trim()
                     if (title.isEmpty()) return null
-                    val thick = cell(thickness).takeIf(String::isNotEmpty)?.let { text ->
-                        Thickness.entries.firstOrNull { it.label.equals(text, ignoreCase = true) }
-                            ?: fail("lo spessore \"${text.take(30)}\" non esiste: usa Sottili, Medie o Spesse.")
-                    }
-                    fun List<Brand>.match() = firstOrNull { it.name.equals(title, ignoreCase = true) && (thick == null || it.thickness == thick) }
+                    fun List<Brand>.match() = firstOrNull { it.name.equals(title, ignoreCase = true) }
                     val read = brands.getOrPut(formatId) { ArrayList() }
                     return read.match() ?: (formats.first { it.id == formatId }.brands.match()?.copy(stock = 0)
-                        ?: Brand(UUID.randomUUID().toString(), title, thick ?: Thickness.MEDIUM)).also { read += it }
+                        ?: Brand(UUID.randomUUID().toString(), title)).also { read += it }
                 }
                 when (cell(type).lowercase()) {
                     "", ROW_FORMAT.lowercase() -> {

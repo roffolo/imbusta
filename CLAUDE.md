@@ -34,6 +34,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   non si toglie alle libere delle altre (`combine`). La soglia vale sul totale del formato.
 - "Finita" = zero libere o meno. Se ne ha almeno un'altra il formato è `partlyOut`; se sono finite tutte
   è `EMPTY` o `MISSING`. Una marca solo finita non conta tra i pack da comprare, una che manca ai giochi sì.
+- Una marca ha nome e misura del pack, niente spessore: chi ne ha due lo scrive nel nome.
 - Una marca si toglie solo a zero e se nessun gioco la usa.
 - Limiti: `MAX_STOCK` 10.000, `MAX_NEED` 1.000, `MAX_PACKS` 50.
 

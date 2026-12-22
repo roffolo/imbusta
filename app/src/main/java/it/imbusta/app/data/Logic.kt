@@ -9,7 +9,7 @@ enum class Level { OK, LOW, EMPTY, MISSING }
 /** Le sleeves di una marca in un formato. [brand] null = senza marca. */
 data class Lot(val brand: Brand?, val stock: Int, val reserved: Int) {
     val id get() = brand?.id
-    val label get() = brand?.label ?: "Senza marca"
+    val label get() = brand?.name ?: "Senza marca"
     val pack get() = brand?.pack ?: PACK
     val free = stock - reserved
     val out get() = free <= 0
@@ -55,14 +55,12 @@ data class FormatStatus(
     /** Che cosa è finito, per i formati divisi per marca; null = niente da dire. */
     val brandNote: String? get() {
         val out = lots.filter { it.out }
-        // Il nome basta, a meno che la stessa marca ci sia in due spessori.
-        fun name(lot: Lot) = lot.brand?.let { b -> if (lots.count { it.brand?.name == b.name } > 1) b.label else b.name } ?: lot.label
         return when {
             !split || out.isEmpty() -> null
-            out.size == lots.size -> if (out.size > 1) "Tutte le marche finite" else "${name(out[0])} finita"
-            out.size > 1 -> out.joinToString(" e ") { name(it) } + " finite"
-            out[0].free < 0 -> "${name(out[0])}: ne mancano ${(-out[0].free).it()}"
-            else -> name(out[0]) + if (out[0].brand == null) " finite" else " finita"
+            out.size == lots.size -> if (out.size > 1) "Tutte le marche finite" else "${out[0].label} finita"
+            out.size > 1 -> out.joinToString(" e ") { it.label } + " finite"
+            out[0].free < 0 -> "${out[0].label}: ne mancano ${(-out[0].free).it()}"
+            else -> out[0].label + if (out[0].brand == null) " finite" else " finita"
         }
     }
 }
@@ -143,7 +141,7 @@ fun AppData.addBrand(formatId: String, brand: Brand, takeLoose: Boolean = false)
         .copy(games = games.map { it.moved() }, history = history.map { it.copy(game = it.game.moved()) })
 }
 
-/** Cambia nome, spessore e pack; lo stock resta quello che è. */
+/** Cambia nome e pack; lo stock resta quello che è. */
 fun AppData.editBrand(formatId: String, brand: Brand) = mapFormat(formatId) { f ->
     f.copy(brands = f.brands.map { if (it.id == brand.id) brand.copy(stock = it.stock) else it })
 }
@@ -158,8 +156,8 @@ fun AppData.removeBrand(formatId: String, brandId: String): AppData =
     if (!canRemoveBrand(formatId, brandId)) this
     else mapFormat(formatId) { f -> f.copy(brands = f.brands.filter { it.id != brandId }) }
 
-fun SleeveFormat.hasBrand(name: String, thickness: Thickness, except: String? = null) =
-    brands.any { it.id != except && it.name.equals(name.trim(), ignoreCase = true) && it.thickness == thickness }
+fun SleeveFormat.hasBrand(name: String, except: String? = null) =
+    brands.any { it.id != except && it.name.equals(name.trim(), ignoreCase = true) }
 
 /** Quante sleeves di ogni marca sono disponibili per un gioco: le libere più quelle già riservate a lui. */
 fun FormatStatus.availableFor(game: Game?): Map<String?, Int> =

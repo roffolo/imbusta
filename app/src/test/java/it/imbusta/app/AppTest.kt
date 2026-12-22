@@ -386,11 +386,11 @@ class AppTest {
     @Test fun marcheNellaScheda() {
         start(branded())
         tab("Magazzino")
-        ui.onNodeWithText("Gamegenic, spesse").performScrollTo()
+        ui.onNodeWithText("Gamegenic").performScrollTo()
         shot("30-magazzino-marche")
         tap("63,5 × 88")
         shot("31-formato-marche")
-        ui.onNode(hasText("Gamegenic, spesse") and hasRole(androidx.compose.ui.semantics.Role.RadioButton)).performClick()
+        ui.onNode(hasText("Gamegenic") and hasRole(androidx.compose.ui.semantics.Role.RadioButton)).performClick()
         tap("Carica 50 sleeves Gamegenic")
         saved { it.brands(9) == listOf("Mayday" to 180, "Gamegenic" to 290) }
         ui.onNodeWithText("Annulla").performClick()
@@ -399,7 +399,7 @@ class AppTest {
         field("Sleeves contate in casa").performTextReplacement("0")
         tap("Imposta Gamegenic a 0 sleeves")
         saved { it.brands(9)[1].second == 0 }
-        ui.onNodeWithText("Gamegenic, spesse: ne mancano 233, 5 pack da 50").assertExists()
+        ui.onNodeWithText("Gamegenic: ne mancano 233, 5 pack da 50").assertExists()
         shot("32-marca-mancante")
         tap("Modifica marca")
         ui.onNodeWithText("Per toglierla serve", substring = true).assertExists()
@@ -414,14 +414,14 @@ class AppTest {
         tap("Aggiungi una marca"); tap("Aggiungi marca")
         ui.onNodeWithText("Scrivi il nome della marca").assertExists()
         field("Marca").performTextInput("Mayday")
-        tap("Sottili"); tap("Quelle che ho già sono di questa marca")
+        tap("Quelle che ho già sono di questa marca")
         shot("34-aggiungi-marca")
         tap("Aggiungi marca")
         saved { it.brands(0) == listOf("Mayday" to 85) && it.formats[0].stock == 0 }
         tap("Aggiungi una marca")
         field("Marca").performTextInput("Mayday")
-        tap("Sottili"); tap("Aggiungi marca")
-        ui.onNodeWithText("Questa marca c'è già, con lo stesso spessore").assertExists()
+        tap("Aggiungi marca")
+        ui.onNodeWithText("Questa marca c'è già").assertExists()
         field("Marca").performTextReplacement("Gamegenic")
         field("Sleeves per pack").performTextReplacement("50")
         tap("Aggiungi marca")
@@ -430,7 +430,7 @@ class AppTest {
         shot("35-marca-finita")
         tap("Modifica marca")
         field("Marca").performTextReplacement("Ultimate Guard"); tap("Salva marca")
-        saved { it.formats[0].brands[1].label == "Ultimate Guard, sottili" }
+        saved { it.formats[0].brands[1].name == "Ultimate Guard" }
         tap("Modifica marca"); tap("Togli marca")
         saved { it.brands(0) == listOf("Mayday" to 85) }
     }
@@ -444,7 +444,7 @@ class AppTest {
         ui.onNodeWithText("Ne restano 24 libere").assertExists()
         ui.onNodeWithText("Con quale marca?").performScrollTo()
         shot("36-gioco-marca")
-        tap("Gamegenic, spesse")
+        tap("Gamegenic")
         ui.onNodeWithText("Ne mancano 113").assertExists()
         tap("Riserva 120 sleeves")
         saved { it.games.size == 5 && it.games.last().brands == mapOf("63_5x88" to "gam") }
@@ -454,7 +454,7 @@ class AppTest {
         ui.onNodeWithText("Gamegenic: ne mancano 113").assertExists()
         shot("38-dashboard-marche")
         tab("Giochi"); tap("Arkham Horror")
-        tap("Mayday, sottili"); tap("Salva modifiche")
+        tap("Mayday"); tap("Salva modifiche")
         saved { it.games.last().brands == mapOf("63_5x88" to "may") }
     }
 

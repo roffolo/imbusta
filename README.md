@@ -22,8 +22,8 @@ Funziona senza rete e senza account.
   - Scorri a sinistra, **Imbustato**: toglie il gioco e scala le sleeves.
   - Scorri a destra, **Elimina**: toglie il gioco e libera le sleeves senza scalarle.
   - Gli ultimi 5 swipe si possono annullare.
-- **Marche** (dalla prossima versione, non ancora nell'APK 1.4): un formato si può dividere per marca e
-  spessore, con pack di qualsiasi misura. Le marche non si mescolano: per ogni gioco se ne sceglie una e
+- **Marche** (dalla prossima versione, non ancora nell'APK 1.4): un formato si può dividere per marca,
+  con pack di qualsiasi misura. Le marche non si mescolano: per ogni gioco se ne sceglie una e
   l'app dice se basta. Chi non le usa non vede differenze.
 - **Legenda** (dalla prossima versione): la "i" in dashboard e magazzino spiega colori e bordi.
 - **Soglie:** una generale e, se serve, una per formato, con avviso sul telefono facoltativo.
@@ -59,13 +59,12 @@ Gioco;Wingspan;57,5 x 89;212;;2026-12-09 10:30:00
 Soglia generale;;;;100;
 ```
 
-Con le marche (dalla prossima versione) si aggiungono le colonne `Marca`, `Spessore` (Sottili, Medie o
-Spesse) e `Sleeves per pack`. Una riga senza marca riguarda solo le sleeves senza marca:
+Con le marche (dalla prossima versione) si aggiungono le colonne `Marca` e `Sleeves per pack`. Una riga senza marca riguarda solo le sleeves senza marca:
 
 ```csv
-Formato;Sleeves;Marca;Spessore;Sleeves per pack
-63,5 x 88;180;Mayday;Sottili;100
-63,5 x 88;240;Gamegenic;Spesse;50
+Formato;Sleeves;Marca;Sleeves per pack
+63,5 x 88;180;Mayday;100
+63,5 x 88;240;Gamegenic;50
 ```
 
 Formati riconosciuti: 41x63, 43x65, 45x68, 50x75, 56x87, 57,5x89, 59x86, 59x92, 61x112, 63,5x88,
