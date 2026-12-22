@@ -342,6 +342,7 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
     var brandId by rememberSaveable { mutableStateOf<String?>(null) }
     val lot = s.lots.firstOrNull { it.id == brandId } ?: s.lots.first()
     var sheet by rememberSaveable { mutableStateOf(BrandSheet.NONE) }
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
     if (s.split) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Heading("Divise per marca")
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -350,6 +351,11 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
                     Column(Modifier.weight(1f)) {
                         T(l.label, weight = 700)
                         T(homeLine(l.stock, l.reserved), size = 14, color = C.muted)
+                    }
+                    l.brand?.let { b ->
+                        IconButton(Icons.TRASH, "Elimina ${b.name}", {
+                            if (m.data.brandInUse(id, b.id)) removing = b.id else m.removeBrand(id, b)
+                        }, color = C.muted)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         val color = if (l.out) C.missing else C.felt
@@ -402,6 +408,7 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
         }
     }
     if (!s.split) Btn("Aggiungi una marca", { sheet = BrandSheet.ADD }, Modifier.fillMaxWidth(), 48.dp, Color.White, C.felt, C.felt, size = 16)
+    s.lots.firstOrNull { it.brand != null && it.id == removing }?.let { BrandRemover(m, s, it) { removing = null } }
     if (sheet != BrandSheet.NONE) BrandEditor(m, s, lot.brand.takeIf { sheet == BrandSheet.EDIT }, { sheet = BrandSheet.NONE }) { brandId = it }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Heading("Riservate per")
@@ -800,7 +807,7 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
         }
         problem?.let { T(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, weight = 600, color = C.missing) }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Btn(if (brand == null) "Aggiungi marca" else "Salva marca", {
+            Btn(if (brand == null) "Aggiungi marca" else "Salva modifiche", {
                 problem = m.brandProblem(s.id, name, pack, except = brand?.id)
                 if (problem == null) {
                     if (brand == null) added(m.addBrand(s.id, name, pack ?: PACK, home ?: 0, takeLoose && loose != null))
@@ -808,13 +815,45 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
                     close()
                 }
             }, Modifier.fillMaxWidth(), height = 54.dp)
-            when {
-                brand == null -> LinkBtn("Annulla", C.felt, close)
-                m.data.canRemoveBrand(s.id, brand.id) -> LinkBtn("Togli marca", C.missing) { m.removeBrand(s.id, brand); close() }
-                else -> T("Per toglierla serve che sia a zero e che nessun gioco la usi.", Modifier.padding(top = 12.dp), size = 15, color = C.muted)
-            }
+            LinkBtn("Annulla", C.felt, close)
         }
     }
+
+/** Chiede che cosa fare delle sleeves di una marca prima di eliminarla. */
+@Composable
+private fun BrandRemover(m: AppModel, s: FormatStatus, lot: Lot, close: () -> Unit) {
+    val brand = lot.brand ?: return
+    Sheet("Elimina ${brand.name}?", close) {
+        var keep by rememberSaveable { mutableStateOf(true) }
+        T(homeLine(lot.stock, lot.reserved), color = C.muted)
+        T("Cosa faccio con queste sleeves?", weight = 600)
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                Triple(true, "Tienile come \"Senza marca\"", "Restano in magazzino, ${lot.stock.it()} in casa"),
+                Triple(false, "Toglile dal magazzino", "Non le hai più"),
+            ).forEach { (value, title, text) ->
+                ChoiceRow(keep == value, { keep = value }) {
+                    Column(Modifier.weight(1f)) {
+                        T(title, weight = 700)
+                        T(text, size = 15, color = C.muted)
+                    }
+                }
+            }
+        }
+        val games = m.data.gamesUsing(s.format, brand.id)
+        if (games.isNotEmpty()) {
+            val one = games.size == 1
+            val who = if (one) games[0].name else "${games.size} giochi"
+            val left = m.data.removeBrand(s.id, brand.id, keep).status().first { it.id == s.id }.lots.firstOrNull { it.brand == null }?.free ?: 0
+            if (left >= 0) T("$who ${if (one) "userà" else "useranno"} le sleeves senza marca.", weight = 600)
+            else T("$who ${if (one) "resta" else "restano"} in elenco, ma ${if (left == -1) "mancherà 1 sleeve" else "mancheranno ${(-left).it()} sleeves"}.", weight = 600, color = C.missing)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Btn("Elimina marca", { m.removeBrand(s.id, brand, keep); close() }, Modifier.fillMaxWidth(), height = 54.dp, background = C.missing)
+            LinkBtn("Annulla", C.felt, close)
+        }
+    }
+}
 
 /** I formati come piccole carte, cinque per riga. */
 @Composable

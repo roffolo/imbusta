@@ -215,14 +215,27 @@ class LogicTest {
         assertEquals(listOf(170, 240), before.takeSleeves("63_5x88", 10, "may").of("63_5x88").lots.map { it.stock })
     }
 
-    @Test fun laMarcaSiTogliESoloSeNonServe() {
+    @Test fun eliminareUnaMarcaTenendoLeSleeves() {
         val d = branded()
-        assertFalse(d.canRemoveBrand("63_5x88", "may"))
-        assertFalse("un gioco la usa", d.setStock("63_5x88", 0, "gam").canRemoveBrand("63_5x88", "gam"))
-        val free = d.removeGame("g1", false, "s").setStock("63_5x88", 0, "gam")
-        val after = free.removeBrand("63_5x88", "gam")
-        assertEquals(listOf("may"), after.of("63_5x88").lots.map { it.id })
-        assertEquals("annullando lo swipe il gioco resta, senza marca", listOf("may", null), after.undoSwipe("s").of("63_5x88").lots.map { it.id })
+        val s = d.removeBrand("63_5x88", "gam", keep = true).of("63_5x88")
+        assertEquals(listOf(Triple("may", 180, 36), Triple(null, 240, 233)), s.lots.map { Triple(it.id, it.stock, it.reserved) })
+        assertEquals(d.of("63_5x88").free, s.free)
+        val none = d.removeBrand("63_5x88", "gam", true).removeBrand("63_5x88", "may", true)
+        assertEquals("senza più marche il formato torna com'era", sample(), none)
+    }
+
+    @Test fun eliminareUnaMarcaConLeSleeves() {
+        val s = branded().removeBrand("63_5x88", "gam", keep = false).of("63_5x88")
+        assertEquals(listOf(144, -233), s.lots.map { it.free })
+        val swiped = branded().removeGame("g1", true, "s").removeBrand("63_5x88", "gam", false).undoSwipe("s")
+        assertEquals("annullando lo swipe il gioco resta, senza marca", listOf("may", null), swiped.of("63_5x88").lots.map { it.id })
+    }
+
+    @Test fun quandoServeChiedere() {
+        val d = branded()
+        assertTrue(d.brandInUse("63_5x88", "may"))
+        assertTrue("un gioco la usa", d.setStock("63_5x88", 0, "gam").brandInUse("63_5x88", "gam"))
+        assertFalse(d.removeGame("g1", false, "s").setStock("63_5x88", 0, "gam").brandInUse("63_5x88", "gam"))
     }
 
     @Test fun avvisoQuandoFinisceUnaMarca() {

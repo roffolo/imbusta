@@ -8,6 +8,9 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 
 ## Stato
 
+- I mockup vanno mostrati prima di sviluppare una funzione nuova.
+- Le versioni di prova dal ramo sono 1.4.x; la 1.5 esce quando il ramo entra in `main`. Gli APK di prova non
+  vanno in `apk/`.
 - Ramo `marche`: marche e legenda, in attesa di altre funzioni prima della prossima versione. `main`
   corrisponde alla 1.4 pubblicata.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
@@ -35,7 +38,8 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 - "Finita" = zero libere o meno. Se ne ha almeno un'altra il formato è `partlyOut`; se sono finite tutte
   è `EMPTY` o `MISSING`. Una marca solo finita non conta tra i pack da comprare, una che manca ai giochi sì.
 - Una marca ha nome e misura del pack, niente spessore: chi ne ha due lo scrive nel nome.
-- Una marca si toglie solo a zero e se nessun gioco la usa.
+- Eliminando una marca i suoi giochi passano alle sleeves senza marca; lo stock ci passa o si perde, a
+  scelta. Si chiede solo se la marca ha sleeves o giochi.
 - Limiti: `MAX_STOCK` 10.000, `MAX_NEED` 1.000, `MAX_PACKS` 50.
 
 ## Codice

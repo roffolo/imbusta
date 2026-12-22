@@ -401,9 +401,28 @@ class AppTest {
         saved { it.brands(9)[1].second == 0 }
         ui.onNodeWithText("Gamegenic: ne mancano 233, 5 pack da 50").assertExists()
         shot("32-marca-mancante")
-        tap("Modifica marca")
-        ui.onNodeWithText("Per toglierla serve", substring = true).assertExists()
-        assertFalse(shown("Togli marca"))
+    }
+
+    @Test fun eliminaUnaMarca() {
+        start(branded())
+        tab("Magazzino"); tap("63,5 × 88")
+        fun trash() = ui.onNodeWithContentDescription("Elimina Gamegenic").performClick()
+        trash()
+        ui.onNodeWithText("Terraforming Mars userà le sleeves senza marca.").assertExists()
+        shot("43-elimina-marca")
+        tap("Toglile dal magazzino")
+        ui.onNodeWithText("Terraforming Mars resta in elenco, ma mancheranno 233 sleeves.").assertExists()
+        ui.onNodeWithText("Annulla").performClick()
+        ui.waitForIdle()
+        assertEquals(branded(), store.read())
+        trash(); tap("Elimina marca")
+        saved { it.brands(9) == listOf("Mayday" to 180) && it.formats[9].stock == 240 }
+        ui.waitForIdle()
+        shot("44-marca-eliminata")
+        ui.onNodeWithText("Annulla").performClick()
+        saved { it == branded() }
+        trash(); tap("Toglile dal magazzino"); tap("Elimina marca")
+        saved { it.brands(9) == listOf("Mayday" to 180) && it.formats[9].stock == 0 }
     }
 
     @Test fun aggiungeModificaETogliUnaMarca() {
@@ -429,9 +448,10 @@ class AppTest {
         ui.onNodeWithText("Gamegenic finita").assertExists()
         shot("35-marca-finita")
         tap("Modifica marca")
-        field("Marca").performTextReplacement("Ultimate Guard"); tap("Salva marca")
+        field("Marca").performTextReplacement("Ultimate Guard"); tap("Salva modifiche")
         saved { it.formats[0].brands[1].name == "Ultimate Guard" }
-        tap("Modifica marca"); tap("Togli marca")
+        ui.waitForIdle()
+        ui.onNodeWithContentDescription("Elimina Ultimate Guard").performClick()
         saved { it.brands(0) == listOf("Mayday" to 85) }
     }
 

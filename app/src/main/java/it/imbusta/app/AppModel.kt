@@ -179,10 +179,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         message = Message("Marca modificata", undo = { _ -> before })
     }
 
-    fun removeBrand(id: String, brand: Brand) {
+    fun removeBrand(id: String, brand: Brand, keep: Boolean = false) {
         val before = data
-        update(data.removeBrand(id, brand.id), notify = false)
-        message = Message("${brand.name} tolta", undo = { _ -> before })
+        update(data.removeBrand(id, brand.id, keep), notify = false)
+        message = Message("${brand.name} eliminata", undo = { _ -> before })
     }
 
     // --- giochi ---

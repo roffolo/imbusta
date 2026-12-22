@@ -146,15 +146,22 @@ fun AppData.editBrand(formatId: String, brand: Brand) = mapFormat(formatId) { f 
     f.copy(brands = f.brands.map { if (it.id == brand.id) brand.copy(stock = it.stock) else it })
 }
 
-/** Una marca si toglie solo quando è a zero e nessun gioco la usa. */
-fun AppData.canRemoveBrand(formatId: String, brandId: String): Boolean {
-    val brand = formats.firstOrNull { it.id == formatId }?.brands?.firstOrNull { it.id == brandId } ?: return false
-    return brand.stock == 0 && games.none { formatId in it.needs && it.brands[formatId] == brandId }
+/** Serve chiedere che cosa fare delle sleeves solo se la marca ne ha o se un gioco la usa. */
+fun AppData.brandInUse(formatId: String, brandId: String): Boolean {
+    val format = formats.firstOrNull { it.id == formatId } ?: return false
+    return format.brands.any { it.id == brandId && it.stock != 0 } || gamesUsing(format, brandId).isNotEmpty()
 }
 
-fun AppData.removeBrand(formatId: String, brandId: String): AppData =
-    if (!canRemoveBrand(formatId, brandId)) this
-    else mapFormat(formatId) { f -> f.copy(brands = f.brands.filter { it.id != brandId }) }
+fun AppData.gamesUsing(format: SleeveFormat, brandId: String?) = games.filter { format.id in it.needs && it.brandIn(format) == brandId }
+
+/** I giochi che la usavano passano alle sleeves senza marca. Con [keep] ci passa anche lo stock, altrimenti si perde. */
+fun AppData.removeBrand(formatId: String, brandId: String, keep: Boolean): AppData {
+    val brand = formats.firstOrNull { it.id == formatId }?.brands?.firstOrNull { it.id == brandId } ?: return this
+    fun Game.moved() = if (brands[formatId] == brandId) copy(brands = brands - formatId) else this
+    return mapFormat(formatId) { f ->
+        f.copy(stock = clampStock(f.stock + if (keep) brand.stock else 0), brands = f.brands - brand)
+    }.copy(games = games.map { it.moved() }, history = history.map { it.copy(game = it.game.moved()) })
+}
 
 fun SleeveFormat.hasBrand(name: String, except: String? = null) =
     brands.any { it.id != except && it.name.equals(name.trim(), ignoreCase = true) }
