@@ -112,6 +112,7 @@ object Icons {
     const val STOCK = "M3 4h18v5H3zM5 9v11h14V9M10 13h4"
     const val GAMES = "M8 3h11v15H8zM8 6H5v15h11v-3"
     const val SETTINGS = "M3 8h11M18 8h3M16 5v6M3 16h3M10 16h11M8 13v6"
+    const val INFO = "M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 11v6M12 7.2v.1"
     const val CHECK = "M5 12.5l4.5 4.5L19 7"
 }
 
@@ -220,6 +221,15 @@ fun NumberInput(
             if (field.text.isEmpty()) T(placeholder, size = size, weight = 500, color = C.border)
             inner()
         }
+    }
+}
+
+/** Il quadratino di una spunta; il tocco lo gestisce la riga che lo contiene. */
+@Composable
+fun CheckMark(on: Boolean) {
+    val shape = RoundedCornerShape(4.dp)
+    Box(Modifier.size(26.dp).background(if (on) C.felt else Color.White, shape).border(2.dp, if (on) C.felt else C.border, shape), Alignment.Center) {
+        if (on) Icon(Icons.CHECK, Color.White, size = 22.dp, stroke = 3f)
     }
 }
 

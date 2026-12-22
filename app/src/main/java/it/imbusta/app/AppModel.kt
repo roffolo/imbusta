@@ -28,7 +28,15 @@ sealed interface Screen {
 }
 
 /** Il gioco che si sta scrivendo. Quantità null = formato scelto ma campo ancora vuoto. */
-data class Draft(val id: String? = null, val name: String = "", val needs: Map<String, Int?> = emptyMap()) {
+data class Draft(
+    val id: String? = null, val name: String = "", val needs: Map<String, Int?> = emptyMap(),
+    /** Marche scelte per formato (null = senza marca). Chi non c'è usa quella proposta. */
+    val brands: Map<String, String?> = emptyMap(),
+) {
+    /** La marca scelta o, se non si è scelto, quella con più sleeves disponibili. */
+    fun brandFor(s: FormatStatus, available: Map<String?, Int>): String? =
+        if (s.id in brands && brands[s.id] in available) brands[s.id] else s.lots.maxByOrNull { available[it.id] ?: 0 }?.id
+
     val total get() = needs.values.sumOf { it ?: 0 }
 }
 
@@ -125,21 +133,57 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         go(Screen.Dashboard)
     }
 
-    private fun changeStock(id: String, next: AppData, text: String) {
-        val old = data.formats.first { it.id == id }.stock
+    private fun format(id: String) = data.formats.first { it.id == id }
+    private fun brand(id: String, brand: String?) = format(id).brands.firstOrNull { it.id == brand }
+
+    private fun changeStock(id: String, brand: String?, next: AppData, text: String) {
+        val old = brand(id, brand)?.stock ?: format(id).stock
+        val of = brand(id, brand)?.let { " ${it.name}" } ?: ""
         update(next)
-        message = Message(text, undo = { it.setStock(mapOf(id to old)) })
+        message = Message(text + of, undo = { it.setStock(id, old, brand) })
     }
 
-    fun load(id: String, packs: Int) {
-        if (packs > 0) changeStock(id, data.addPacks(id, packs), if (packs == 1) "Caricato 1 pack" else "Caricati $packs pack")
+    fun load(id: String, packs: Int, brand: String? = null) {
+        if (packs > 0) changeStock(id, brand, data.addPacks(id, packs, brand), if (packs == 1) "Caricato 1 pack" else "Caricati $packs pack")
     }
 
-    fun take(id: String, count: Int) {
-        if (count > 0) changeStock(id, data.takeSleeves(id, count), if (count == 1) "Scalata 1 sleeve" else "Scalate ${count.it()} sleeves")
+    fun take(id: String, count: Int, brand: String? = null) {
+        if (count > 0) changeStock(id, brand, data.takeSleeves(id, count, brand), if (count == 1) "Scalata 1 sleeve" else "Scalate ${count.it()} sleeves")
     }
 
-    fun correct(id: String, count: Int) = changeStock(id, data.setStock(mapOf(id to count)), "Stock corretto a ${count.it()}")
+    fun correct(id: String, count: Int, brand: String? = null) =
+        changeStock(id, brand, data.setStock(id, count, brand), if (brand == null) "Stock corretto a ${count.it()}" else "Corretto a ${count.it()} sleeves")
+
+    // --- marche ---
+
+    /** null se si può salvare, altrimenti che cosa sistemare. */
+    fun brandProblem(id: String, name: String, thickness: Thickness, pack: Int?, except: String? = null): String? = when {
+        name.isBlank() -> "Scrivi il nome della marca"
+        pack == null || pack == 0 -> "Scrivi quante sleeves ha un pack"
+        format(id).hasBrand(name, thickness, except) -> "Questa marca c'è già, con lo stesso spessore"
+        else -> null
+    }
+
+    /** Restituisce l'id della marca nuova. */
+    fun addBrand(id: String, name: String, thickness: Thickness, pack: Int, stock: Int, takeLoose: Boolean): String {
+        val before = data
+        val brand = Brand(UUID.randomUUID().toString(), name.trim(), thickness, stock, pack)
+        update(data.addBrand(id, brand, takeLoose), notify = false)
+        message = Message("${brand.name} aggiunta", undo = { _ -> before })
+        return brand.id
+    }
+
+    fun editBrand(id: String, brand: Brand) {
+        val before = data
+        update(data.editBrand(id, brand.copy(name = brand.name.trim())), notify = false)
+        message = Message("Marca modificata", undo = { _ -> before })
+    }
+
+    fun removeBrand(id: String, brand: Brand) {
+        val before = data
+        update(data.removeBrand(id, brand.id), notify = false)
+        message = Message("${brand.name} tolta", undo = { _ -> before })
+    }
 
     // --- giochi ---
 
@@ -152,7 +196,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun editGame(game: Game) {
-        draft = Draft(game.id, game.name, game.needs)
+        draft = Draft(game.id, game.name, game.needs, data.formats.filter { it.id in game.needs }.associate { it.id to game.brandIn(it) })
         go(Screen.Edit(screen))
     }
 
@@ -168,11 +212,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun draftGame(): Game {
         val old = data.games.firstOrNull { it.id == draft.id }
+        val needs = draft.needs.mapNotNull { (id, n) -> n?.takeIf { it > 0 }?.let { id to it } }.toMap()
+        val brands = data.status().filter { it.id in needs }
+            .mapNotNull { s -> draft.brandFor(s, s.availableFor(old))?.let { s.id to it } }.toMap()
         return Game(
             id = old?.id ?: UUID.randomUUID().toString(),
             name = draft.name.trim(),
-            needs = draft.needs.mapNotNull { (id, n) -> n?.takeIf { it > 0 }?.let { id to it } }.toMap(),
+            needs = needs,
             addedAt = old?.addedAt ?: System.currentTimeMillis(),
+            brands = brands,
         )
     }
 

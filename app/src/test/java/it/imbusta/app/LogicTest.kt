@@ -23,6 +23,12 @@ fun sample(): AppData {
     ).setStock(stock).setThreshold("70x120", 50)
 }
 
+/** Come [sample], con il 63,5 × 88 diviso in due marche. */
+fun branded(): AppData = sample().setStock(mapOf("63_5x88" to 0))
+    .addBrand("63_5x88", Brand("may", "Mayday", Thickness.THIN, 180))
+    .addBrand("63_5x88", Brand("gam", "Gamegenic", Thickness.THICK, 240, 50))
+    .let { d -> d.copy(games = d.games.map { if (it.id == "g1") it.copy(brands = mapOf("63_5x88" to "gam")) else if (it.id == "g4") it.copy(brands = mapOf("63_5x88" to "may")) else it }) }
+
 class LogicTest {
     private fun AppData.of(id: String) = status().first { it.id == id }
 
@@ -160,5 +166,77 @@ class LogicTest {
         assertEquals("57,5 × 89", f["57_5x89"]!!.name)
         assertEquals("63,5 × 88 Perfect Size", f["63_5x88_perfect"]!!.name)
         assertEquals("Perfect", f["63_5x88_perfect"]!!.label)
+    }
+
+    @Test fun leMarcheNonSiMescolano() {
+        val s = branded().of("63_5x88")
+        assertEquals(listOf(144, 7), s.lots.map { it.free })
+        assertEquals(listOf(420, 269, 151, 0), listOf(s.stock, s.reserved, s.free, s.packsToBuy))
+        assertFalse(s.partlyOut)
+        val after = branded().saveGame(Game("g9", "Arkham Horror", mapOf("63_5x88" to 120), 9e12.toLong(), mapOf("63_5x88" to "gam")))
+        val t = after.of("63_5x88")
+        assertEquals("le Mayday non coprono le Gamegenic", 144, t.free)
+        assertTrue(t.partlyOut && t.needsAttention)
+        assertEquals("pack da 50", 3, t.packsToBuy)
+        assertEquals("Gamegenic: ne mancano 113", t.brandNote)
+        assertEquals(113 to 3, after.gameStatus().last().let { it.missing to it.packsToBuy })
+    }
+
+    @Test fun statiDelleMarche() {
+        fun st(vararg stock: Int) = AppData(formats = listOf(SleeveFormat("a", 1.0, 1.0, brands = stock.mapIndexed { i, n -> Brand("$i", "M$i", stock = n) }))).status()[0]
+        st(300, 0).let { assertEquals(Level.OK, it.level); assertTrue(it.partlyOut); assertEquals("M1 finita", it.brandNote); assertEquals(0, it.packsToBuy) }
+        st(0, 0).let { assertEquals(Level.EMPTY, it.level); assertFalse(it.partlyOut); assertEquals("Tutte le marche finite", it.brandNote); assertEquals(1, it.packsToBuy) }
+        st(0, -20).let { assertEquals(Level.MISSING, it.level); assertEquals(-20, it.free) }
+        st(50, 0).let { assertEquals(Level.LOW, it.level); assertTrue(it.partlyOut) }
+        st(50, 60).let { assertEquals(Level.OK, it.level); assertNull(it.brandNote) }
+        assertEquals("M0 e M1 finite", st(0, 0, 5).brandNote)
+    }
+
+    @Test fun senzaMarcaSiVedeSoloFincheServe() {
+        val d = sample().addBrand("59x86", Brand("b", "Mayday"))
+        assertEquals(listOf("b", null), d.of("59x86").lots.map { it.id })
+        assertEquals(listOf("b"), d.setStock(mapOf("59x86" to 0)).of("59x86").lots.map { it.id })
+        assertEquals(1, sample().of("59x86").lots.size)
+    }
+
+    @Test fun leSleevesGiaInCasaPassanoAllaMarca() {
+        val d = sample().removeGame("g1", true, "s").addBrand("63_5x88", Brand("b", "Mayday"), takeLoose = true)
+        val s = d.of("63_5x88")
+        assertEquals(listOf(Triple("b", 187, 36)), s.lots.map { Triple(it.id, it.stock, it.reserved) })
+        assertEquals("anche lo swipe annullato torna nella marca", 420, d.undoSwipe("s").of("63_5x88").lots.single().stock)
+    }
+
+    @Test fun imbustareScalaLaMarcaGiustaESiAnnulla() {
+        val before = branded()
+        val after = before.removeGame("g1", used = true, swipeId = "s")
+        assertEquals(listOf(180, 7), after.of("63_5x88").lots.map { it.stock })
+        assertEquals(before, after.undoSwipe("s"))
+        assertEquals(listOf(180, 340), before.addPacks("63_5x88", 2, "gam").of("63_5x88").lots.map { it.stock })
+        assertEquals(listOf(170, 240), before.takeSleeves("63_5x88", 10, "may").of("63_5x88").lots.map { it.stock })
+    }
+
+    @Test fun laMarcaSiTogliESoloSeNonServe() {
+        val d = branded()
+        assertFalse(d.canRemoveBrand("63_5x88", "may"))
+        assertFalse("un gioco la usa", d.setStock("63_5x88", 0, "gam").canRemoveBrand("63_5x88", "gam"))
+        val free = d.removeGame("g1", false, "s").setStock("63_5x88", 0, "gam")
+        val after = free.removeBrand("63_5x88", "gam")
+        assertEquals(listOf("may"), after.of("63_5x88").lots.map { it.id })
+        assertEquals("annullando lo swipe il gioco resta, senza marca", listOf("may", null), after.undoSwipe("s").of("63_5x88").lots.map { it.id })
+    }
+
+    @Test fun avvisoQuandoFinisceUnaMarca() {
+        val d = branded().removeGame("g1", false, "s")
+        assertEquals(listOf("63_5x88"), newlyLow(d, d.takeSleeves("63_5x88", 144, "may")).map { it.id })
+        val out = d.takeSleeves("63_5x88", 144, "may")
+        assertTrue(newlyLow(out, out.takeSleeves("63_5x88", 10, "gam")).isEmpty())
+    }
+
+    @Test fun salvataggioConLeMarcheEDatiDiPrima() {
+        val d = branded().removeGame("g1", true, "s1")
+        assertEquals(d, Backup.decode(Backup.encode(d)))
+        val old = Backup.encode(sample()).replace(Regex(""",\s*"brands": (\[]|\{})"""), "")
+        assertFalse("brands" in old)
+        assertEquals(sample(), Backup.decode(old))
     }
 }

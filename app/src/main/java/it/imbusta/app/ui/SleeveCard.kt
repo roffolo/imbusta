@@ -82,12 +82,18 @@ private fun FormatStatus.background() = when (level) {
     Level.EMPTY, Level.MISSING -> C.missing
 }
 
-/** A zero la carta è rossa come quando mancano sleeves, ma con il bordo tratteggiato. */
-private fun Modifier.dashed(on: Boolean, radius: Dp, width: Dp) = if (!on) this else drawWithContent {
+/** Bordo tratteggiato: bianco sulla carta rossa quando è finito tutto, rosso quando è finita solo una marca. */
+private fun FormatStatus.dash() = when {
+    level == Level.EMPTY -> Color.White
+    partlyOut -> C.missing
+    else -> null
+}
+
+private fun Modifier.dashed(color: Color?, radius: Dp, width: Dp) = if (color == null) this else drawWithContent {
     drawContent()
     val w = width.toPx()
     drawRoundRect(
-        Color.White, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(radius.toPx()),
+        color, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(radius.toPx()),
         Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 3, w * 2))),
     )
 }
@@ -116,7 +122,7 @@ fun SleeveCard(s: FormatStatus, width: Dp, modifier: Modifier = Modifier, big: B
     Box(modifier) {
         Column(
             Modifier.size(width, width * 88 / 63).shadow(3.dp, shape).background(s.background(), shape)
-                .dashed(s.level == Level.EMPTY, radius, 2.dp).padding(4.dp * k),
+                .dashed(s.dash(), radius, if (s.partlyOut) 3.dp else 2.dp).padding(4.dp * k),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val title = (if (big) 24.dp else 13.dp * k).fixedSp()
@@ -140,8 +146,24 @@ fun MiniCard(s: FormatStatus) = Box {
     val dark = s.free < 1
     Box(
         Modifier.size(38.dp, 53.dp).background(if (dark) s.background() else Color.White, shape)
-            .then(if (s.level == Level.EMPTY) Modifier.dashed(true, 5.dp, 1.dp) else Modifier.border(1.dp, if (dark) C.missing else C.border, shape))
+            .then(if (s.dash() != null) Modifier.dashed(s.dash(), 5.dp, if (s.partlyOut) 2.dp else 1.dp) else Modifier.border(1.dp, if (dark) C.missing else C.border, shape))
             .padding(4.dp),
     ) { Art(s, 18.dp, 1.dp, 3.dp, Modifier.fillMaxSize()) }
     if (s.packsToBuy > 0) BuyBadge(s.packsToBuy, Modifier.align(Alignment.TopEnd).offset(7.dp, (-7).dp))
+}
+
+/** Carta della legenda: come le altre, senza misura. */
+@Composable
+fun LegendCard(s: FormatStatus) {
+    val shape = RoundedCornerShape(6.dp)
+    Column(
+        Modifier.size(46.dp, 62.dp).background(s.background(), shape)
+            .then(if (s.level == Level.OK && s.dash() == null) Modifier.border(1.dp, C.border, shape) else Modifier)
+            .dashed(s.dash(), 6.dp, 2.dp).padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Art(s, 18.dp, 1.dp, 3.dp, Modifier.fillMaxWidth().weight(1f))
+        val sp = 16.dp.fixedSp()
+        Text(s.free.it(), style = type(sp, 800, 75, if (s.free < 1) Color.White else C.ink, TextAlign.Center).copy(lineHeight = sp * 1.1f), maxLines = 1, softWrap = false)
+    }
 }

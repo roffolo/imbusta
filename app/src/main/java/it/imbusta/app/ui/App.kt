@@ -80,7 +80,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
             }
         }
         m.pendingImport?.let { (name, incoming) ->
-            val sizes = if (incoming.stock.size == 1) "1 formato" else "${incoming.stock.size} formati"
+            val sizes = if (incoming.formatIds.size == 1) "1 formato" else "${incoming.formatIds.size} formati"
             val full = incoming.games
             val first = screen == Screen.Setup
             TransferSheet(

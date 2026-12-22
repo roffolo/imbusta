@@ -28,7 +28,9 @@ object Backup {
         val allGames = data.games + data.history.map { it.game }
         val valid = ids.isNotEmpty() && ids.size == data.formats.size &&
             data.formats.all { f ->
-                f.width > 0 && f.height > 0 && f.stock in -MAX_STOCK..MAX_STOCK && (f.threshold ?: 0) in 0..MAX_STOCK
+                f.width > 0 && f.height > 0 && f.stock in -MAX_STOCK..MAX_STOCK && (f.threshold ?: 0) in 0..MAX_STOCK &&
+                    f.brands.map { it.id }.toSet().size == f.brands.size &&
+                    f.brands.all { it.name.isNotBlank() && it.pack in 1..MAX_PACK_SIZE && it.stock in -MAX_STOCK..MAX_STOCK }
             } &&
             data.baseThreshold in 0..MAX_STOCK &&
             data.games.map { it.id }.toSet().size == data.games.size &&

@@ -1,15 +1,38 @@
 package it.imbusta.app.data
 
+import it.imbusta.app.it
 import kotlin.math.max
 import kotlin.math.min
 
 enum class Level { OK, LOW, EMPTY, MISSING }
 
+/** Le sleeves di una marca in un formato. [brand] null = senza marca. */
+data class Lot(val brand: Brand?, val stock: Int, val reserved: Int) {
+    val id get() = brand?.id
+    val label get() = brand?.label ?: "Senza marca"
+    val pack get() = brand?.pack ?: PACK
+    val free = stock - reserved
+    val out get() = free <= 0
+
+    /** Pack per coprire ciò che manca ai giochi; una marca finita e basta non è detto che si ricompri. */
+    val packsToBuy get() = packsFor(max(0, -free), pack)
+}
+
+/**
+ * Somma di marche che non si mescolano: ciò che manca a una non toglie nulla a quelle che ne hanno.
+ * Se non ne ha nessuna, si sommano le mancanze.
+ */
+fun combine(values: List<Int>): Int = if (values.any { it > 0 }) values.sumOf { max(0, it) } else values.sum()
+
 /** Un formato con i conti già fatti. */
-data class FormatStatus(val format: SleeveFormat, val reserved: Int, val threshold: Int) {
+data class FormatStatus(
+    val format: SleeveFormat, val reserved: Int, val threshold: Int,
+    val lots: List<Lot> = listOf(Lot(null, format.stock, reserved)),
+) {
     val id get() = format.id
-    val stock get() = format.stock
-    val free = format.stock - reserved
+    val split get() = format.brands.isNotEmpty()
+    val stock = combine(lots.map { it.stock })
+    val free = combine(lots.map { it.free })
     val level = when {
         free < 0 -> Level.MISSING
         free == 0 -> Level.EMPTY
@@ -17,36 +40,64 @@ data class FormatStatus(val format: SleeveFormat, val reserved: Int, val thresho
         else -> Level.OK
     }
 
-    /** A zero o sotto si propone sempre almeno un pack. */
-    val packsToBuy = if (free > 0) 0 else max(1, packsFor(-free))
-    val needsAttention get() = level != Level.OK
+    /** Una marca è finita o non basta, ma almeno un'altra ha sleeves libere. */
+    val partlyOut = free > 0 && lots.any { it.out }
+
+    /** Quando non ce n'è nessuna libera si propone sempre almeno un pack. */
+    val packsToBuy = lots.sumOf { it.packsToBuy }.let { if (free > 0) it else max(1, it) }
+    val needsAttention get() = level != Level.OK || partlyOut
 
     /** Quota riservata di ciò che c'è in casa, da 0 a 1. */
-    val reservedShare = if (format.stock <= 0) 0f else min(1f, reserved.toFloat() / format.stock)
+    val reservedShare = lots.sumOf { max(0, it.stock) }.let { home ->
+        if (home == 0) 0f else lots.sumOf { min(it.reserved, max(0, it.stock)) }.toFloat() / home
+    }
+
+    /** Che cosa è finito, per i formati divisi per marca; null = niente da dire. */
+    val brandNote: String? get() {
+        val out = lots.filter { it.out }
+        // Il nome basta, a meno che la stessa marca ci sia in due spessori.
+        fun name(lot: Lot) = lot.brand?.let { b -> if (lots.count { it.brand?.name == b.name } > 1) b.label else b.name } ?: lot.label
+        return when {
+            !split || out.isEmpty() -> null
+            out.size == lots.size -> if (out.size > 1) "Tutte le marche finite" else "${name(out[0])} finita"
+            out.size > 1 -> out.joinToString(" e ") { name(it) } + " finite"
+            out[0].free < 0 -> "${name(out[0])}: ne mancano ${(-out[0].free).it()}"
+            else -> name(out[0]) + if (out[0].brand == null) " finite" else " finita"
+        }
+    }
 }
 
 /** Un gioco con la copertura calcolata in ordine di inserimento. */
 data class GameStatus(val game: Game, val missing: Int, val packsToBuy: Int)
 
-fun packsFor(sleeves: Int): Int = (sleeves + PACK - 1) / PACK
+fun packsFor(sleeves: Int, pack: Int = PACK): Int = (sleeves + pack - 1) / pack
 
-fun AppData.reserved(formatId: String, except: String? = null): Int =
-    games.sumOf { if (it.id == except) 0 else it.needs[formatId] ?: 0 }
-
-fun AppData.status(): List<FormatStatus> =
-    formats.map { FormatStatus(it, reserved(it.id), it.threshold ?: baseThreshold) }
+fun AppData.status(): List<FormatStatus> = formats.map { f ->
+    val reserved = games.filter { f.id in it.needs }.groupBy({ it.brandIn(f) }, { it.needs.getValue(f.id) }).mapValues { it.value.sum() }
+    val loose = Lot(null, f.stock, reserved[null] ?: 0)
+    val lots = f.brands.map { Lot(it, it.stock, reserved[it.id] ?: 0) }
+    // In un formato diviso, "Senza marca" si vede solo finché serve.
+    val shown = if (lots.isEmpty() || loose.stock != 0 || loose.reserved != 0) lots + loose else lots
+    FormatStatus(f, reserved.values.sum(), f.threshold ?: baseThreshold, shown)
+}
 
 fun AppData.gameStatus(): List<GameStatus> {
-    val left = formats.associate { it.id to max(0, it.stock) }.toMutableMap()
+    val byId = formats.associateBy { it.id }
+    val left = HashMap<Pair<String, String?>, Int>()
+    formats.forEach { f ->
+        left[f.id to null] = max(0, f.stock)
+        f.brands.forEach { left[f.id to it.id] = max(0, it.stock) }
+    }
     return games.map { game ->
         var missing = 0
         var packs = 0
         game.needs.forEach { (id, need) ->
-            val available = left[id] ?: 0
+            val brand = byId[id]?.let(game::brandIn)
+            val available = left[id to brand] ?: 0
             val short = max(0, need - available)
             missing += short
-            packs += packsFor(short)
-            left[id] = max(0, available - need)
+            packs += packsFor(short, byId[id]?.brands?.firstOrNull { it.id == brand }?.pack ?: PACK)
+            left[id to brand] = max(0, available - need)
         }
         GameStatus(game, missing, packs)
     }
@@ -54,16 +105,65 @@ fun AppData.gameStatus(): List<GameStatus> {
 
 private fun clampStock(v: Int) = v.coerceIn(-MAX_STOCK, MAX_STOCK)
 
-private fun AppData.mapStock(change: (SleeveFormat) -> Int): AppData =
-    copy(formats = formats.map { it.copy(stock = clampStock(change(it))) })
+private fun AppData.mapFormat(formatId: String, change: (SleeveFormat) -> SleeveFormat): AppData =
+    copy(formats = formats.map { if (it.id == formatId) change(it) else it })
 
-fun AppData.addPacks(formatId: String, packs: Int) =
-    mapStock { if (it.id == formatId) it.stock + packs * PACK else it.stock }
+/** Cambia lo stock di una marca, o delle sleeves senza marca se [brandId] è null. */
+private fun AppData.changeStock(formatId: String, brandId: String?, change: (Int) -> Int) = mapFormat(formatId) { f ->
+    if (brandId == null) f.copy(stock = clampStock(change(f.stock)))
+    else f.copy(brands = f.brands.map { if (it.id == brandId) it.copy(stock = clampStock(change(it.stock))) else it })
+}
 
-fun AppData.takeSleeves(formatId: String, count: Int) =
-    mapStock { if (it.id == formatId) it.stock - count else it.stock }
+fun AppData.addPacks(formatId: String, packs: Int, brandId: String? = null): AppData {
+    val size = formats.firstOrNull { it.id == formatId }?.brands?.firstOrNull { it.id == brandId }?.pack ?: PACK
+    return changeStock(formatId, brandId) { it + packs * size }
+}
 
-fun AppData.setStock(values: Map<String, Int>) = mapStock { values[it.id] ?: it.stock }
+fun AppData.takeSleeves(formatId: String, count: Int, brandId: String? = null) = changeStock(formatId, brandId) { it - count }
+
+fun AppData.setStock(formatId: String, count: Int, brandId: String?) = changeStock(formatId, brandId) { count }
+
+/** Quantità senza marca di più formati insieme. */
+fun AppData.setStock(values: Map<String, Int>) =
+    copy(formats = formats.map { f -> values[f.id]?.let { f.copy(stock = clampStock(it)) } ?: f })
+
+/** Scala ([sign] = -1) o rimette ([sign] = 1) le sleeves di un gioco, ognuna nella sua marca. */
+private fun AppData.applyGame(game: Game, sign: Int): AppData = formats.fold(this) { d, f ->
+    game.needs[f.id]?.let { n -> d.changeStock(f.id, game.brandIn(f)) { it + sign * n } } ?: d
+}
+
+// --- marche ---
+
+/** Con [takeLoose] le sleeves senza marca, e i giochi che le usano, passano a questa marca. */
+fun AppData.addBrand(formatId: String, brand: Brand, takeLoose: Boolean = false): AppData {
+    val format = formats.firstOrNull { it.id == formatId } ?: return this
+    if (!takeLoose) return mapFormat(formatId) { it.copy(brands = it.brands + brand) }
+    fun Game.moved() = if (formatId in needs && brandIn(format) == null) copy(brands = brands + (formatId to brand.id)) else this
+    return mapFormat(formatId) { it.copy(stock = 0, brands = it.brands + brand.copy(stock = it.stock)) }
+        .copy(games = games.map { it.moved() }, history = history.map { it.copy(game = it.game.moved()) })
+}
+
+/** Cambia nome, spessore e pack; lo stock resta quello che è. */
+fun AppData.editBrand(formatId: String, brand: Brand) = mapFormat(formatId) { f ->
+    f.copy(brands = f.brands.map { if (it.id == brand.id) brand.copy(stock = it.stock) else it })
+}
+
+/** Una marca si toglie solo quando è a zero e nessun gioco la usa. */
+fun AppData.canRemoveBrand(formatId: String, brandId: String): Boolean {
+    val brand = formats.firstOrNull { it.id == formatId }?.brands?.firstOrNull { it.id == brandId } ?: return false
+    return brand.stock == 0 && games.none { formatId in it.needs && it.brands[formatId] == brandId }
+}
+
+fun AppData.removeBrand(formatId: String, brandId: String): AppData =
+    if (!canRemoveBrand(formatId, brandId)) this
+    else mapFormat(formatId) { f -> f.copy(brands = f.brands.filter { it.id != brandId }) }
+
+fun SleeveFormat.hasBrand(name: String, thickness: Thickness, except: String? = null) =
+    brands.any { it.id != except && it.name.equals(name.trim(), ignoreCase = true) && it.thickness == thickness }
+
+/** Quante sleeves di ogni marca sono disponibili per un gioco: le libere più quelle già riservate a lui. */
+fun FormatStatus.availableFor(game: Game?): Map<String?, Int> =
+    lots.associate { it.id to it.free + if (game != null && game.brandIn(format) == it.id) game.needs[id] ?: 0 else 0 }
 
 /** Aggiunge il gioco in fondo, o lo aggiorna al suo posto se esiste già. */
 fun AppData.saveGame(game: Game): AppData =
@@ -73,7 +173,7 @@ fun AppData.saveGame(game: Game): AppData =
 /** [used] = imbustato: scala le sleeves. Altrimenti elimina soltanto. */
 fun AppData.removeGame(gameId: String, used: Boolean, swipeId: String): AppData {
     val game = games.firstOrNull { it.id == gameId } ?: return this
-    val next = if (used) mapStock { it.stock - (game.needs[it.id] ?: 0) } else this
+    val next = if (used) applyGame(game, -1) else this
     return next.copy(
         games = games - game,
         history = (listOf(SwipeEntry(swipeId, game, used)) + history).take(MAX_HISTORY),
@@ -85,17 +185,23 @@ fun AppData.undoSwipe(swipeId: String): AppData {
     // Torna al suo posto per data di inserimento, qualunque sia l'ordine in cui si annullano gli swipe.
     val place = games.indexOfFirst { it.addedAt > entry.game.addedAt }.takeIf { it >= 0 } ?: games.size
     val restored = games.toMutableList().apply { add(place, entry.game) }
-    val next = if (entry.used) mapStock { it.stock + (entry.game.needs[it.id] ?: 0) } else this
+    val next = if (entry.used) applyGame(entry.game, 1) else this
     return next.copy(games = restored, history = history - entry)
 }
 
 fun AppData.setThreshold(formatId: String, value: Int?) =
     copy(formats = formats.map { if (it.id == formatId) it.copy(threshold = value) else it })
 
-/** Formati che con questo cambiamento sono appena scesi sotto soglia (o a zero). */
+/** Formati che con questo cambiamento sono appena scesi sotto soglia (o a zero), anche per una sola marca. */
 fun newlyLow(before: AppData, after: AppData): List<FormatStatus> {
-    val old = before.status().associate { it.id to it.level }
-    return after.status().filter { it.needsAttention && (old[it.id] ?: Level.OK) < it.level }
+    fun Lot.rank() = if (free > 0) 0 else if (free == 0) 1 else 2
+    val old = before.status().associateBy { it.id }
+    return after.status().filter { s ->
+        val was = old[s.id]
+        s.level > (was?.level ?: Level.OK) || s.split && s.lots.any { lot ->
+            lot.rank() > (was?.lots?.firstOrNull { it.id == lot.id }?.rank() ?: 0)
+        }
+    }
 }
 
 // --- ricerca e ordinamento ---

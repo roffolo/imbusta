@@ -28,7 +28,9 @@ object LowStockNotifier {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Sleeves sotto soglia", NotificationManager.IMPORTANCE_DEFAULT),
         )
+        val note = status.brandNote
         val text = when {
+            note != null -> note + if (status.packsToBuy > 0) ", compra ${status.packsToBuy} pack" else ""
             status.free < 0 -> "Ne mancano ${(-status.free).it()}, compra ${status.packsToBuy} pack"
             status.free == 0 -> "Sleeves finite, compra ${status.packsToBuy} pack"
             else -> "Libere: ${status.free.it()}, soglia ${status.threshold.it()}"

@@ -8,6 +8,8 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 
 ## Stato
 
+- Ramo `marche`: marche e legenda, in attesa di altre funzioni prima della prossima versione. `main`
+  corrisponde alla 1.4 pubblicata.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -16,7 +18,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 
 - 15 formati fissi (`defaultFormats()` in `Model.kt`). Gli id (`57_5x89`, `63_5x88_perfect`) stanno
   nei dati salvati: non cambiarli.
-- 1 pack = 100 sleeves (`PACK`).
+- 1 pack = 100 sleeves (`PACK`); ogni marca ha la sua misura (`Brand.pack`).
 - `stock` = sleeves in casa, può essere negativo. `libere = stock − riservate`.
 - Le riservate sono la somma di ciò che serve ai giochi in elenco.
 - La soglia si confronta con le **libere**: quella del formato, altrimenti quella generale (100).
@@ -25,6 +27,14 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 - Le sleeves si assegnano ai giochi in ordine di inserimento (`gameStatus()`).
 - Imbustato scala lo stock; Elimina libera soltanto. Restano annullabili gli ultimi 5 swipe, in
   qualsiasi ordine: annullando, il gioco torna al suo posto in base ad `addedAt`.
+- Marche facoltative (`SleeveFormat.brands`). `SleeveFormat.stock` sono solo le sleeves senza marca: per i
+  conti usa `FormatStatus` e i suoi `lots`. In un formato diviso "Senza marca" si vede solo finché ha
+  sleeves o giochi.
+- Le marche non si mescolano: un gioco ne usa una sola per formato (`Game.brands`) e ciò che manca a una
+  non si toglie alle libere delle altre (`combine`). La soglia vale sul totale del formato.
+- "Finita" = zero libere o meno. Se ne ha almeno un'altra il formato è `partlyOut`; se sono finite tutte
+  è `EMPTY` o `MISSING`. Una marca solo finita non conta tra i pack da comprare, una che manca ai giochi sì.
+- Una marca si toglie solo a zero e se nessun gioco la usa.
 - Limiti: `MAX_STOCK` 10.000, `MAX_NEED` 1.000, `MAX_PACKS` 50.
 
 ## Codice
@@ -57,7 +67,10 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 
 - Si scrive "sleeve" al singolare e "sleeves" al plurale, mai "bustina" o "bustine".
 - Formati come carte da gioco tutte della stessa misura, con meeple. Niente altezze diverse.
-- Rosso a zero e in negativo; a zero anche il bordo tratteggiato.
+- Rosso a zero e in negativo; a zero anche il bordo tratteggiato bianco.
+- Bordo rosso tratteggiato quando è finita una marca ma non tutte. La carta è rossa solo se sono finite tutte.
+- La "i" in dashboard e magazzino apre la legenda. La voce sulle marche c'è solo per chi le usa.
+- Senza marche l'app resta com'era, a parte il bottone "Aggiungi una marca" nella scheda formato.
 - Nessun bottone "Carica pack" o "Scala" in dashboard: si apre il formato.
 - Magazzino: la legenda fa da filtro, più voci insieme (vale almeno una). Nessun ordinamento.
 - Giochi: ricerca, bottone "Filtra" per formato, ordinamento. Toccando il gioco lo si modifica; niente matita.

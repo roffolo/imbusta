@@ -379,4 +379,111 @@ class AppTest {
         File("build/schermate").mkdirs()
         File("build/schermate/00-icona.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    private fun shown(name: String) = ui.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()
+    private fun AppData.brands(i: Int) = formats[i].brands.map { it.name to it.stock }
+
+    @Test fun marcheNellaScheda() {
+        start(branded())
+        tab("Magazzino")
+        ui.onNodeWithText("Gamegenic, spesse").performScrollTo()
+        shot("30-magazzino-marche")
+        tap("63,5 × 88")
+        shot("31-formato-marche")
+        ui.onNode(hasText("Gamegenic, spesse") and hasRole(androidx.compose.ui.semantics.Role.RadioButton)).performClick()
+        tap("Carica 50 sleeves Gamegenic")
+        saved { it.brands(9) == listOf("Mayday" to 180, "Gamegenic" to 290) }
+        ui.onNodeWithText("Annulla").performClick()
+        saved { it.brands(9) == listOf("Mayday" to 180, "Gamegenic" to 240) }
+        tap("Correggi")
+        field("Sleeves contate in casa").performTextReplacement("0")
+        tap("Imposta Gamegenic a 0 sleeves")
+        saved { it.brands(9)[1].second == 0 }
+        ui.onNodeWithText("Gamegenic, spesse: ne mancano 233, 5 pack da 50").assertExists()
+        shot("32-marca-mancante")
+        tap("Modifica marca")
+        ui.onNodeWithText("Per toglierla serve", substring = true).assertExists()
+        assertFalse(shown("Togli marca"))
+    }
+
+    @Test fun aggiungeModificaETogliUnaMarca() {
+        start(sample())
+        tab("Magazzino"); tap("41 × 63")
+        assertFalse("senza marche la scheda resta com'era", shown("Divise per marca"))
+        shot("33-formato-senza-marche")
+        tap("Aggiungi una marca"); tap("Aggiungi marca")
+        ui.onNodeWithText("Scrivi il nome della marca").assertExists()
+        field("Marca").performTextInput("Mayday")
+        tap("Sottili"); tap("Quelle che ho già sono di questa marca")
+        shot("34-aggiungi-marca")
+        tap("Aggiungi marca")
+        saved { it.brands(0) == listOf("Mayday" to 85) && it.formats[0].stock == 0 }
+        tap("Aggiungi una marca")
+        field("Marca").performTextInput("Mayday")
+        tap("Sottili"); tap("Aggiungi marca")
+        ui.onNodeWithText("Questa marca c'è già, con lo stesso spessore").assertExists()
+        field("Marca").performTextReplacement("Gamegenic")
+        field("Sleeves per pack").performTextReplacement("50")
+        tap("Aggiungi marca")
+        saved { it.brands(0) == listOf("Mayday" to 85, "Gamegenic" to 0) }
+        ui.onNodeWithText("Gamegenic finita").assertExists()
+        shot("35-marca-finita")
+        tap("Modifica marca")
+        field("Marca").performTextReplacement("Ultimate Guard"); tap("Salva marca")
+        saved { it.formats[0].brands[1].label == "Ultimate Guard, sottili" }
+        tap("Modifica marca"); tap("Togli marca")
+        saved { it.brands(0) == listOf("Mayday" to 85) }
+    }
+
+    @Test fun marcaPerUnGioco() {
+        start(branded())
+        tab("Giochi"); tap("Aggiungi gioco")
+        field("Nome del gioco").performTextInput("Arkham Horror")
+        ui.onNodeWithContentDescription("63,5 × 88, 151 libere, aggiungi").performClick()
+        field("Sleeves 63,5 × 88 necessarie").performTextInput("120")
+        ui.onNodeWithText("Ne restano 24 libere").assertExists()
+        ui.onNodeWithText("Con quale marca?").performScrollTo()
+        shot("36-gioco-marca")
+        tap("Gamegenic, spesse")
+        ui.onNodeWithText("Ne mancano 113").assertExists()
+        tap("Riserva 120 sleeves")
+        saved { it.games.size == 5 && it.games.last().brands == mapOf("63_5x88" to "gam") }
+        shot("37-giochi-marche")
+        tab("Dashboard")
+        ui.onNodeWithText("4 formati da controllare").assertExists()
+        ui.onNodeWithText("Gamegenic: ne mancano 113").assertExists()
+        shot("38-dashboard-marche")
+        tab("Giochi"); tap("Arkham Horror")
+        tap("Mayday, sottili"); tap("Salva modifiche")
+        saved { it.games.last().brands == mapOf("63_5x88" to "may") }
+    }
+
+    @Test fun legenda() {
+        start(sample())
+        ui.onNodeWithContentDescription("Cosa significano i colori").performClick()
+        assertTrue(shown("Arancione") && !shown("Bordo rosso tratteggiato"))
+        tap("Ho capito")
+        ui.waitForIdle()
+        assertFalse(shown("Arancione"))
+        scenario!!.close()
+        store.latest = null
+        start(branded())
+        tab("Magazzino")
+        ui.onNodeWithContentDescription("Cosa significano i colori").performClick()
+        assertTrue(shown("Bordo rosso tratteggiato"))
+        shot("39-legenda")
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun marcheConSchermoPiccolo() {
+        start(branded())
+        tab("Magazzino"); tap("63,5 × 88")
+        ui.onNodeWithText("Aggiungi una marca").performScrollTo()
+        shot("40-piccolo-marche")
+        tap("Aggiungi una marca"); shot("41-piccolo-aggiungi")
+        ui.onNodeWithText("Annulla").performScrollTo().performClick()
+        ui.waitForIdle()
+        tab("Dashboard")
+        ui.onNodeWithContentDescription("Cosa significano i colori").performClick()
+        shot("42-piccolo-legenda")
+    }
 }

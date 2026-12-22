@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +54,9 @@ private fun word(n: Int) = when {
     else -> "libere"
 }
 
+private fun homeLine(stock: Int, reserved: Int) = "${stock.it()} in casa" + if (reserved > 0) ", ${reserved.it()} riservate" else ""
+private fun Lot.finished() = if (brand == null) "finite" else "finita"
+
 /** Pagina che scorre, con lo spazio in fondo per il messaggio "Annulla". */
 @Composable
 private fun Page(gap: Int = 16, top: Int = 28, content: @Composable ColumnScope.() -> Unit) = Column(
@@ -84,6 +88,7 @@ private fun CardGrid(list: List<FormatStatus>, open: (String) -> Unit) = BoxWith
                 row.forEach { s ->
                     SleeveCard(s, width, Modifier.clickable(role = Role.Button) { open(s.id) }.clearAndSetSemantics {
                         contentDescription = "${s.format.name}: ${abs(s.free).it()} ${word(s.free)}, ${s.reserved.it()} riservate" +
+                            (s.brandNote?.let { ", $it" } ?: "") +
                             if (s.packsToBuy > 0) ", ${s.packsToBuy} pack da comprare" else ""
                         role = Role.Button
                         onClick { open(s.id); true }
@@ -94,18 +99,85 @@ private fun CardGrid(list: List<FormatStatus>, open: (String) -> Unit) = BoxWith
     }
 }
 
+@Composable
+private fun TitleWithInfo(text: String, m: AppModel, color: Color) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Title(text, Modifier.weight(1f), color = color)
+        IconButton(Icons.INFO, "Cosa significano i colori", { open = true }, Modifier.offset(x = 10.dp), color = if (color == Color.White) color else C.felt)
+    }
+    if (open) LegendSheet(m.data.formats.any { it.brands.isNotEmpty() }) { open = false }
+}
+
+/** Le carte della legenda sono disegnate con le stesse regole di quelle vere. */
+@Composable
+private fun LegendSheet(brands: Boolean, close: () -> Unit) = Sheet("Cosa significano i colori", close) {
+    fun card(stock: Int, reserved: Int = 0) = FormatStatus(SleeveFormat("", 1.0, 1.0, stock = stock), reserved, 100)
+    val cards = buildList {
+        add(Triple(card(300), "Bianca", "Le sleeves libere bastano."))
+        add(Triple(card(190, 152), "Arancione", "Le libere sono sotto la soglia."))
+        if (brands) {
+            val two = listOf(Brand("a", "a", stock = 144), Brand("b", "b"))
+            val partly = FormatStatus(SleeveFormat("", 1.0, 1.0, brands = two), 0, 100, two.map { Lot(it, it.stock, 0) })
+            add(Triple(partly, "Bordo rosso tratteggiato", "Una marca è finita o non basta per i giochi, ma ne hai altre."))
+        }
+        add(Triple(card(0), "Rossa, bordo bianco tratteggiato", "Non hai più sleeves libere" + if (brands) ", di nessuna marca." else "."))
+        add(Triple(card(0, 36), "Rossa, numero negativo", "Ti mancano sleeves per i giochi" + if (brands) " e nessuna marca ne ha di libere." else "."))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        cards.forEach { (s, title, text) ->
+            Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Box(Modifier.clearAndSetSemantics {}) { LegendCard(s) }
+                Column {
+                    T(title, weight = 700)
+                    T(text, size = 15, color = C.muted)
+                }
+            }
+        }
+    }
+    Rule()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        @Composable
+        fun entry(text: String, mark: @Composable () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(46.dp).clearAndSetSemantics {}, Alignment.Center) { mark() }
+            T(text, size = 16)
+        }
+        entry("Libere: le puoi usare") { Box(Modifier.size(46.dp, 22.dp).background(C.free, RoundedCornerShape(4.dp))) }
+        entry("Riservate ai giochi da imbustare") { Canvas(Modifier.size(46.dp, 22.dp).clip(RoundedCornerShape(4.dp))) { hatch(0f) } }
+        entry("Pack da comprare") { BuyBadge(1) }
+    }
+    Btn("Ho capito", close, Modifier.fillMaxWidth())
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
+    close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White,
+) {
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        T(title, Modifier.semantics { heading() }, size = 26, weight = 800, width = 85)
+        content()
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Dashboard(m: AppModel) {
     val all = m.data.status()
-    val low = all.filter { it.needsAttention }.sortedBy { it.free }
+    val low = all.filter { it.needsAttention }
+        .sortedWith(compareBy({ if (it.free <= 0) 0 else if (it.partlyOut) 1 else 2 }, { it.free }))
+    // Una marca può essere finita anche in un formato sopra la soglia.
+    val under = low.all { it.level != Level.OK }
     val packs = all.sumOf { it.packsToBuy }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Column(
             Modifier.fillMaxWidth().background(C.felt).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Title("Imbusta", color = Color.White)
+            TitleWithInfo("Imbusta", m, Color.White)
             CardGrid(all, m::openFormat)
             Rule(Color.White.copy(alpha = .3f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -125,8 +197,8 @@ fun Dashboard(m: AppModel) {
             FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 val title = when (low.size) {
                     0 -> "Niente da ricomprare"
-                    1 -> "Un formato sotto soglia"
-                    else -> "${low.size} formati sotto soglia"
+                    1 -> if (under) "Un formato sotto soglia" else "Un formato da controllare"
+                    else -> "${low.size} formati " + if (under) "sotto soglia" else "da controllare"
                 }
                 T(title, Modifier.semantics { heading() }, size = 20, weight = 700, width = 90)
                 if (packs > 0) T("$packs pack da comprare", Modifier.align(Alignment.CenterVertically), size = 15, weight = 700, color = C.missing)
@@ -141,6 +213,7 @@ fun Dashboard(m: AppModel) {
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             T(s.format.name, weight = 700)
+                            s.brandNote?.let { T(it, size = 15, weight = 600, color = C.missing) }
                             T(if (s.reserved > 0) "${s.reserved.it()} riservate su ${s.stock.it()} in casa" else "Nessuna riservata", size = 15, color = C.muted)
                             T(if (s.packsToBuy > 0) "Compra ${s.packsToBuy} pack" else "Soglia ${s.threshold.it()}", size = 15, color = C.muted)
                         }
@@ -155,7 +228,7 @@ fun Dashboard(m: AppModel) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Stock(m: AppModel) = Page {
-    Title("Magazzino")
+    TitleWithInfo("Magazzino", m, C.ink)
     TextInput(m.stockQuery, { m.stockQuery = it }, "Cerca un formato", placeholder = "Cerca un formato", search = true)
     // La legenda fa anche da filtro: se ne possono accendere più di uno, un secondo tocco li spegne.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -183,16 +256,27 @@ fun Stock(m: AppModel) = Page {
             }, Modifier.padding(vertical = 18.dp))
         found.forEachIndexed { i, s ->
             if (i > 0) Rule()
-            Row(
+            Column(
                 Modifier.fillMaxWidth().clickable(role = Role.Button) { m.openFormat(s.id) }.padding(vertical = 11.dp),
-                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+                Arrangement.spacedBy(6.dp),
             ) {
-                MiniCard(s)
-                Column(Modifier.weight(1f)) {
-                    T(s.format.name, weight = 700)
-                    T("${s.stock.it()} in casa" + if (s.reserved > 0) ", ${s.reserved.it()} riservate" else "", size = 14, color = C.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MiniCard(s)
+                    Column(Modifier.weight(1f)) {
+                        T(s.format.name, weight = 700)
+                        T(homeLine(s.stock, s.reserved), size = 14, color = C.muted)
+                    }
+                    BigNumber(s, 28)
                 }
-                BigNumber(s, 28)
+                if (s.split) s.lots.forEach { lot ->
+                    Row(Modifier.padding(start = 52.dp), Arrangement.spacedBy(12.dp)) {
+                        T(lot.label, Modifier.weight(1f), size = 15)
+                        T(
+                            if (lot.free > 0) lot.free.it() else if (lot.free < 0) "mancano ${(-lot.free).it()}" else lot.finished(),
+                            size = 15, weight = 700, color = if (lot.out) C.missing else C.felt,
+                        )
+                    }
+                }
             }
         }
     }
@@ -243,23 +327,51 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
     }
     if (s.packsToBuy > 0) {
         val after = s.free + s.packsToBuy * PACK
+        val short = s.lots.filter { it.free < 0 }
         Column(Modifier.fillMaxWidth().background(C.missing, RoundedCornerShape(12.dp)).padding(16.dp, 14.dp)) {
             T("Compra ${s.packsToBuy} pack", size = 20, weight = 700, width = 88, color = Color.White)
-            T(
+            if (!s.split) T(
                 (if (s.free == 0) "Sleeves finite. " else "Ne mancano ${(-s.free).it()}. ") + "Con ${s.packsToBuy} pack " +
                     if (after > 0) "ne avrai ${after.it()} libere." else "torni in pari.",
                 color = Color.White,
             )
+            else if (short.isEmpty()) T("Nessuna marca ha sleeves libere.", color = Color.White)
+            else short.forEach { T("${it.label}: ne mancano ${(-it.free).it()}, ${it.packsToBuy} pack da ${it.pack}", color = Color.White) }
+        }
+    } else s.brandNote?.let { T(it, weight = 700, color = C.missing) }
+    var brandId by rememberSaveable { mutableStateOf<String?>(null) }
+    val lot = s.lots.firstOrNull { it.id == brandId } ?: s.lots.first()
+    var sheet by rememberSaveable { mutableStateOf(BrandSheet.NONE) }
+    if (s.split) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Heading("Divise per marca")
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            s.lots.forEach { l ->
+                ChoiceRow(l.id == lot.id, { brandId = l.id }) {
+                    Column(Modifier.weight(1f)) {
+                        T(l.label, weight = 700)
+                        T(homeLine(l.stock, l.reserved), size = 14, color = C.muted)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        val color = if (l.out) C.missing else C.felt
+                        T(abs(l.free).it(), size = 26, weight = 800, width = 75, color = color)
+                        T(if (l.free == 0) l.finished() else word(l.free), size = 14, weight = 600, color = color)
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Btn("Aggiungi una marca", { sheet = BrandSheet.ADD }, Modifier.weight(1f), 48.dp, Color.White, C.felt, C.felt, size = 16)
+            if (lot.brand != null) Btn("Modifica marca", { sheet = BrandSheet.EDIT }, Modifier.weight(1f), 48.dp, Color.White, C.felt, C.felt, size = 16)
         }
     }
     var mode by rememberSaveable { mutableStateOf(Mode.LOAD) }
     // Si riparte dal valore proposto ogni volta che cambia lo stock o l'azione.
     val start = when (mode) {
-        Mode.LOAD -> s.packsToBuy.coerceIn(1, MAX_PACKS)
+        Mode.LOAD -> lot.packsToBuy.coerceIn(1, MAX_PACKS)
         Mode.TAKE -> null
-        Mode.SET -> maxOf(0, s.stock)
+        Mode.SET -> maxOf(0, lot.stock)
     }
-    var quantity by rememberSaveable(mode, s.stock) { mutableStateOf(start) }
+    var quantity by rememberSaveable(mode, lot.id, lot.stock) { mutableStateOf(start) }
     val max = if (mode == Mode.LOAD) MAX_PACKS else MAX_STOCK
     val n = quantity ?: 0
     Card(padding = PaddingValues(16.dp)) {
@@ -267,27 +379,30 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
             Row(Modifier.background(C.ground, RoundedCornerShape(8.dp)).padding(3.dp)) {
                 Mode.entries.forEach { Segment(it.label, it == mode) { mode = it } }
             }
-            T(mode.quantity, size = 16, weight = 600)
+            T(mode.quantity + if (mode == Mode.LOAD && lot.brand != null) " (${lot.pack} sleeves l'uno)" else "", size = 16, weight = 600)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Step("−", "Uno in meno") { quantity = (n - 1).coerceIn(0, max) }
                 NumberInput(quantity, { quantity = it }, mode.quantity, max, Modifier.weight(1f), height = 52.dp, size = 26)
                 Step("+", "Uno in più") { quantity = (n + 1).coerceIn(0, max) }
             }
+            val of = lot.brand?.let { " ${it.name}" } ?: ""
             val label = when (mode) {
-                Mode.LOAD -> "Carica $n pack (${(n * PACK).it()} sleeves)"
-                Mode.TAKE -> if (n == 1) "Scala 1 sleeve" else if (n == 0) "Scala sleeves" else "Scala ${n.it()} sleeves"
-                Mode.SET -> "Imposta a ${n.it()} sleeves"
+                Mode.LOAD -> if (lot.brand == null) "Carica $n pack (${(n * PACK).it()} sleeves)" else "Carica ${(n * lot.pack).it()} sleeves$of"
+                Mode.TAKE -> (if (n == 1) "Scala 1 sleeve" else if (n == 0) "Scala sleeves" else "Scala ${n.it()} sleeves") + of
+                Mode.SET -> if (lot.brand == null) "Imposta a ${n.it()} sleeves" else "Imposta$of a ${n.it()} sleeves"
             }
             Btn(label, {
                 when {
-                    mode == Mode.LOAD && n > 0 -> m.load(id, n)
-                    mode == Mode.TAKE && n > 0 -> m.take(id, n)
-                    mode == Mode.SET && quantity != null -> m.correct(id, n)
+                    mode == Mode.LOAD && n > 0 -> m.load(id, n, lot.id)
+                    mode == Mode.TAKE && n > 0 -> m.take(id, n, lot.id)
+                    mode == Mode.SET && quantity != null -> m.correct(id, n, lot.id)
                     else -> m.say("Scrivi una quantità")
                 }
             }, Modifier.fillMaxWidth())
         }
     }
+    if (!s.split) Btn("Aggiungi una marca", { sheet = BrandSheet.ADD }, Modifier.fillMaxWidth(), 48.dp, Color.White, C.felt, C.felt, size = 16)
+    if (sheet != BrandSheet.NONE) BrandEditor(m, s, lot.brand.takeIf { sheet == BrandSheet.EDIT }, { sheet = BrandSheet.NONE }) { brandId = it }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Heading("Riservate per")
         val games = m.data.games.filter { id in it.needs }
@@ -298,7 +413,10 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
                     .padding(vertical = 10.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
-                T(g.name, Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    T(g.name)
+                    if (s.split) T(s.lots.firstOrNull { it.id == g.brandIn(s.format) }?.label ?: "Senza marca", size = 14, color = C.muted)
+                }
                 T(g.needs.getValue(id).it(), weight = 700)
                 Icon(Icons.NEXT, C.felt, size = 20.dp)
             }
@@ -405,30 +523,21 @@ private fun SwipeHint(name: String, effect: String, icon: String, color: Color, 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GameFilterSheet(m: AppModel, all: List<GameStatus>, close: () -> Unit) = ModalBottomSheet(
-    close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White,
-) {
-    Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        T("Filtra per formato", Modifier.semantics { heading() }, size = 26, weight = 800, width = 85)
-        T("Vedrai i giochi che usano almeno uno dei formati scelti. Il numero dice quanti giochi lo usano.", size = 16, color = C.muted)
-        TileGrid(m.data.formats) { f ->
-            val games = all.count { f.id in it.game.needs }
-            val on = f.id in m.gameFormats
-            Tile(
-                f.label, games.toString(), if (games == 0) C.border else C.muted, on,
-                "${f.name}, " + if (games == 1) "1 gioco" else "$games giochi",
-            ) { m.gameFormats = m.gameFormats.toggle(f.id) }
-        }
-        val shown = all.search(m.gameQuery, m.data.formats).using(m.gameFormats).size
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Btn(if (shown == 1) "Mostra 1 gioco" else "Mostra $shown giochi", close, Modifier.fillMaxWidth(), height = 54.dp)
-            if (m.gameFormats.isNotEmpty()) LinkBtn("Togli i filtri", C.felt) { m.gameFormats = emptySet() }
-        }
+private fun GameFilterSheet(m: AppModel, all: List<GameStatus>, close: () -> Unit) = Sheet("Filtra per formato", close) {
+    T("Vedrai i giochi che usano almeno uno dei formati scelti. Il numero dice quanti giochi lo usano.", size = 16, color = C.muted)
+    TileGrid(m.data.formats) { f ->
+        val games = all.count { f.id in it.game.needs }
+        val on = f.id in m.gameFormats
+        Tile(
+            f.label, games.toString(), if (games == 0) C.border else C.muted, on,
+            "${f.name}, " + if (games == 1) "1 gioco" else "$games giochi",
+        ) { m.gameFormats = m.gameFormats.toggle(f.id) }
+    }
+    val shown = all.search(m.gameQuery, m.data.formats).using(m.gameFormats).size
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Btn(if (shown == 1) "Mostra 1 gioco" else "Mostra $shown giochi", close, Modifier.fillMaxWidth(), height = 54.dp)
+        if (m.gameFormats.isNotEmpty()) LinkBtn("Togli i filtri", C.felt) { m.gameFormats = emptySet() }
     }
 }
 
@@ -502,7 +611,8 @@ private fun GameRow(m: AppModel, g: GameStatus) {
                 m.data.formats.forEach { f ->
                     game.needs[f.id]?.let { n ->
                         Row {
-                            T(f.name, Modifier.weight(1f), size = 16)
+                            val brand = f.brands.firstOrNull { it.id == game.brandIn(f) }
+                            T(f.name + if (brand == null) "" else ", ${brand.label}", Modifier.weight(1f), size = 16)
                             T(n.it(), size = 16, weight = 700)
                         }
                     }
@@ -525,7 +635,8 @@ fun EditGame(m: AppModel) = Column(Modifier.fillMaxSize()) {
     val all = m.data.status()
     val saved = m.data.games.firstOrNull { it.id == d.id }
     // Le sleeves già riservate da questo stesso gioco contano come disponibili.
-    val available = all.associate { it.id to it.free + (saved?.needs?.get(it.id) ?: 0) }
+    val lots = all.associate { it.id to it.availableFor(saved) }
+    val available = lots.mapValues { combine(it.value.values.toList()) }
     var focus by remember { mutableStateOf<String?>(null) }
     fun need(id: String, n: Int?) = m.changeDraft(m.draft.copy(needs = m.draft.needs + (id to n)))
 
@@ -568,7 +679,10 @@ fun EditGame(m: AppModel) = Column(Modifier.fillMaxSize()) {
                                 focus = null
                             }
                         }
-                        val left = available.getValue(s.id) - (d.needs[s.id] ?: 0)
+                        val mine = lots.getValue(s.id)
+                        val brand = d.brandFor(s, mine)
+                        val needed = d.needs[s.id] ?: 0
+                        val left = mine.getValue(brand) - needed
                         Card(padding = PaddingValues(start = 16.dp, top = 12.dp, end = 2.dp, bottom = 12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Column(Modifier.weight(1f)) {
@@ -582,8 +696,21 @@ fun EditGame(m: AppModel) = Column(Modifier.fillMaxSize()) {
                                     d.needs[s.id], { need(s.id, it) }, "Sleeves ${s.format.name} necessarie", MAX_NEED,
                                     Modifier.width(84.dp).focusRequester(requester),
                                 )
-                                IconButton(Icons.CLOSE, "Togli ${s.format.name}", { m.changeDraft(m.draft.copy(needs = m.draft.needs - s.id)) }, color = C.muted)
+                                IconButton(Icons.CLOSE, "Togli ${s.format.name}", { m.changeDraft(m.draft.copy(needs = m.draft.needs - s.id, brands = m.draft.brands - s.id)) }, color = C.muted)
                             }
+                            if (s.lots.size > 1) Column(Modifier.padding(top = 10.dp, end = 14.dp), Arrangement.spacedBy(8.dp)) {
+                                Rule()
+                                T("Con quale marca?", size = 15, weight = 600)
+                                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    s.lots.forEach { lot ->
+                                        val short = needed - mine.getValue(lot.id)
+                                        ChoiceRow(lot.id == brand, { m.changeDraft(m.draft.copy(brands = m.draft.brands + (s.id to lot.id))) }) {
+                                            T(lot.label, Modifier.weight(1f), size = 15, weight = 700)
+                                            T(if (short > 0) "mancano ${short.it()}" else "bastano", size = 15, weight = 600, color = if (short > 0) C.missing else C.felt)
+                                        }
+                                    }
+                                }
+                            } else if (s.split) T(s.lots[0].label, size = 15, color = C.muted)
                         }
                     }
                 }
@@ -618,6 +745,83 @@ private fun ActionIcon(icon: String, label: String, color: Color, onClick: () ->
 private fun LinkBtn(text: String, color: Color, onClick: () -> Unit) = Box(
     Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick), Alignment.Center,
 ) { T(text, weight = 700, color = color) }
+
+private enum class BrandSheet { NONE, ADD, EDIT }
+
+/** Una scelta tra più marche. */
+@Composable
+private fun ChoiceRow(on: Boolean, pick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(Color.White).border(2.dp, if (on) C.felt else C.rule, shape)
+            .selectable(on, role = Role.RadioButton, onClick = pick).padding(12.dp, 9.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(22.dp).border(if (on) 7.dp else 1.5.dp, if (on) C.felt else C.border, RoundedCornerShape(11.dp)))
+        content()
+    }
+}
+
+/** Aggiunge una marca, oppure modifica [brand]. */
+@Composable
+private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -> Unit, added: (String) -> Unit) =
+    Sheet(if (brand == null) "Aggiungi una marca" else "Modifica marca", close) {
+        var name by rememberSaveable { mutableStateOf(brand?.name ?: "") }
+        var thickness by rememberSaveable { mutableStateOf(brand?.thickness ?: Thickness.MEDIUM) }
+        var pack by rememberSaveable { mutableStateOf<Int?>(brand?.pack ?: PACK) }
+        var home by rememberSaveable { mutableStateOf<Int?>(null) }
+        var takeLoose by rememberSaveable { mutableStateOf(false) }
+        var problem by rememberSaveable { mutableStateOf<String?>(null) }
+        val loose = s.lots.firstOrNull { it.brand == null && (it.stock != 0 || it.reserved != 0) }
+
+        T("Per il formato ${s.format.name}", color = C.muted)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            T("Marca", weight = 600)
+            TextInput(name, { name = it.take(MAX_BRAND_NAME); problem = null }, "Marca", placeholder = "Per esempio Mayday")
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            T("Spessore", weight = 600)
+            Row(Modifier.background(C.ground, RoundedCornerShape(8.dp)).padding(3.dp)) {
+                Thickness.entries.forEach { Segment(it.label, it == thickness) { thickness = it; problem = null } }
+            }
+        }
+        if (brand == null && loose != null) Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(takeLoose, role = Role.Checkbox) { takeLoose = it },
+            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        ) {
+            CheckMark(takeLoose)
+            Column(Modifier.weight(1f)) {
+                T("Quelle che ho già sono di questa marca", weight = 600)
+                T(homeLine(loose.stock, loose.reserved), size = 15, color = C.muted)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+                T("Sleeves per pack", weight = 600)
+                NumberInput(pack, { pack = it; problem = null }, "Sleeves per pack", MAX_PACK_SIZE, Modifier.fillMaxWidth())
+            }
+            if (brand == null && !takeLoose) Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+                T("Sleeves in casa", weight = 600)
+                NumberInput(home, { home = it }, "Sleeves in casa", MAX_STOCK, Modifier.fillMaxWidth())
+            }
+        }
+        problem?.let { T(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, weight = 600, color = C.missing) }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Btn(if (brand == null) "Aggiungi marca" else "Salva marca", {
+                problem = m.brandProblem(s.id, name, thickness, pack, except = brand?.id)
+                if (problem == null) {
+                    if (brand == null) added(m.addBrand(s.id, name, thickness, pack ?: PACK, home ?: 0, takeLoose && loose != null))
+                    else m.editBrand(s.id, brand.copy(name = name, thickness = thickness, pack = pack ?: PACK))
+                    close()
+                }
+            }, Modifier.fillMaxWidth(), height = 54.dp)
+            when {
+                brand == null -> LinkBtn("Annulla", C.felt, close)
+                m.data.canRemoveBrand(s.id, brand.id) -> LinkBtn("Togli marca", C.missing) { m.removeBrand(s.id, brand); close() }
+                else -> T("Per toglierla serve che sia a zero e che nessun gioco la usi.", Modifier.padding(top = 12.dp), size = 15, color = C.muted)
+            }
+        }
+    }
 
 /** I formati come piccole carte, cinque per riga. */
 @Composable
@@ -669,10 +873,7 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
             T("Avvisami sul telefono", weight = 700)
             T("Quando un formato va sotto soglia", size = 15, color = C.muted)
         }
-        val shape = RoundedCornerShape(4.dp)
-        Box(Modifier.size(26.dp).background(if (m.data.notify) C.felt else Color.White, shape).border(2.dp, if (m.data.notify) C.felt else C.border, shape), Alignment.Center) {
-            if (m.data.notify) Icon(Icons.CHECK, Color.White, size = 22.dp, stroke = 3f)
-        }
+        CheckMark(m.data.notify)
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Heading("Cambio cellulare")

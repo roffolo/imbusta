@@ -106,4 +106,30 @@ class TransferTest {
             }
         }
     }
+
+    @Test fun marcheNelFile() {
+        fun AppData.view() = formats.map { f -> Triple(f.id, f.stock, f.brands.map { it.copy(id = "") }) } to
+            games.map { g -> Triple(g.name, g.needs, formats.mapNotNull { f -> f.brands.firstOrNull { it.id == g.brandIn(f) }?.label }) }
+        val data = branded().setThreshold("63_5x88", 70)
+        FileKind.entries.forEach { kind ->
+            val back = Transfer.decode(Transfer.encode(data, kind), formats)
+            assertEquals(kind.name, data.view(), back.applyTo(sample().addBrand("41x63", Brand("x", "Vecchia"))).view())
+            assertEquals(70, back.applyTo(AppData()).formats.first { it.id == "63_5x88" }.threshold)
+        }
+        assertFalse("senza marche il file resta quello di sempre", "Marca" in Transfer.encode(sample(), FileKind.CSV).decodeToString())
+    }
+
+    @Test fun tabellaConMarcheAggiornaSoloQuelle() {
+        val data = branded()
+        val read = Transfer.decode("Formato;Sleeves;Marca;Spessore\n63,5 x 88;200;mayday;\n63,5 x 88;30;Ultimate Guard;medie\n45 x 68;5;;".encodeToByteArray(), data.formats)
+        val after = read.applyTo(data)
+        val f = after.formats.first { it.id == "63_5x88" }
+        assertEquals(listOf("Mayday, sottili" to 200, "Gamegenic, spesse" to 240, "Ultimate Guard, medie" to 30), f.brands.map { it.label to it.stock })
+        assertEquals(data.games, after.games)
+        assertEquals(5, after.formats[2].stock)
+        assertEquals(2, read.formatIds.size)
+        fun error(text: String) = assertThrows(TransferException::class.java) { csv("Formato;Sleeves;Marca;Spessore\n$text") }.message!!
+        assertTrue(error("45 x 68;1;Mayday;enormi").contains("lo spessore"))
+        assertTrue(error("45 x 68;1;Mayday;\n45 x 68;2;mayday;").contains("compare due volte"))
+    }
 }

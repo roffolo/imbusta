@@ -7,8 +7,27 @@ const val MAX_STOCK = 10_000
 const val MAX_NEED = 1_000
 const val MAX_PACKS = 50
 const val MAX_HISTORY = 5
+const val MAX_PACK_SIZE = 1_000
+const val MAX_BRAND_NAME = 24
 
-/** Un formato di sleeves. [stock] sono le sleeves in casa e può andare sotto zero. */
+@Serializable
+enum class Thickness(val label: String) { THIN("Sottili"), MEDIUM("Medie"), THICK("Spesse") }
+
+/** Una marca di sleeves in un formato: le marche non si mescolano, quindi ognuna ha il suo stock. */
+@Serializable
+data class Brand(
+    val id: String,
+    val name: String,
+    val thickness: Thickness = Thickness.MEDIUM,
+    val stock: Int = 0,
+    /** Sleeves in un pack. */
+    val pack: Int = PACK,
+) {
+    /** "Mayday, sottili" */
+    val label: String get() = "$name, ${thickness.label.lowercase()}"
+}
+
+/** Un formato di sleeves. [stock] sono le sleeves in casa senza marca e può andare sotto zero. */
 @Serializable
 data class SleeveFormat(
     val id: String,
@@ -18,6 +37,8 @@ data class SleeveFormat(
     val stock: Int = 0,
     /** Soglia propria; null = vale quella generale. */
     val threshold: Int? = null,
+    /** Vuoto = formato non diviso per marca. */
+    val brands: List<Brand> = emptyList(),
 ) {
     /** "63,5×88" */
     val short: String get() = "${mm(width)}×${mm(height)}"
@@ -39,7 +60,12 @@ data class Game(
     val name: String,
     val needs: Map<String, Int>,
     val addedAt: Long,
+    /** Marca scelta per formato (id formato -> id marca); chi non c'è usa le sleeves senza marca. */
+    val brands: Map<String, String> = emptyMap(),
 ) {
+    /** La marca usata per questo formato, null = senza marca. */
+    fun brandIn(format: SleeveFormat): String? = brands[format.id]?.takeIf { id -> format.brands.any { it.id == id } }
+
     val total: Int get() = needs.values.sum()
 }
 
