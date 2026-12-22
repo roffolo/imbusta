@@ -26,6 +26,7 @@ Funziona senza rete e senza account.
   con pack di qualsiasi misura. Le marche non si mescolano: per ogni gioco se ne sceglie una e
   l'app dice se basta. Chi non le usa non vede differenze.
 - **Legenda** (dalla prossima versione): la "i" in dashboard e magazzino spiega colori e bordi.
+- **Pack a zero** (dalla prossima versione): un'opzione toglie il "+1" dai formati a zero.
 - **Soglie:** una generale e, se serve, una per formato, con avviso sul telefono facoltativo.
 - **Cambio cellulare:** esporta e importa quantità, giochi e soglie in CSV o Excel.
 

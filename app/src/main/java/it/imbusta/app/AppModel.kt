@@ -278,6 +278,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun setBase(value: Int) = update(data.copy(baseThreshold = value), notify = false)
     fun setLimit(id: String, value: Int?) = update(data.setThreshold(id, value), notify = false)
+    fun setBuyAtZero(on: Boolean) = update(data.copy(buyAtZero = on), notify = false)
     fun setNotify(on: Boolean) = update(data.copy(notify = on), notify = false)
 
     fun export(uri: Uri, kind: FileKind) {

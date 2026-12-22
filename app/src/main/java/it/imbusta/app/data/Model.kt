@@ -76,6 +76,8 @@ data class AppData(
     val notify: Boolean = false,
     val history: List<SwipeEntry> = emptyList(),
     val lastExport: Long? = null,
+    /** Propone un pack anche per i formati a zero, non solo quando mancano sleeves ai giochi. */
+    val buyAtZero: Boolean = true,
 ) {
     companion object {
         const val VERSION = 1

@@ -478,11 +478,26 @@ class AppTest {
         saved { it.games.last().brands == mapOf("63_5x88" to "may") }
     }
 
+    @Test fun opzionePackAZero() {
+        start(sample().setStock(mapOf("59x86" to 0)))
+        assertTrue(shown("2 pack da comprare"))
+        tab("Impostazioni")
+        shot("45-opzione-pack")
+        tap("Proponi un pack a zero")
+        saved { !it.buyAtZero }
+        tab("Dashboard")
+        assertTrue(shown("1 pack da comprare"))
+        shot("46-zero-senza-pack")
+        tab("Magazzino"); tap("59 × 86")
+        assertTrue(shown("Sleeves finite") && !shown("Compra 1 pack"))
+        shot("47-formato-zero-senza-pack")
+    }
+
     @Test fun legenda() {
         start(sample())
         ui.onNodeWithContentDescription("Cosa significano i colori").performClick()
         assertTrue(shown("Arancione") && !shown("Bordo rosso tratteggiato"))
-        tap("Ho capito")
+        tap("Chiudi")
         ui.waitForIdle()
         assertFalse(shown("Arancione"))
         scenario!!.close()

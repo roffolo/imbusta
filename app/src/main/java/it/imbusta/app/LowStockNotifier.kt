@@ -32,7 +32,7 @@ object LowStockNotifier {
         val text = when {
             note != null -> note + if (status.packsToBuy > 0) ", compra ${status.packsToBuy} pack" else ""
             status.free < 0 -> "Ne mancano ${(-status.free).it()}, compra ${status.packsToBuy} pack"
-            status.free == 0 -> "Sleeves finite, compra ${status.packsToBuy} pack"
+            status.free == 0 -> "Sleeves finite" + if (status.packsToBuy > 0) ", compra ${status.packsToBuy} pack" else ""
             else -> "Libere: ${status.free.it()}, soglia ${status.threshold.it()}"
         }
         val open = PendingIntent.getActivity(

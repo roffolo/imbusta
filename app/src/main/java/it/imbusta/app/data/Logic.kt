@@ -28,6 +28,7 @@ fun combine(values: List<Int>): Int = if (values.any { it > 0 }) values.sumOf { 
 data class FormatStatus(
     val format: SleeveFormat, val reserved: Int, val threshold: Int,
     val lots: List<Lot> = listOf(Lot(null, format.stock, reserved)),
+    val buyAtZero: Boolean = true,
 ) {
     val id get() = format.id
     val split get() = format.brands.isNotEmpty()
@@ -43,8 +44,8 @@ data class FormatStatus(
     /** Una marca è finita o non basta, ma almeno un'altra ha sleeves libere. */
     val partlyOut = free > 0 && lots.any { it.out }
 
-    /** Quando non ce n'è nessuna libera si propone sempre almeno un pack. */
-    val packsToBuy = lots.sumOf { it.packsToBuy }.let { if (free > 0) it else max(1, it) }
+    /** A zero si propone un pack solo se [buyAtZero]; se ne mancano ai giochi, sempre. */
+    val packsToBuy = lots.sumOf { it.packsToBuy }.let { if (free < 0 || free == 0 && buyAtZero) max(1, it) else it }
     val needsAttention get() = level != Level.OK || partlyOut
 
     /** Quota riservata di ciò che c'è in casa, da 0 a 1. */
@@ -76,7 +77,7 @@ fun AppData.status(): List<FormatStatus> = formats.map { f ->
     val lots = f.brands.map { Lot(it, it.stock, reserved[it.id] ?: 0) }
     // In un formato diviso, "Senza marca" si vede solo finché serve.
     val shown = if (lots.isEmpty() || loose.stock != 0 || loose.reserved != 0) lots + loose else lots
-    FormatStatus(f, reserved.values.sum(), f.threshold ?: baseThreshold, shown)
+    FormatStatus(f, reserved.values.sum(), f.threshold ?: baseThreshold, shown, buyAtZero)
 }
 
 fun AppData.gameStatus(): List<GameStatus> {

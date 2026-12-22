@@ -25,8 +25,8 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 - `stock` = sleeves in casa, può essere negativo. `libere = stock − riservate`.
 - Le riservate sono la somma di ciò che serve ai giochi in elenco.
 - La soglia si confronta con le **libere**: quella del formato, altrimenti quella generale (100).
-- Livelli: `OK`, `LOW` (sotto soglia), `EMPTY` (libere = 0), `MISSING` (libere < 0). A zero o sotto si
-  propone sempre almeno 1 pack.
+- Livelli: `OK`, `LOW` (sotto soglia), `EMPTY` (libere = 0), `MISSING` (libere < 0). Se mancano
+  sleeves si propone sempre almeno 1 pack; a zero solo con l'opzione `buyAtZero`, attiva di default.
 - Le sleeves si assegnano ai giochi in ordine di inserimento (`gameStatus()`).
 - Imbustato scala lo stock; Elimina libera soltanto. Restano annullabili gli ultimi 5 swipe, in
   qualsiasi ordine: annullando, il gioco torna al suo posto in base ad `addedAt`.

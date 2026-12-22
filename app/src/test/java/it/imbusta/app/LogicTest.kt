@@ -215,6 +215,15 @@ class LogicTest {
         assertEquals(listOf(170, 240), before.takeSleeves("63_5x88", 10, "may").of("63_5x88").lots.map { it.stock })
     }
 
+    @Test fun packAZeroSoloConLOpzione() {
+        val d = sample().setStock(mapOf("59x86" to 0, "45x68" to 0))
+        assertEquals(listOf(1, 3), listOf("59x86", "45x68").map { d.of(it).packsToBuy })
+        val off = d.copy(buyAtZero = false)
+        assertEquals("se mancano ai giochi si propone comunque", listOf(0, 3), listOf("59x86", "45x68").map { off.of(it).packsToBuy })
+        assertEquals("resta rossa", Level.EMPTY, off.of("59x86").level)
+        assertEquals(off, Backup.decode(Backup.encode(off)))
+    }
+
     @Test fun eliminareUnaMarcaTenendoLeSleeves() {
         val d = branded()
         val s = d.removeBrand("63_5x88", "gam", keep = true).of("63_5x88")

@@ -146,7 +146,7 @@ private fun LegendSheet(brands: Boolean, close: () -> Unit) = Sheet("Cosa signif
         entry("Riservate ai giochi da imbustare") { Canvas(Modifier.size(46.dp, 22.dp).clip(RoundedCornerShape(4.dp))) { hatch(0f) } }
         entry("Pack da comprare") { BuyBadge(1) }
     }
-    Btn("Ho capito", close, Modifier.fillMaxWidth())
+    Btn("Chiudi", close, Modifier.fillMaxWidth())
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -338,7 +338,7 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
             else if (short.isEmpty()) T("Nessuna marca ha sleeves libere.", color = Color.White)
             else short.forEach { T("${it.label}: ne mancano ${(-it.free).it()}, ${it.packsToBuy} pack da ${it.pack}", color = Color.White) }
         }
-    } else s.brandNote?.let { T(it, weight = 700, color = C.missing) }
+    } else (s.brandNote ?: "Sleeves finite".takeIf { s.free == 0 })?.let { T(it, weight = 700, color = C.missing) }
     var brandId by rememberSaveable { mutableStateOf<String?>(null) }
     val lot = s.lots.firstOrNull { it.id == brandId } ?: s.lots.first()
     var sheet by rememberSaveable { mutableStateOf(BrandSheet.NONE) }
@@ -896,17 +896,8 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
             NumberInput(m.data.baseThreshold, { m.setBase(it ?: 0) }, "Soglia generale", MAX_STOCK, Modifier.width(84.dp), emptyAs = 0, height = 48.dp, size = 19)
         }
     }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
-            .toggleable(m.data.notify, role = Role.Checkbox, onValueChange = setNotify).padding(16.dp, 14.dp),
-        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            T("Avvisami sul telefono", weight = 700)
-            T("Quando un formato va sotto soglia", size = 15, color = C.muted)
-        }
-        CheckMark(m.data.notify)
-    }
+    Option("Avvisami sul telefono", "Quando un formato va sotto soglia", m.data.notify, setNotify)
+    Option("Proponi un pack a zero", "Mostra +1 sui formati senza sleeves libere", m.data.buyAtZero, m::setBuyAtZero)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Heading("Cambio cellulare")
         Card {
@@ -933,6 +924,19 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
         }
     }
     T("Svuota il campo per tornare alla soglia generale.", size = 15, color = C.muted)
+}
+
+@Composable
+private fun Option(title: String, note: String, on: Boolean, change: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
+        .toggleable(on, role = Role.Checkbox, onValueChange = change).padding(16.dp, 14.dp),
+    Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        T(title, weight = 700)
+        T(note, size = 15, color = C.muted)
+    }
+    CheckMark(on)
 }
 
 @Composable
