@@ -165,6 +165,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (packs > 0) changeStock(id, brand, data.addPacks(id, packs, brand), if (packs == 1) "Caricato 1 pack" else "Caricati $packs pack")
     }
 
+    /** Sleeves aggiunte una per una, non a pack. */
+    fun add(id: String, count: Int, brand: String? = null) {
+        if (count > 0) changeStock(id, brand, data.addSleeves(id, count, brand), if (count == 1) "Caricata 1 sleeve" else "Caricate ${count.it()} sleeves")
+    }
+
     fun take(id: String, count: Int, brand: String? = null) {
         if (count > 0) changeStock(id, brand, data.takeSleeves(id, count, brand), if (count == 1) "Scalata 1 sleeve" else "Scalate ${count.it()} sleeves")
     }
@@ -176,10 +181,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun newFormat() = go(Screen.FormatForm(screen))
 
-    fun createFormat(width: Double, height: Double, title: String, stock: Int) {
+    fun createFormat(width: Double, height: Double, title: String, stock: Int, pack: Int) {
         val from = (screen as? Screen.FormatForm)?.from ?: return
         val before = data
-        val format = data.formats.withId(sized("", width, height, title)).copy(stock = stock)
+        val format = data.formats.withId(sized("", width, height, title)).copy(stock = stock, pack = pack)
         update(data.copy(formats = data.formats + format), notify = false)
         if (from is Screen.Edit) {
             // Creato mentre si aggiungeva un gioco: si torna lì, con il formato già scelto.
@@ -189,9 +194,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         message = Message("${format.name} creato", undo = { _ -> before })
     }
 
-    fun editFormat(id: String, width: Double, height: Double, title: String) {
+    fun editFormat(id: String, width: Double, height: Double, title: String, pack: Int) {
         val before = data
-        update(data.editFormat(id, width, height, title), notify = false)
+        update(data.editFormat(id, width, height, title, pack), notify = false)
         back()
         message = Message("Formato modificato", undo = { _ -> before })
     }

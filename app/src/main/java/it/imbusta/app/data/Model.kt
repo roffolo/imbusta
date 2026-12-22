@@ -2,6 +2,7 @@ package it.imbusta.app.data
 
 import kotlinx.serialization.Serializable
 
+/** Sleeves in un pack, se non si dice altro. */
 const val PACK = 100
 const val MAX_STOCK = 10_000
 const val MAX_NEED = 1_000
@@ -39,6 +40,8 @@ data class SleeveFormat(
     val brands: List<Brand> = emptyList(),
     /** Nome facoltativo, che distingue due formati della stessa misura. */
     val title: String = "",
+    /** Sleeves in un pack senza marca; ogni marca ha il suo. */
+    val pack: Int = PACK,
 ) {
     /** "63,5×88" */
     val short: String get() = "${mm(width)}×${mm(height)}"

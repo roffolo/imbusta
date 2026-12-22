@@ -95,7 +95,7 @@ class AppTest {
         start(sample())
         tab("Magazzino"); tap("45 × 68")
         shot("06-formato-negativo")
-        tap("Carica 1 pack (100 sleeves)")
+        tap("Carica 1 pack, 100 sleeves")
         saved { it.formats[2].stock == 330 }
         tap("Annulla")
         saved { it.formats[2].stock == 230 }
@@ -338,7 +338,7 @@ class AppTest {
         saved { it.lastExport != null }
 
         // Sul "nuovo cellulare" i dati sono diversi.
-        tab("Magazzino"); tap("70 × 70"); tap("Carica 1 pack (100 sleeves)")
+        tab("Magazzino"); tap("70 × 70"); tap("Carica 1 pack, 100 sleeves")
         saved { it.formats[13].stock == 200 }
         scenario!!.onActivity { it.model.readImport(listOf(Uri.fromFile(file) to "prova.xlsx")) }
         waitFor { ui.onAllNodesWithText("Sostituisci e importa").fetchSemanticsNodes().isNotEmpty() }
@@ -468,7 +468,7 @@ class AppTest {
         File("build/schermate/00-icona.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun shown(name: String) = ui.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()
+    private fun shown(name: String, substring: Boolean = false) = ui.onAllNodesWithText(name, substring).fetchSemanticsNodes().isNotEmpty()
     private fun AppData.brands(i: Int) = formats[i].brands.map { it.name to it.stock }
 
     @Test fun marcheNellaScheda() {
@@ -479,7 +479,7 @@ class AppTest {
         tap("63,5 × 88")
         shot("31-formato-marche")
         ui.onNode(hasText("Gamegenic") and hasRole(androidx.compose.ui.semantics.Role.RadioButton)).performClick()
-        tap("Carica 50 sleeves Gamegenic")
+        tap("Carica 1 pack, 50 sleeves Gamegenic")
         saved { it.brands(10) == listOf("Mayday" to 180, "Gamegenic" to 290) }
         ui.onNodeWithText("Annulla").performClick()
         saved { it.brands(10) == listOf("Mayday" to 180, "Gamegenic" to 240) }
@@ -629,6 +629,76 @@ class AppTest {
         saved { it.formats.size == 19 }
         ui.waitForIdle()
         assertTrue(shown("Cerca un formato"))
+    }
+
+    @Test fun caricaSleevesSingole() {
+        start(branded())
+        tab("Magazzino"); tap("50 × 75")
+        assertTrue(shown("Da 110 a 210 in casa"))
+        tap("Singole")
+        tap("Scrivi quante sleeves")
+        assertTrue(shown("Scrivi una quantità"))
+        field("Sleeves da aggiungere").performTextInput("37")
+        assertTrue(shown("Da 110 a 147 in casa"))
+        shot("76-carica-singole")
+        tap("Carica 37 sleeves")
+        saved { d -> d.formats.first { it.id == "50x75" }.stock == 147 }
+        ui.waitForIdle()
+        assertTrue(shown("Caricate 37 sleeves") && shown("Scrivi quante sleeves"))
+        ui.onNodeWithText("Annulla").performClick()
+        saved { d -> d.formats.first { it.id == "50x75" }.stock == 110 }
+        icon("Uno in più"); tap("Carica 1 sleeve")
+        saved { d -> d.formats.first { it.id == "50x75" }.stock == 111 }
+        // Una marca sola.
+        tab("Magazzino"); tap("63,5 × 88"); tap("240 in casa, 233 riservate")
+        assertTrue(shown("Pack da 50"))
+        tap("Singole")
+        field("Sleeves da aggiungere").performScrollTo().performTextInput("12")
+        shot("77-carica-singole-marca")
+        tap("Carica 12 sleeves Gamegenic")
+        saved { d -> d.formats.first { it.id == "63_5x88" }.brands.map { it.stock } == listOf(180, 252) }
+    }
+
+    @Test fun misuraDelPackDiUnFormato() {
+        start(sample())
+        tab("Magazzino"); tap("45 × 68")
+        icon("Modifica formato")
+        field("Sleeves in un pack").performScrollTo().performTextReplacement("")
+        tap("Salva modifiche")
+        assertTrue(shown("Scrivi quante sleeves ha un pack."))
+        field("Sleeves in un pack").performScrollTo().performTextInput("30")
+        shot("78-modifica-pack")
+        tap("Salva modifiche")
+        saved { d -> d.formats.first { it.id == "45x68" }.pack == 30 }
+        ui.waitForIdle()
+        assertTrue("ne mancano 36: due pack da 30", shown("Compra 2 pack") && shown("ne avrai 24 libere", substring = true))
+        shot("79-pack-da-30")
+        tap("Carica 2 pack, 60 sleeves")
+        saved { d -> d.formats.first { it.id == "45x68" }.stock == 290 }
+        tap("Aggiungi una marca")
+        ui.onNode(hasSetTextAction() and hasContentDescription("Sleeves per pack")).assertTextContains("30")
+        // Il primo è quello del messaggio, dietro il foglio.
+        ui.onAllNodesWithText("Annulla").onLast().performClick()
+        // Un formato nuovo con il suo pack.
+        tab("Magazzino"); tap("Formato")
+        field("Larghezza in millimetri").performTextInput("30")
+        field("Altezza in millimetri").performTextInput("30")
+        field("Sleeves in un pack").performScrollTo().performTextReplacement("60")
+        shot("80-nuovo-pack")
+        tap("Crea formato")
+        assertEquals(60, saved { it.formats.size == 19 }.formats.first().pack)
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun caricaConSchermoPiccolo() {
+        start(sample())
+        tab("Magazzino"); tap("41 × 63")
+        ui.onNodeWithText("Singole").performScrollTo()
+        shot("81-piccolo-carica")
+        ui.onNodeWithText("Aggiungi una marca").performScrollTo()
+        shot("82-piccolo-carica-fondo")
+        icon("Modifica formato")
+        field("Sleeves in un pack").performScrollTo()
+        shot("83-piccolo-pack")
     }
 
     @Test fun eliminaUnFormatoDiBaseERipristina() {

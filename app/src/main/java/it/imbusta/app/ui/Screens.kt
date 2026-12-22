@@ -359,7 +359,7 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
         }
     }
     if (s.packsToBuy > 0) {
-        val after = s.free + s.packsToBuy * PACK
+        val after = s.free + s.packsToBuy * s.format.pack
         val short = s.lots.filter { it.free < 0 }
         Column(Modifier.fillMaxWidth().background(C.missing, RoundedCornerShape(12.dp)).padding(16.dp, 14.dp)) {
             T("Compra ${s.packsToBuy} pack", size = 20, weight = 700, width = 88, color = Color.White)
@@ -410,28 +410,44 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
         Mode.TAKE -> null
         Mode.SET -> maxOf(0, lot.stock)
     }
-    var quantity by rememberSaveable(mode, lot.id, lot.stock) { mutableStateOf(start) }
-    val max = if (mode == Mode.LOAD) MAX_PACKS else MAX_STOCK
+    var loose by rememberSaveable { mutableStateOf(false) }
+    val single = mode == Mode.LOAD && loose
+    var quantity by rememberSaveable(mode, loose, lot.id, lot.stock) { mutableStateOf(if (single) null else start) }
+    val max = if (mode == Mode.LOAD && !loose) MAX_PACKS else MAX_STOCK
     val n = quantity ?: 0
     Card(padding = PaddingValues(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.background(C.ground, RoundedCornerShape(8.dp)).padding(3.dp)) {
                 Mode.entries.forEach { Segment(it.label, it == mode) { mode = it } }
             }
-            T(mode.quantity + if (mode == Mode.LOAD && lot.brand != null) " (${lot.pack} sleeves l'uno)" else "", size = 16, weight = 600)
+            if (mode == Mode.LOAD) Row(Modifier.height(IntrinsicSize.Min).selectableGroup(), Arrangement.spacedBy(8.dp)) {
+                UnitChoice("Pack da ${lot.pack}", !loose) { loose = false }
+                UnitChoice("Singole", loose) { loose = true }
+            }
+            val asked = if (single) "Sleeves da aggiungere" else mode.quantity
+            T(asked, size = 16, weight = 600)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Step("−", "Uno in meno") { quantity = (n - 1).coerceIn(0, max) }
-                NumberInput(quantity, { quantity = it }, mode.quantity, max, Modifier.weight(1f), height = 52.dp, size = 26)
+                NumberInput(quantity, { quantity = it }, asked, max, Modifier.weight(1f), height = 52.dp, size = 26)
                 Step("+", "Uno in più") { quantity = (n + 1).coerceIn(0, max) }
             }
             val of = lot.brand?.let { " ${it.name}" } ?: ""
             val label = when (mode) {
-                Mode.LOAD -> if (lot.brand == null) "Carica $n pack (${(n * PACK).it()} sleeves)" else "Carica ${(n * lot.pack).it()} sleeves$of"
+                Mode.LOAD -> when {
+                    n == 0 -> if (single) "Scrivi quante sleeves" else "Scrivi quanti pack"
+                    single -> (if (n == 1) "Carica 1 sleeve" else "Carica ${n.it()} sleeves") + of
+                    else -> "Carica $n pack, ${(n * lot.pack).it()} ${if (n * lot.pack == 1) "sleeve" else "sleeves"}$of"
+                }
                 Mode.TAKE -> (if (n == 1) "Scala 1 sleeve" else if (n == 0) "Scala sleeves" else "Scala ${n.it()} sleeves") + of
                 Mode.SET -> if (lot.brand == null) "Imposta a ${n.it()} sleeves" else "Imposta$of a ${n.it()} sleeves"
             }
+            if (mode != Mode.SET && n > 0) {
+                val after = lot.stock + if (mode == Mode.TAKE) -n else if (single) n else n * lot.pack
+                T("Da ${lot.stock.it()} a ${after.coerceIn(-MAX_STOCK, MAX_STOCK).it()}$of in casa", size = 15, color = C.muted)
+            }
             Btn(label, {
                 when {
+                    single && n > 0 -> m.add(id, n, lot.id)
                     mode == Mode.LOAD && n > 0 -> m.load(id, n, lot.id)
                     mode == Mode.TAKE && n > 0 -> m.take(id, n, lot.id)
                     mode == Mode.SET && quantity != null -> m.correct(id, n, lot.id)
@@ -506,6 +522,7 @@ fun FormatForm(m: AppModel, id: String?) = Column(Modifier.fillMaxSize()) {
     var height by rememberSaveable { mutableStateOf(old?.let { mm(it.height) } ?: "") }
     var name by rememberSaveable { mutableStateOf(old?.title ?: "") }
     var home by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pack by rememberSaveable { mutableStateOf<Int?>(old?.pack ?: PACK) }
     var tried by rememberSaveable { mutableStateOf(false) }
     val w = width.replace(',', '.').toDoubleOrNull()
     val h = height.replace(',', '.').toDoubleOrNull()
@@ -513,6 +530,7 @@ fun FormatForm(m: AppModel, id: String?) = Column(Modifier.fillMaxSize()) {
     val both = w != null && h != null
     // Finché si sta scrivendo la prima misura non è ancora un errore.
     val shown = problem?.takeIf { tried || both }
+    val noPack = (pack ?: 0) == 0
     val card = if (w != null && h != null && w in SIZES && h in SIZES) sized("", w, h, name) else null
     Box(Modifier.weight(1f)) {
         Page(gap = 20, top = 16) {
@@ -551,27 +569,45 @@ fun FormatForm(m: AppModel, id: String?) = Column(Modifier.fillMaxSize()) {
                 T("Nome (facoltativo)", weight = 700)
                 TextInput(name, { name = it.take(MAX_FORMAT_NAME) }, "Nome del formato", placeholder = "Per esempio Tarocchi")
             }
-            if (id == null) Card(padding = PaddingValues(16.dp, 10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        T("Sleeves in casa", weight = 700)
-                        T("Quelle che hai già", size = 15, color = C.muted)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Card {
+                    FormNumber(
+                        "Sleeves in un pack", if (old?.brands.isNullOrEmpty()) "Serve per i pack da comprare" else "Le marche hanno la loro",
+                        pack, MAX_PACK_SIZE,
+                    ) { pack = it }
+                    if (id == null) {
+                        Rule()
+                        FormNumber("Sleeves in casa", "Quelle che hai già", home, MAX_STOCK) { home = it }
                     }
-                    NumberInput(home, { home = it }, "Sleeves in casa", MAX_STOCK, Modifier.width(96.dp))
                 }
-            } else T("Cambiano solo misura e nome. Sleeves, marche e giochi restano come sono.", size = 15, color = C.muted)
+                if (tried && noPack) T(
+                    "Scrivi quante sleeves ha un pack.", Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    size = 15, weight = 600, color = C.missing,
+                )
+            }
+            if (id != null) T("Sleeves in casa, marche e giochi restano come sono.", size = 15, color = C.muted)
         }
     }
     Rule(C.rule)
     Row(Modifier.padding(20.dp, 10.dp)) {
         Btn(if (id == null) "Crea formato" else "Salva modifiche", {
             tried = true
-            if (problem == null && w != null && h != null) {
-                if (id == null) m.createFormat(w, h, name, home ?: 0) else m.editFormat(id, w, h, name)
+            if (problem == null && w != null && h != null && !noPack) {
+                if (id == null) m.createFormat(w, h, name, home ?: 0, pack ?: PACK) else m.editFormat(id, w, h, name, pack ?: PACK)
             }
         }, Modifier.weight(1f))
     }
 }
+
+@Composable
+private fun FormNumber(title: String, note: String, value: Int?, max: Int, change: (Int?) -> Unit) =
+    Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            T(title, weight = 700)
+            T(note, size = 15, color = C.muted)
+        }
+        NumberInput(value, change, title, max, Modifier.width(96.dp))
+    }
 
 @Composable
 private fun Step(sign: String, label: String, onClick: () -> Unit) = Box(
@@ -905,17 +941,33 @@ private fun ChoiceRow(on: Boolean, pick: () -> Unit, content: @Composable RowSco
             .selectable(on, role = Role.RadioButton, onClick = pick).padding(12.dp, 9.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(22.dp).border(if (on) 7.dp else 1.5.dp, if (on) C.felt else C.border, RoundedCornerShape(11.dp)))
+        Radio(on)
         content()
     }
 }
+
+/** Una delle due scelte affiancate in "Carica". */
+@Composable
+private fun RowScope.UnitChoice(text: String, on: Boolean, pick: () -> Unit) = Row(
+    Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
+        .border(2.dp, if (on) C.felt else C.rule, RoundedCornerShape(8.dp))
+        .selectable(on, role = Role.RadioButton, onClick = pick).padding(10.dp, 6.dp),
+    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+) {
+    Radio(on)
+    T(text, size = 15, weight = 700)
+}
+
+@Composable
+private fun Radio(on: Boolean) =
+    Box(Modifier.size(22.dp).border(if (on) 7.dp else 1.5.dp, if (on) C.felt else C.border, RoundedCornerShape(11.dp)))
 
 /** Aggiunge una marca, oppure modifica [brand]. */
 @Composable
 private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -> Unit, added: (String) -> Unit) =
     Sheet(if (brand == null) "Aggiungi una marca" else "Modifica marca", close) {
         var name by rememberSaveable { mutableStateOf(brand?.name ?: "") }
-        var pack by rememberSaveable { mutableStateOf<Int?>(brand?.pack ?: PACK) }
+        var pack by rememberSaveable { mutableStateOf<Int?>(brand?.pack ?: s.format.pack) }
         var home by rememberSaveable { mutableStateOf<Int?>(null) }
         var takeLoose by rememberSaveable { mutableStateOf(false) }
         var problem by rememberSaveable { mutableStateOf<String?>(null) }

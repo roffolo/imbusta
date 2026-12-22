@@ -139,9 +139,9 @@ class TransferTest {
     }
 
     @Test fun formatiModificatiConMarcheNelFile() {
-        val data = branded().editFormat("63_5x88", 64.0, 89.0, "Standard").editFormat("56x87", 56.0, 88.0, "")
+        val data = branded().editFormat("63_5x88", 64.0, 89.0, "Standard", 60).editFormat("56x87", 56.0, 88.0, "", 100)
             .let { it.copy(formats = it.formats + sized("mio", 88.0, 126.0, "Tarocchi").copy(brands = listOf(Brand("u", "Ultimate Guard", 50, 60)))) }
-        fun AppData.view() = formats.map { f -> listOf(f.name, f.stock, f.threshold, f.brands.map { Triple(it.name, it.stock, it.pack) }) }.toSet() to
+        fun AppData.view() = formats.map { f -> listOf(f.name, f.stock, f.pack, f.threshold, f.brands.map { Triple(it.name, it.stock, it.pack) }) }.toSet() to
             games.map { g -> g.name to formats.filter { it.id in g.needs }.map { f -> Triple(f.name, g.needs[f.id], f.brands.firstOrNull { it.id == g.brandIn(f) }?.name) }.toSet() }
         FileKind.entries.forEach { kind ->
             assertEquals("$kind su un cellulare nuovo", data.view(), move(data, kind).applyTo(AppData()).view())
@@ -194,6 +194,17 @@ class TransferTest {
         assertEquals(2, read.formatIds.size)
         fun error(text: String) = assertThrows(TransferException::class.java) { csv("Formato;Sleeves;Marca\n$text") }.message!!
         assertTrue(error("45 x 68;1;Mayday\n45 x 68;2;mayday").contains("compare due volte"))
+    }
+
+    @Test fun misuraDelPackNelFile() {
+        val data = sample().editFormat("45x68", 45.0, 68.0, "", 30)
+        fun packs(d: AppData) = d.formats.filter { it.pack != PACK }.associate { it.id to it.pack }
+        val other = sample().editFormat("41x63", 41.0, 63.0, "", 55)
+        FileKind.entries.forEach { assertEquals("sostituisce anche i pack", mapOf("45x68" to 30), packs(move(data, it).applyTo(other))) }
+        assertFalse("con tutti i pack da 100 il file resta quello di sempre", "pack" in dataCsv(sample()))
+        assertEquals("una tabella scritta a mano non lo cambia", mapOf("41x63" to 55), packs(csv("Formato;Sleeves\n41 x 63;5").applyTo(other)))
+        assertEquals(mapOf("41x63" to 60), packs(csv("Formato;Sleeves;Sleeves per pack\n41 x 63;5;60").applyTo(other)))
+        assertTrue(assertThrows(TransferException::class.java) { csv("Formato;Sleeves;Sleeves per pack\n41 x 63;5;0") }.message!!.contains("tra 1 e 1000"))
     }
 
     @Test fun formatiDiBaseArrivatiDopo() {

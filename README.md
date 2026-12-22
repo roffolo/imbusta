@@ -28,6 +28,8 @@ Funziona senza rete e senza account.
 - **Legenda** (dalla prossima versione): la "i" in dashboard e magazzino spiega colori e bordi.
 - **Formati** (dalla prossima versione): crei quelli che ti mancano, anche mentre aggiungi un gioco, e puoi
   modificare o eliminare quelli di base. Da Impostazioni li ripristini.
+- **Pack e sleeves singole** (dalla prossima versione): scegli quante sleeves ha un pack di ogni formato, e carica
+  anche sleeves sfuse.
 - **Soglia generale o personalizzata** (dalla prossima versione): una per tutti, oppure una per formato.
 - **Scorta** (dalla prossima versione): scegli se un formato a zero va ricomprato anche quando nessun gioco
   ne ha bisogno.
@@ -77,7 +79,8 @@ Tieni sempre una scorta;;Sì
 Avvisami sul telefono;;No
 ```
 
-Con le marche (dalla prossima versione) si aggiungono le colonne `Marca` e `Sleeves per pack`. Una riga senza marca riguarda solo le sleeves senza marca:
+Con le marche (dalla prossima versione) si aggiungono le colonne `Marca` e `Sleeves per pack`. Una riga senza marca riguarda solo le sleeves senza marca.
+`Sleeves per pack` vale anche per un formato senza marche:
 
 ```csv
 Formato;Sleeves;Marca;Sleeves per pack

@@ -275,6 +275,18 @@ class LogicTest {
         assertEquals("le soglie scritte non si perdono", d, general.copy(customThresholds = true))
     }
 
+    @Test fun ogniFormatoHaIlSuoPack() {
+        val d = sample().editFormat("45x68", 45.0, 68.0, "", 30)
+        assertEquals("ne mancano 36", 2, d.of("45x68").packsToBuy)
+        assertEquals(290, d.addPacks("45x68", 2).of("45x68").stock)
+        assertEquals(2, d.gameStatus().sumOf { it.packsToBuy })
+        assertEquals("singole", 267, d.addSleeves("45x68", 37).of("45x68").stock)
+        assertEquals("una marca tiene il suo", 50, branded().editFormat("63_5x88", 63.5, 88.0, "", 30).of("63_5x88").lots.first { it.id == "gam" }.pack)
+        assertEquals(d, Backup.decode(Backup.encode(d)))
+        assertEquals("nei dati di prima un pack è 100", 100, Backup.decode(Backup.encode(sample()).replace(Regex(""",\s*"pack": \d+"""), "")).formats[0].pack)
+        assertThrows(BackupException::class.java) { Backup.decode(Backup.encode(d).replace("\"pack\": 30", "\"pack\": 0")) }
+    }
+
     @Test fun formatiSemprePerDimensione() {
         assertEquals("i formati di base nascono in ordine", defaultFormats(), defaultFormats().bySize())
         val mixed = listOf(sized("a", 126.0, 88.0, ""), sized("b", 63.5, 88.0, "Zeta"), sized("c", 63.5, 88.0, ""), sized("d", 63.5, 88.0, "alfa"), sized("e", 9.5, 200.0, ""), sized("f", 63.5, 70.0, ""))
@@ -296,10 +308,10 @@ class LogicTest {
 
     @Test fun modificareUnFormatoConservaTuttoIlResto() {
         val d = branded()
-        val after = d.editFormat("63_5x88", 90.0, 64.0, "Mie")
+        val after = d.editFormat("63_5x88", 90.0, 64.0, "Mie", 60)
         val f = after.formats[10]
         assertEquals("64 × 90 Mie", f.name)
-        assertEquals(d.formats[10].copy(width = 64.0, height = 90.0, title = "Mie"), f)
+        assertEquals(d.formats[10].copy(width = 64.0, height = 90.0, title = "Mie", pack = 60), f)
         assertEquals(d.gameStatus(), after.gameStatus())
         assertEquals("il Perfect non ha più un gemello", "63,5×88", after.of("63_5x88_perfect").label)
     }
@@ -325,7 +337,7 @@ class LogicTest {
     }
 
     @Test fun ripristinareIFormatiDiBase() {
-        val d = sample().removeFormat("41x63").removeFormat("70x70").editFormat("56x87", 56.0, 88.0, "")
+        val d = sample().removeFormat("41x63").removeFormat("70x70").editFormat("56x87", 56.0, 88.0, "", 100)
         assertEquals(listOf("41 × 63", "56 × 87", "70 × 70"), d.missingDefaults().map { it.name })
         val after = d.restoreDefaults()
         assertEquals(defaultFormats().map { it.name }.toMutableList().apply { add(6, "56 × 88") }, after.formats.map { it.name })
