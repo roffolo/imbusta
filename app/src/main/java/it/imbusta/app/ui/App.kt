@@ -60,9 +60,11 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                         Screen.Stock -> Stock(m)
                         is Screen.Format -> FormatDetail(m, screen.id)
                         Screen.Games -> Games(m)
-                        is Screen.Edit -> EditGame(m)
+                        is Screen.Edit -> EditGame(m, screen.simulate)
                         is Screen.FormatForm -> FormatForm(m, screen.id)
                         Screen.Limits -> Limits(m)
+                        Screen.Prices -> Prices(m)
+                        Screen.Collection -> Collection(m)
                         Screen.Settings -> Settings(m, { exporting = true }, actions.import, actions.notify)
                     }
                 }
@@ -72,10 +74,12 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                     if (screen !is Screen.FormatForm) holder.removeState("format-form")
                     // Creando un formato da un gioco poi si torna al gioco.
                     if (screen !is Screen.Edit && (screen as? Screen.FormatForm)?.from !is Screen.Edit) holder.removeState("edit")
+                    if ((screen as? Screen.Edit)?.simulate != true) holder.removeState("simulate")
+                    if (screen != Screen.Prices) holder.removeState(Screen.Prices.key())
                     if (screen != Screen.Limits) holder.removeState(Screen.Limits.key())
                 }
                 m.message?.let {
-                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (screen is Screen.Edit || screen is Screen.FormatForm || screen == Screen.Setup) 73.dp else 0.dp))
+                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (screen is Screen.Edit && m.data.costs) 128.dp else if (screen is Screen.Edit || screen is Screen.FormatForm || screen == Screen.Setup) 73.dp else 0.dp))
                 }
             }
             when {
@@ -104,6 +108,8 @@ private fun contents(formats: List<SleeveFormat>, brands: Collection<Brand>, gam
     return if (all.size == 1) all[0] else all.dropLast(1).joinToString(", ") + " e " + all.last()
 }
 
+private fun sleeved(games: List<SleevedGame>?) = if (games.isNullOrEmpty()) null else count(games.size, "imbustato", "imbustati")
+
 @Composable
 private fun ExportSheet(data: AppData, close: () -> Unit, export: (FileKind, Set<Part>) -> Unit) {
     var kind by rememberSaveable { mutableStateOf(FileKind.CSV) }
@@ -123,11 +129,11 @@ private fun ExportSheet(data: AppData, close: () -> Unit, export: (FileKind, Set
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             fun file(part: Part) = if (kind == FileKind.EXCEL) "Foglio \"${part.label}\"" else part.fileName(kind)
             PartCard(
-                "Magazzino e giochi", contents(data.formats, data.formats.flatMap { it.brands }, data.games.size), file(Part.DATA),
+                "Magazzino e giochi", contents(data.formats, data.formats.flatMap { it.brands }, data.games.size, sleeved(data.collection)), file(Part.DATA),
                 Modifier.toggleable(withData, role = Role.Checkbox) { withData = it },
             ) { CheckMark(withData) }
             PartCard(
-                "Opzioni", (if (data.customThresholds) "Soglie personalizzate" else "Soglia generale") + ", scorta e avvisi", file(Part.OPTIONS),
+                "Opzioni", (if (data.customThresholds) "Soglie personalizzate" else "Soglia generale") + ", scorta, avvisi e calcolo dei costi", file(Part.OPTIONS),
                 Modifier.toggleable(withOptions, role = Role.Checkbox) { withOptions = it },
             ) { CheckMark(withOptions) }
         }
@@ -160,7 +166,7 @@ private fun ImportSheet(m: AppModel, incoming: Incoming, first: Boolean, actions
                 if (full) "Magazzino e giochi" else "Magazzino",
                 contents(
                     (m.data.formats + read.created).filter { it.id in read.formatIds }, read.brands.values.flatten(), read.games?.size ?: 0,
-                    if (read.baseThreshold != null) "le soglie" else null,
+                    if (read.baseThreshold != null) "le soglie" else sleeved(read.collection),
                 ),
                 incoming.files[Part.DATA].orEmpty(), trailing = done,
             )
@@ -195,6 +201,7 @@ private fun ImportSheet(m: AppModel, incoming: Incoming, first: Boolean, actions
             read.baseThreshold != null -> "Sostituirà formati, quantità, giochi e soglie presenti su questo cellulare."
             else -> "Sostituirà formati, quantità e giochi presenti su questo cellulare."
         }
+        if (replaces && read?.collection != null) T("Anche la collezione diventa quella del file.", color = C.muted)
         if (warning != null) T(warning, weight = 600, color = if (replaces) C.missing else C.muted)
     }
 }
@@ -208,7 +215,7 @@ private fun optionsText(o: Options): String {
             o.limits.isNotEmpty() -> "soglie per formato"
             else -> null
         },
-        "scorta".takeIf { o.buyAtZero != null }, "avvisi".takeIf { o.notify != null },
+        "scorta".takeIf { o.buyAtZero != null }, "avvisi".takeIf { o.notify != null }, "calcolo dei costi".takeIf { o.costs != null },
     )
     val text = if (all.size == 1) all[0] else all.dropLast(1).joinToString(", ") + " e " + all.last()
     return text.replaceFirstChar(Char::uppercase)
@@ -232,7 +239,7 @@ private fun PartCard(
 
 private fun Screen.key() = when (this) {
     is Screen.Format -> "format-$id"
-    is Screen.Edit -> "edit"
+    is Screen.Edit -> if (simulate) "simulate" else "edit"
     is Screen.FormatForm -> "format-form"
     else -> this::class.java.name
 }
@@ -260,13 +267,14 @@ private fun NavBar(screen: Screen, go: (Screen) -> Unit) = Column(Modifier.backg
         is Screen.Format -> Screen.Stock
         is Screen.Edit -> Screen.Games
         is Screen.FormatForm -> if (screen.from is Screen.Edit) Screen.Games else Screen.Stock
-        Screen.Limits -> Screen.Settings
+        Screen.Limits, Screen.Prices -> Screen.Settings
         else -> screen
     }
     Row(Modifier.navigationBarsPadding()) {
         listOf(
             Triple(Screen.Dashboard, "Dashboard", Icons.DASHBOARD), Triple(Screen.Stock, "Magazzino", Icons.STOCK),
-            Triple(Screen.Games, "Giochi", Icons.GAMES), Triple(Screen.Settings, "Impostazioni", Icons.SETTINGS),
+            Triple(Screen.Games, "Giochi", Icons.GAMES), Triple(Screen.Collection, "Collezione", Icons.COLLECTION),
+            Triple(Screen.Settings, "Impostazioni", Icons.SETTINGS),
         ).forEach { (target, label, icon) ->
             val on = target == root
             val color = if (on) C.felt else C.muted
@@ -275,7 +283,7 @@ private fun NavBar(screen: Screen, go: (Screen) -> Unit) = Column(Modifier.backg
                 Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
             ) {
                 Icon(icon, color, stroke = if (on) 2.8f else 1.8f)
-                Text(label, style = type(13.dp.fixedSp(), if (on) 700 else 500, color = color), maxLines = 1, softWrap = false)
+                Text(label, style = type(13.dp.fixedSp(), if (on) 700 else 500, 76, color), maxLines = 1, softWrap = false)
             }
         }
     }

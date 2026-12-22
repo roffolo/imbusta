@@ -23,6 +23,8 @@ data class Brand(
     val stock: Int = 0,
     /** Sleeves in un pack. */
     val pack: Int = PACK,
+    /** Prezzo di un pack in centesimi, null = non scritto. */
+    val price: Int? = null,
 )
 
 /** Un formato di sleeves. [stock] sono le sleeves in casa senza marca e può andare sotto zero. */
@@ -42,6 +44,8 @@ data class SleeveFormat(
     val title: String = "",
     /** Sleeves in un pack senza marca; ogni marca ha il suo. */
     val pack: Int = PACK,
+    /** Prezzo di un pack senza marca, in centesimi. */
+    val price: Int? = null,
 ) {
     /** "63,5×88" */
     val short: String get() = "${mm(width)}×${mm(height)}"
@@ -62,6 +66,8 @@ data class Game(
     val addedAt: Long,
     /** Marca scelta per formato (id formato -> id marca); chi non c'è usa le sleeves senza marca. */
     val brands: Map<String, String> = emptyMap(),
+    /** Prezzi di un pack validi solo per questo gioco (id formato -> centesimi), per la marca scelta. */
+    val prices: Map<String, Int> = emptyMap(),
 ) {
     /** La marca usata per questo formato, null = senza marca. */
     fun brandIn(format: SleeveFormat): String? = brands[format.id]?.takeIf { id -> format.brands.any { it.id == id } }
@@ -89,6 +95,10 @@ data class AppData(
     val buyAtZero: Boolean = true,
     /** Formati di base già proposti a questo telefono: se ne manca uno, è stato eliminato e non deve tornare da solo. */
     val offered: Set<String> = defaultFormats().map { it.id }.toSet(),
+    /** Mostra quanto costa imbustare i giochi. */
+    val costs: Boolean = false,
+    /** I giochi già imbustati, tutti. */
+    val collection: List<SleevedGame> = emptyList(),
 ) {
     companion object {
         const val VERSION = 1

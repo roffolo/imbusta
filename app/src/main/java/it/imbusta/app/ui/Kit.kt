@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.imbusta.app.R
+import it.imbusta.app.data.cents
+import it.imbusta.app.data.decimals
 import kotlinx.coroutines.delay
 
 object C {
@@ -111,6 +113,7 @@ object Icons {
     const val DASHBOARD = "M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z"
     const val STOCK = "M3 4h18v5H3zM5 9v11h14V9M10 13h4"
     const val GAMES = "M8 3h11v15H8zM8 6H5v15h11v-3"
+    const val COLLECTION = "M4 4h4v16H4zM8 7h4v13H8zM14.2 7.8l3.6-1 3.4 12.4-3.6 1z"
     const val SETTINGS = "M3 8h11M18 8h3M16 5v6M3 16h3M10 16h11M8 13v6"
     const val INFO = "M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 11v6M12 7.2v.1"
     const val EDIT = "M4 20h4L19 9l-4-4L4 16zM13 7l4 4"
@@ -225,6 +228,45 @@ fun NumberInput(
         ) {
             if (field.text.isEmpty()) T(placeholder, size = size, weight = 500, color = C.border)
             inner()
+        }
+    }
+}
+
+/** Campo per un prezzo in euro. [value] è in centesimi, null = vuoto. */
+@Composable
+fun PriceInput(value: Int?, onChange: (Int?) -> Unit, label: String, modifier: Modifier = Modifier) {
+    fun read(text: String) = cents(text)?.takeIf { it > 0 }
+    var field by remember { mutableStateOf(TextFieldValue(value?.let(::decimals) ?: "")) }
+    if (read(field.text) != value) field = TextFieldValue(value?.let(::decimals) ?: "")
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) {
+        if (focused) {
+            delay(60)
+            field = field.copy(selection = TextRange(0, field.text.length))
+        }
+    }
+    BasicTextField(
+        field,
+        { next ->
+            val text = next.text.replace('.', ',')
+            if (Regex("""(\d{1,3}(,\d{0,2})?)?""").matches(text)) {
+                field = next.copy(text = text)
+                if (read(text) != value) onChange(read(text))
+            }
+        },
+        modifier.onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
+        textStyle = type(19.sp, 700, align = TextAlign.End), singleLine = true, cursorBrush = SolidColor(C.felt),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+    ) { inner ->
+        Row(
+            Modifier.heightIn(min = 48.dp).clip(fieldShape).background(Color.White).border(1.5.dp, C.border, fieldShape).padding(horizontal = 10.dp),
+            Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f), Alignment.CenterEnd) {
+                if (field.text.isEmpty()) T("–", size = 19, weight = 500, color = C.border)
+                inner()
+            }
+            T("€", weight = 600, color = C.muted)
         }
     }
 }

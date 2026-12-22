@@ -33,6 +33,7 @@ data class Options(
     val limits: List<Pair<SleeveFormat, Int>> = emptyList(),
     val buyAtZero: Boolean? = null,
     val notify: Boolean? = null,
+    val costs: Boolean? = null,
 ) {
     fun applyTo(data: AppData): AppData {
         val found = limits.mapNotNull { (f, n) -> data.formats.matching(f)?.let { it.id to n } }.toMap()
@@ -43,6 +44,7 @@ data class Options(
             baseThreshold = baseThreshold ?: data.baseThreshold,
             buyAtZero = buyAtZero ?: data.buyAtZero,
             notify = notify ?: data.notify,
+            costs = costs ?: data.costs,
         )
     }
 
@@ -89,6 +91,10 @@ data class Imported(
     val removed: Set<String> = emptySet(),
     /** Sleeves per pack dei formati, senza marca. */
     val packs: Map<String, Int> = emptyMap(),
+    /** Prezzi dei pack senza marca; null = il file non ha i prezzi, quindi qui restano quelli che ci sono. */
+    val prices: Map<String, Int>? = null,
+    /** null = il file viene da una versione senza collezione, quindi quella di questo telefono resta. */
+    val collection: List<SleevedGame>? = null,
 ) {
     val formatIds: Set<String> get() = stock.keys + brands.keys + created.map { it.id }
 
@@ -99,16 +105,18 @@ data class Imported(
                 when {
                     f.id !in formatIds -> f
                     // Un'esportazione sostituisce tutto, anche le marche che non contiene.
-                    games != null -> f.copy(stock = stock[f.id] ?: 0, brands = read, pack = packs[f.id] ?: PACK)
+                    games != null -> f.copy(stock = stock[f.id] ?: 0, brands = read, pack = packs[f.id] ?: PACK, price = if (prices == null) f.price else prices[f.id])
                     else -> f.copy(
                         stock = stock[f.id] ?: f.stock,
                         pack = packs[f.id] ?: f.pack,
+                        price = prices?.get(f.id) ?: f.price,
                         brands = f.brands.map { b -> read.firstOrNull { it.id == b.id } ?: b } +
                             read.filter { r -> f.brands.none { it.id == r.id } },
                     )
                 }.let { if (f.id in thresholds) it.copy(threshold = thresholds[f.id]) else it }
             },
             baseThreshold = baseThreshold ?: data.baseThreshold,
+            collection = collection ?: data.collection,
             customThresholds = custom ?: (data.customThresholds || thresholds.values.any { it != null }),
         )
         // Gli swipe annullabili si riferiscono ai giochi di prima: con giochi nuovi non valgono più.
@@ -126,7 +134,8 @@ data class Imported(
  * Magazzino: una riga per formato, una per ogni marca, una per ogni formato usato da un gioco.
  * Opzioni: una riga per opzione e una per ogni formato con una soglia sua.
  * Fino alla 1.4.4 le soglie stavano nella prima tabella: si leggono ancora.
- * Le colonne Marca e Sleeves per pack ci sono solo se servono: con almeno una marca o un pack diverso da 100.
+ * Le colonne Marca, Sleeves per pack e Prezzo pack ci sono solo se servono. Prezzo pack dice anche che il file
+ * contiene la collezione, una riga "Imbustato" per ogni formato usato.
  */
 object Transfer {
     private const val TYPE = "Tipo"
@@ -137,9 +146,11 @@ object Transfer {
     private const val ADDED = "Inserito"
     private const val BRAND = "Marca"
     private const val PACK_SIZE = "Sleeves per pack"
+    private const val PRICE = "Prezzo pack"
 
     private const val ROW_FORMAT = "Magazzino"
     private const val ROW_GAME = "Gioco"
+    private const val ROW_SLEEVED = "Imbustato"
     private const val ROW_REMOVED = "Eliminato"
     private const val ROW_BASE = "Soglia generale"
 
@@ -149,6 +160,7 @@ object Transfer {
     private const val OPTION_FORMAT_LIMIT = "Soglia per formato"
     private const val OPTION_STOCK = "Tieni sempre una scorta"
     private const val OPTION_NOTIFY = "Avvisami sul telefono"
+    private const val OPTION_COSTS = "Calcola il costo dei giochi"
 
     private const val LIMIT_BASE = "Generale"
     private const val LIMIT_CUSTOM = "Personalizzata"
@@ -162,30 +174,35 @@ object Transfer {
             FileKind.CSV -> tables.mapValues { Csv.write(it.value) }
             FileKind.EXCEL -> if (tables.isEmpty()) emptyMap() else mapOf(
                 tables.keys.first() to Xlsx.write(tables.map { (part, rows) ->
-                    Xlsx.Sheet(part.label, if (part == Part.DATA) listOf(18, 34, 24, 10, 22, 24, 16) else listOf(28, 24, 18), rows)
+                    Xlsx.Sheet(part.label, if (part == Part.DATA) listOf(18, 34, 24, 10, 22, 24, 16, 14) else listOf(28, 24, 18), rows)
                 }),
             )
         }
     }
 
     private fun dataRows(data: AppData, zone: ZoneId) = buildList<List<Any?>> {
-        val detailed = data.formats.any { it.brands.isNotEmpty() || it.pack != PACK }
-        fun row(vararg cells: Any?, brand: Brand? = null, pack: Int? = null) =
-            add(if (detailed) cells.toList() + listOf(brand?.name, pack) else cells.toList())
-        add(listOf(TYPE, NAME, FORMAT, COUNT, ADDED) + if (detailed) listOf(BRAND, PACK_SIZE) else emptyList())
+        val priced = data.costs || data.collection.isNotEmpty() || data.games.any { it.prices.isNotEmpty() } ||
+            data.formats.any { f -> f.price != null || f.brands.any { it.price != null } }
+        val detailed = priced || data.formats.any { it.brands.isNotEmpty() || it.pack != PACK }
+        fun time(at: Long) = stamp.format(Instant.ofEpochMilli(at).atZone(zone))
+        fun row(vararg cells: Any?, brand: String? = null, pack: Int? = null, price: Int? = null) =
+            add(cells.toList() + (if (detailed) listOf(brand, pack) else emptyList()) + if (priced) listOf(price?.let(::decimals)) else emptyList())
+        add(listOf(TYPE, NAME, FORMAT, COUNT, ADDED) + (if (detailed) listOf(BRAND, PACK_SIZE) else emptyList()) + if (priced) listOf(PRICE) else emptyList())
         data.formats.forEach { f ->
-            row(ROW_FORMAT, null, sizeText(f), f.stock, null, pack = f.pack)
-            f.brands.forEach { row(ROW_FORMAT, null, sizeText(f), it.stock, null, brand = it, pack = it.pack) }
+            row(ROW_FORMAT, null, sizeText(f), f.stock, null, pack = f.pack, price = f.price)
+            f.brands.forEach { row(ROW_FORMAT, null, sizeText(f), it.stock, null, brand = it.name, pack = it.pack, price = it.price) }
         }
         data.missingDefaults().filter { it.id in laterFormats }.forEach { row(ROW_REMOVED, null, sizeText(it), null, null) }
         data.games.forEach { g ->
-            val added = stamp.format(Instant.ofEpochMilli(g.addedAt).atZone(zone))
             data.formats.forEach { f ->
                 g.needs[f.id]?.let { n ->
                     val brand = g.brandIn(f)
-                    row(ROW_GAME, g.name, sizeText(f), n, added, brand = f.brands.firstOrNull { it.id == brand })
+                    row(ROW_GAME, g.name, sizeText(f), n, time(g.addedAt), brand = f.brands.firstOrNull { it.id == brand }?.name, price = g.prices[f.id])
                 }
             }
+        }
+        data.collection.forEach { g ->
+            g.lines.forEach { row(ROW_SLEEVED, g.name, it.format.replace(" × ", " x "), it.count, time(g.at), brand = it.brand, pack = it.pack, price = it.price) }
         }
     }
 
@@ -198,6 +215,7 @@ object Transfer {
         ) + data.formats.filter { it.threshold != null }.map { listOf(OPTION_FORMAT_LIMIT, sizeText(it), it.threshold) } + listOf(
             listOf(OPTION_STOCK, null, yes(data.buyAtZero)),
             listOf(OPTION_NOTIFY, null, yes(data.notify)),
+            listOf(OPTION_COSTS, null, yes(data.costs)),
         )
     }
 
@@ -250,6 +268,7 @@ object Transfer {
                 key == ROW_BASE.lowercase() -> read.copy(baseThreshold = limit())
                 key == OPTION_STOCK.lowercase() -> read.copy(buyAtZero = yes())
                 key == OPTION_NOTIFY.lowercase() -> read.copy(notify = yes())
+                key == OPTION_COSTS.lowercase() -> read.copy(costs = yes())
                 else -> fail("l'opzione \"${name.take(30)}\" non esiste.")
             }
         }
@@ -311,6 +330,7 @@ object Transfer {
             val added = column(header, ADDED)
             val brand = column(header, BRAND)
             val packSize = column(header, PACK_SIZE, "Pack")
+            val price = column(header, PRICE, "Prezzo")
 
             val stock = LinkedHashMap<String, Int>()
             val limits = LinkedHashMap<String, Int?>()
@@ -319,6 +339,9 @@ object Transfer {
             val counted = HashSet<String>()
             val removed = HashSet<String>()
             val packs = HashMap<String, Int>()
+            val prices = HashMap<String, Int>()
+            val collection = ArrayList<SleevedGame>()
+            var sleevedKey: Pair<String, String>? = null
             var gameKey: Pair<String, String>? = null
             var base: Int? = null
             var custom: Boolean? = null
@@ -343,6 +366,13 @@ object Transfer {
                     return n
                 }
                 fun pack() = if (cell(packSize).isEmpty()) null else int(packSize, 1..MAX_PACK_SIZE, "il numero di sleeves per pack")
+                fun price(): Int? {
+                    val text = cell(price)
+                    if (text.isEmpty()) return null
+                    val n = cents(text) ?: fail("\"${text.take(30)}\" non è un prezzo valido.")
+                    return n.takeIf { it > 0 }
+                }
+                fun time() = if (cell(added).isEmpty()) now else date(cell(added)) ?: fail("la data \"${cell(added).take(30)}\" non è valida.")
                 /** La marca scritta nella riga, null se non c'è. */
                 fun brandOf(formatId: String): Brand? {
                     val title = cell(brand).take(MAX_BRAND_NAME).trim()
@@ -360,12 +390,13 @@ object Transfer {
                             if (id in stock) fail("il formato ${cell(size)} compare due volte.")
                             stock[id] = int(count, -MAX_STOCK..MAX_STOCK, "il numero di sleeves")
                             pack()?.let { packs[id] = it }
+                            price()?.let { prices[id] = it }
                             if (type >= 0 && limit >= 0) limits[id] = if (cell(limit).isEmpty()) null else int(limit, 0..MAX_STOCK, "la soglia")
                         } else {
                             if (!counted.add(own.id)) fail("la marca ${own.name} compare due volte per il formato ${cell(size)}.")
                             val pack = pack() ?: own.pack
                             val list = brands.getValue(id)
-                            list[list.indexOfFirst { it.id == own.id }] = own.copy(stock = int(count, -MAX_STOCK..MAX_STOCK, "il numero di sleeves"), pack = pack)
+                            list[list.indexOfFirst { it.id == own.id }] = own.copy(stock = int(count, -MAX_STOCK..MAX_STOCK, "il numero di sleeves"), pack = pack, price = price() ?: own.price.takeIf { price < 0 || type < 0 })
                         }
                     }
                     ROW_GAME.lowercase() -> {
@@ -374,16 +405,29 @@ object Transfer {
                         val id = known()
                         val need = int(count, 1..MAX_NEED, "il numero di sleeves")
                         val used = brandOf(id)?.let { mapOf(id to it.id) }.orEmpty()
+                        val ownPrice = price()?.let { mapOf(id to it) }.orEmpty()
                         val key = title to cell(added)
                         val last = games.lastOrNull()
                         // Righe di seguito con lo stesso nome e la stessa data sono un solo gioco.
                         if (last != null && key == gameKey && id !in last.needs) {
-                            games[games.lastIndex] = last.copy(needs = last.needs + (id to need), brands = last.brands + used)
+                            games[games.lastIndex] = last.copy(needs = last.needs + (id to need), brands = last.brands + used, prices = last.prices + ownPrice)
                         } else {
-                            val time = if (cell(added).isEmpty()) now else date(cell(added)) ?: fail("la data \"${cell(added).take(30)}\" non è valida.")
-                            games += Game(UUID.randomUUID().toString(), title, mapOf(id to need), time, used)
+                            games += Game(UUID.randomUUID().toString(), title, mapOf(id to need), time(), used, ownPrice)
                         }
                         gameKey = key
+                    }
+                    ROW_SLEEVED.lowercase() -> {
+                        val title = cell(name).take(80)
+                        if (title.isEmpty()) fail("manca il nome del gioco.")
+                        // Il formato può non esistere più: qui serve solo il suo nome.
+                        val format = parse(cell(size))?.name ?: fail(if (cell(size).isEmpty()) "manca il formato." else "\"${cell(size).take(30)}\" non è un formato valido.")
+                        val row = CostLine(format, cell(brand).take(MAX_BRAND_NAME).trim().ifEmpty { null }, int(count, 1..MAX_NEED, "il numero di sleeves"), price(), pack() ?: PACK)
+                        val key = title to cell(added)
+                        val last = collection.lastOrNull()
+                        if (last != null && key == sleevedKey && last.lines.none { it.format == format }) {
+                            collection[collection.lastIndex] = last.copy(lines = last.lines + row)
+                        } else collection += SleevedGame(UUID.randomUUID().toString(), title, time(), listOf(row))
+                        sleevedKey = key
                     }
                     ROW_REMOVED.lowercase() -> format(cell(size))?.let { removed += it.id }
                     ROW_BASE.lowercase() -> {
@@ -397,8 +441,9 @@ object Transfer {
                     else -> fail("il tipo \"${cell(type).take(30)}\" non esiste.")
                 }
             }
-            if (stock.isEmpty() && brands.isEmpty() && games.isEmpty()) throw TransferException("Il file non contiene righe da importare.")
-            return Imported(stock, limits, base, if (type >= 0) games else null, brands, created, custom, complete = type >= 0 && (limit < 0 || custom != null), removed = removed, packs = packs)
+            if (stock.isEmpty() && brands.isEmpty() && games.isEmpty() && collection.isEmpty()) throw TransferException("Il file non contiene righe da importare.")
+            return Imported(stock, limits, base, if (type >= 0) games else null, brands, created, custom, complete = type >= 0 && (limit < 0 || custom != null), removed = removed, packs = packs,
+                prices = if (price >= 0) prices else null, collection = if (type >= 0 && price >= 0) collection else null)
         }
 
         private fun format(text: String) = parse(text)?.let(formats::matching)

@@ -23,10 +23,15 @@ sealed interface Screen {
     data object Stock : Screen
     data class Format(val id: String, val from: Screen) : Screen
     data object Games : Screen
-    data class Edit(val from: Screen) : Screen
+    /** Con [simulate] si calcola solo il costo: niente nome e niente da salvare. */
+    data class Edit(val from: Screen, val simulate: Boolean = false) : Screen
+    /** I giochi già imbustati. */
+    data object Collection : Screen
     data object Settings : Screen
     /** Le soglie formato per formato. */
     data object Limits : Screen
+    /** I prezzi dei pack. */
+    data object Prices : Screen
     /** Crea un formato, o modifica quello con questo [id]. */
     data class FormatForm(val from: Screen, val id: String? = null) : Screen
 }
@@ -36,6 +41,8 @@ data class Draft(
     val id: String? = null, val name: String = "", val needs: Map<String, Int?> = emptyMap(),
     /** Marche scelte per formato (null = senza marca). Chi non c'è usa quella proposta. */
     val brands: Map<String, String?> = emptyMap(),
+    /** Prezzi di un pack scritti qui, per formato e marca. */
+    val prices: Map<Pair<String, String?>, Int> = emptyMap(),
 ) {
     /** La marca scelta o, se non si è scelto, quella con più sleeves disponibili. */
     fun brandFor(s: FormatStatus, available: Map<String?, Int>): String? =
@@ -43,6 +50,9 @@ data class Draft(
 
     val total get() = needs.values.sumOf { it ?: 0 }
 }
+
+/** I prezzi cambiati in un gioco, in attesa di sapere se aggiornarli ovunque. [use] = lo si stava segnando come imbustato. */
+data class PriceQuestion(val changes: List<PriceChange>, val use: Boolean)
 
 data class Message(val text: String, val undo: ((AppData) -> AppData)? = null, val key: Long = System.nanoTime())
 
@@ -63,6 +73,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var gameQuery by mutableStateOf("")
     var gameFormats by mutableStateOf(emptySet<String>())
     var sort by mutableStateOf(Sort())
+    var collectionQuery by mutableStateOf("")
+    var collectionSort by mutableStateOf(CollectionSort())
+    var priceQuestion by mutableStateOf<PriceQuestion?>(null)
+        private set
 
     /** Dati letti da un file, in attesa di conferma. */
     var pendingImport by mutableStateOf<Incoming?>(null)
@@ -110,6 +124,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun go(next: Screen) {
         screen = next
         message = null
+        priceQuestion = null
     }
 
     fun openFormat(id: String) = go(Screen.Format(id, screen))
@@ -120,7 +135,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Screen.Format -> s.from
             is Screen.Edit -> s.from
             is Screen.FormatForm -> s.from
-            Screen.Limits -> Screen.Settings
+            Screen.Limits, Screen.Prices -> Screen.Settings
             Screen.Dashboard, Screen.Setup -> return false
             else -> Screen.Dashboard
         }
@@ -181,10 +196,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun newFormat() = go(Screen.FormatForm(screen))
 
-    fun createFormat(width: Double, height: Double, title: String, stock: Int, pack: Int) {
+    fun createFormat(width: Double, height: Double, title: String, stock: Int, pack: Int, price: Int? = null) {
         val from = (screen as? Screen.FormatForm)?.from ?: return
         val before = data
-        val format = data.formats.withId(sized("", width, height, title)).copy(stock = stock, pack = pack)
+        val format = data.formats.withId(sized("", width, height, title)).copy(stock = stock, pack = pack, price = price)
         update(data.copy(formats = data.formats + format), notify = false)
         if (from is Screen.Edit) {
             // Creato mentre si aggiungeva un gioco: si torna lì, con il formato già scelto.
@@ -194,9 +209,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         message = Message("${format.name} creato", undo = { _ -> before })
     }
 
-    fun editFormat(id: String, width: Double, height: Double, title: String, pack: Int) {
+    fun editFormat(id: String, width: Double, height: Double, title: String, pack: Int, price: Int? = null) {
         val before = data
-        update(data.editFormat(id, width, height, title, pack), notify = false)
+        update(data.editFormat(id, width, height, title, pack).setPrice(id, null, price), notify = false)
         back()
         message = Message("Formato modificato", undo = { _ -> before })
     }
@@ -229,9 +244,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Restituisce l'id della marca nuova. */
-    fun addBrand(id: String, name: String, pack: Int, stock: Int, takeLoose: Boolean): String {
+    fun addBrand(id: String, name: String, pack: Int, stock: Int, takeLoose: Boolean, price: Int? = null): String {
         val before = data
-        val brand = Brand(UUID.randomUUID().toString(), name.trim(), stock, pack)
+        val brand = Brand(UUID.randomUUID().toString(), name.trim(), stock, pack, price)
         update(data.addBrand(id, brand, takeLoose), notify = false)
         message = Message("${brand.name} aggiunta", undo = { _ -> before })
         return brand.id
@@ -260,8 +275,31 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun editGame(game: Game) {
-        draft = Draft(game.id, game.name, game.needs, data.formats.filter { it.id in game.needs }.associate { it.id to game.brandIn(it) })
+        val used = data.formats.filter { it.id in game.needs }
+        draft = Draft(
+            game.id, game.name, game.needs, used.associate { it.id to game.brandIn(it) },
+            used.mapNotNull { f -> game.prices[f.id]?.let { (f.id to game.brandIn(f)) to it } }.toMap(),
+        )
         go(Screen.Edit(screen))
+    }
+
+    fun simulate() {
+        draft = Draft()
+        go(Screen.Edit(screen, simulate = true))
+    }
+
+    /** La simulazione diventa un gioco nuovo, a cui manca solo il nome. */
+    fun simulationToGame() {
+        val from = (screen as? Screen.Edit)?.from ?: return
+        if (draft.total == 0) return say("Scegli un formato e scrivi quante sleeves servono")
+        go(Screen.Edit(from))
+        say("Scrivi il nome e salva il gioco")
+    }
+
+    /** Un prezzo uguale a quello delle impostazioni non è un prezzo suo. */
+    fun setDraftPrice(formatId: String, brand: String?, price: Int) {
+        val key = formatId to brand
+        draft = draft.copy(prices = if (price == format(formatId).priceOf(brand)) draft.prices - key else draft.prices + (key to price))
     }
 
     fun changeDraft(next: Draft) {
@@ -285,38 +323,71 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             needs = needs,
             addedAt = old?.addedAt ?: System.currentTimeMillis(),
             brands = brands,
+            prices = needs.keys.mapNotNull { id -> draft.prices[id to brands[id]]?.let { id to it } }.toMap(),
         )
     }
 
-    fun saveDraft() {
+    /** true se bisogna prima chiedere che cosa fare dei prezzi cambiati. */
+    private fun asksPrices(game: Game, use: Boolean): Boolean {
+        val changes = if (data.costs) data.priceChanges(game) else emptyList()
+        if (changes.isNotEmpty()) priceQuestion = PriceQuestion(changes, use)
+        return changes.isNotEmpty()
+    }
+
+    fun closePriceQuestion() {
+        priceQuestion = null
+    }
+
+    /** La risposta: [update] = cambia i prezzi nelle impostazioni, altrimenti valgono solo per il gioco. */
+    fun answerPrices(update: Boolean) {
+        val question = priceQuestion ?: return
+        if (question.use) useDraft(update) else saveDraft(update)
+    }
+
+    /** Rimette i prezzi che il salvataggio di [game] può avere cambiato. */
+    private fun restorePrices(game: Game): (AppData) -> AppData {
+        val old = data.formats.filter { it.id in game.prices }.map { Triple(it.id, game.brandIn(it), it.priceOf(game.brandIn(it))) }
+        return { d -> old.fold(d) { all, (id, brand, price) -> all.setPrice(id, brand, price) } }
+    }
+
+    private fun updatedText(update: Boolean?) = if (update != true) "" else if ((priceQuestion?.changes?.size ?: 0) > 1) ". Prezzi aggiornati" else ". Prezzo aggiornato"
+
+    /** [updatePrices] null = se ci sono prezzi cambiati, chiede. */
+    fun saveDraft(updatePrices: Boolean? = null) {
         draftProblem()?.let { return say(it) }
         val before = data.games.firstOrNull { it.id == draft.id }
         val game = draftGame()
-        update(data.saveGame(game))
+        if (updatePrices == null && asksPrices(game, use = false)) return
+        val prices = restorePrices(game)
+        val more = updatedText(updatePrices)
+        update(data.savePriced(game, updatePrices == true))
         leaveGame()
         message = if (before != null) {
-            Message("Modifiche salvate", undo = { it.saveGame(before) })
+            Message("Modifiche salvate$more", undo = { prices(it).saveGame(before) })
         } else {
             // Il gioco appena aggiunto si deve vedere.
             gameQuery = ""
             gameFormats = emptySet()
-            Message("Sleeves riservate per ${game.name}", undo = { d -> d.copy(games = d.games.filter { it.id != game.id }) })
+            Message("Sleeves riservate per ${game.name}$more", undo = { d -> prices(d).copy(games = d.games.filter { it.id != game.id }) })
         }
     }
 
     /** Già imbustato: salva (anche le modifiche in corso) e scala subito. */
-    fun useDraft() {
+    fun useDraft(updatePrices: Boolean? = null) {
         draftProblem()?.let { return say(it) }
         val game = draftGame()
+        if (updatePrices == null && asksPrices(game, use = true)) return
+        val prices = restorePrices(game)
+        val more = updatedText(updatePrices)
         val before = data
         val swipe = UUID.randomUUID().toString()
-        val next = data.saveGame(game).removeGame(game.id, used = true, swipeId = swipe)
+        val next = data.savePriced(game, updatePrices == true).removeGame(game.id, used = true, swipeId = swipe)
         update(next)
         leaveGame()
         // Un gioco mai riservato, annullando, non deve comparire tra quelli da imbustare.
         val known = before.games.any { it.id == game.id }
-        message = Message(usedText(game), undo = { d ->
-            val restored = d.undoSwipe(swipe)
+        message = Message(usedText(game, swipe) + more, undo = { d ->
+            val restored = prices(d.undoSwipe(swipe))
             if (known) restored else restored.copy(games = restored.games.filter { it.id != game.id })
         })
     }
@@ -326,12 +397,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         update(data.removeGame(game.id, used, id))
         if (screen is Screen.Edit) leaveGame()
         message = Message(
-            if (used) usedText(game) else "${game.name} eliminato, sleeves di nuovo libere",
+            if (used) usedText(game, id) else "${game.name} eliminato, sleeves di nuovo libere",
             undo = { it.undoSwipe(id) },
         )
     }
 
-    private fun usedText(game: Game) = "${game.name} imbustato, scalate ${game.total.it()} sleeves"
+    private fun usedText(game: Game, swipe: String): String {
+        val cost = data.collection.firstOrNull { it.id == swipe }?.cost?.takeIf { data.costs && it.known > 0 }
+        return "${game.name} imbustato, scalate ${game.total.it()} sleeves" + if (cost == null) "" else ". Costo: ${costText(cost)}"
+    }
 
     fun undoSwipe(entry: SwipeEntry) {
         update(data.undoSwipe(entry.id), notify = false)
@@ -343,6 +417,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun setBase(value: Int) = update(data.copy(baseThreshold = value), notify = false)
     fun setCustomLimits(on: Boolean) = update(data.copy(customThresholds = on), notify = false)
     fun setLimit(id: String, value: Int?) = update(data.setThreshold(id, value), notify = false)
+    fun setCosts(on: Boolean) = update(data.copy(costs = on), notify = false)
+    fun setPrice(id: String, brand: String?, price: Int?) = update(data.setPrice(id, brand, price), notify = false)
     fun setBuyAtZero(on: Boolean) = update(data.copy(buyAtZero = on), notify = false)
     fun setNotify(on: Boolean) = update(data.copy(notify = on), notify = false)
 
@@ -453,6 +529,13 @@ private fun java.io.InputStream.readAtMost(limit: Int): ByteArray? {
         out.write(buffer, 0, n)
         if (out.size() > limit) return null
     }
+}
+
+/** "4,56 €", "almeno 4,20 €" se manca qualche prezzo. */
+fun costText(cost: Cost) = when {
+    cost.known == 0 && cost.lines > 0 -> "manca il prezzo"
+    cost.complete -> euro(cost.total)
+    else -> "almeno ${euro(cost.total)}"
 }
 
 /** 1793 -> "1.793", -36 -> "−36" */

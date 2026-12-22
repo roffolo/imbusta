@@ -21,50 +21,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "it-w390dp-h844dp-xhdpi")
-class AppTest {
-    @get:Rule val ui = createEmptyComposeRule()
-    private val app = ApplicationProvider.getApplicationContext<ImbustaApplication>()
-    private val store = app.store
-    private var scenario: ActivityScenario<MainActivity>? = null
-
-    @After fun close() { scenario?.close() }
-
-    private fun start(data: AppData?) {
-        data?.let(store::save)
-        scenario = ActivityScenario.launch(MainActivity::class.java)
-        ui.waitForIdle()
-    }
-
-    private fun waitFor(check: () -> Boolean) = ui.waitUntil(5_000) {
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        check()
-    }
-
-    /** Il salvataggio è su un altro thread. */
-    private fun saved(check: (AppData) -> Boolean): AppData {
-        waitFor { store.read()?.let(check) == true }
-        return store.read()!!
-    }
-
-    private fun shot(name: String) {
-        ui.waitForIdle()
-        val file = File("build/schermate/$name.png").apply { parentFile!!.mkdirs() }
-        val root = ui.onAllNodes(isRoot()).onLast().fetchSemanticsNode().root as androidx.compose.ui.platform.ViewRootForTest
-        ui.runOnUiThread {
-            val view = root.view.rootView
-            val b = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(android.graphics.Canvas(b))
-            file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
-    }
-
-    private fun tab(name: String) = ui.onNode(hasText(name) and hasRole(androidx.compose.ui.semantics.Role.Tab)).performClick()
-    private fun hasRole(role: androidx.compose.ui.semantics.Role) =
-        SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, role)
-    private fun tap(text: String) = ui.onNodeWithText(text).performScrollToIfNeeded().performClick()
-    private fun SemanticsNodeInteraction.performScrollToIfNeeded() = apply { runCatching { performScrollTo() } }
-    private fun field(label: String) = ui.onNode(hasContentDescription(label) and hasSetTextAction())
-
+class AppTest : ScreenTest() {
     @Test fun primoAvvio() {
         start(null)
         shot("01-primo-avvio")
@@ -400,7 +357,7 @@ class AppTest {
         scenario!!.onActivity { it.model.addOptions(picked[0]) }
         waitFor { ui.onAllNodesWithText("In questo file non ci sono le opzioni.").fetchSemanticsNodes().isNotEmpty() }
         scenario!!.onActivity { it.model.addOptions(picked[1]) }
-        waitFor { ui.onAllNodesWithText("Soglie personalizzate, scorta e avvisi").fetchSemanticsNodes().isNotEmpty() }
+        waitFor { ui.onAllNodesWithText("Soglie personalizzate, scorta, avvisi e calcolo dei costi").fetchSemanticsNodes().isNotEmpty() }
         shot("72-importa-due-file")
         tap("Sostituisci e importa")
         val after = saved { !it.buyAtZero && it.formats.first { f -> f.id == "70x120" }.threshold == 50 }
@@ -468,7 +425,6 @@ class AppTest {
         File("build/schermate/00-icona.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun shown(name: String, substring: Boolean = false) = ui.onAllNodesWithText(name, substring).fetchSemanticsNodes().isNotEmpty()
     private fun AppData.brands(i: Int) = formats[i].brands.map { it.name to it.stock }
 
     @Test fun marcheNellaScheda() {
@@ -583,7 +539,6 @@ class AppTest {
         shot("47-formato-zero-senza-pack")
     }
 
-    private fun icon(label: String) = ui.onNodeWithContentDescription(label).performScrollToIfNeeded().performClick()
 
     @Test fun creaModificaEliminaUnFormato() {
         start(sample())

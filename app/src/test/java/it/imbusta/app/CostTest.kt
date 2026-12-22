@@ -1,0 +1,153 @@
+package it.imbusta.app
+
+import it.imbusta.app.data.*
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Come [branded], con il calcolatore acceso e qualche prezzo: manca quello del 57,5 × 89. */
+fun priced(): AppData = branded().copy(costs = true)
+    .setPrice("63_5x88", "may", 350).setPrice("63_5x88", "gam", 499).setPrice("45x68", null, 300).setPrice("41x63", null, 280)
+
+class CostTest {
+    private fun AppData.game(id: String) = games.first { it.id == id }
+    private fun AppData.cost(id: String) = costLines(game(id)).cost()
+    private fun AppData.price(id: String, brand: String? = null) = formats.first { it.id == id }.priceOf(brand)
+
+    @Test fun prezziScrittiELetti() {
+        assertEquals(listOf(350, 350, 350, 1200, 5, null, null, null, null), listOf("3,5", "3.50 €", "3,50", "12", "0,05", "", "3,505", "-2", "1.234,00").map(::cents))
+        assertEquals("3,50\u00A0€", euro(350))
+        assertEquals("1.234.567,08\u00A0€", euro(123_456_708))
+        assertEquals("999,99\u00A0€", euro(MAX_PRICE))
+        assertEquals("0,035\u00A0€", single(350, 100))
+        assertEquals("0,03\u00A0€", single(300, 100))
+        assertEquals("0,0998\u00A0€", single(499, 50))
+        assertEquals("1,00\u00A0€", single(100, 1))
+    }
+
+    @Test fun costoDiUnaRigaArrotondatoAlCentesimo() {
+        fun cost(n: Int, price: Int, pack: Int) = CostLine("a", null, n, price, pack).cost
+        assertEquals(420, cost(120, 350, 100))
+        assertEquals(1, cost(1, 50, 100)) // mezzo centesimo, in su
+        assertEquals(0, cost(1, 49, 100))
+        assertEquals(2325, cost(233, 499, 50))
+        assertEquals(MAX_NEED.toLong() * MAX_PRICE, cost(MAX_NEED, MAX_PRICE, 1)!!.toLong())
+        assertNull(CostLine("a", null, 10).cost)
+    }
+
+    @Test fun costoSommaFormatiEMarche() {
+        val d = priced()
+        assertEquals(Cost(2325, 1, 1), d.cost("g1")) // 233 Gamegenic da 50
+        assertEquals(Cost(330 + 126, 2, 2), d.cost("g4")) // 110 × 0,03 + 36 Mayday × 0,035
+        assertEquals("manca il prezzo", costText(d.cost("g2")))
+        assertEquals("almeno 1,26\u00A0€", costText(d.setPrice("45x68", null, null).cost("g4")))
+    }
+
+    @Test fun prezzoCambiatoNelGioco() {
+        val d = priced()
+        val game = d.game("g4").copy(prices = mapOf("63_5x88" to 400))
+        assertEquals(listOf(PriceChange("63_5x88", "may", "63,5 × 88, Mayday", 350, 400)), d.priceChanges(game))
+
+        val only = d.savePriced(game, update = false)
+        assertEquals(350, only.price("63_5x88", "may"))
+        assertEquals(Cost(330 + 144, 2, 2), only.cost("g4"))
+        assertTrue("già deciso: non si richiede", only.priceChanges(only.game("g4")).isEmpty())
+
+        val all = d.savePriced(game, update = true)
+        assertEquals(400, all.price("63_5x88", "may"))
+        assertEquals("la marca accanto non cambia", 499, all.price("63_5x88", "gam"))
+        assertTrue(all.game("g4").prices.isEmpty())
+        assertEquals(330 + 144, all.cost("g4").total)
+    }
+
+    @Test fun prezzoCheMancavaVaNelleImpostazioniSenzaChiedere() {
+        val d = priced()
+        val game = d.game("g2").copy(prices = mapOf("57_5x89" to 320))
+        assertTrue(d.priceChanges(game).isEmpty())
+        val after = d.savePriced(game, update = false)
+        assertEquals(320, after.price("57_5x89"))
+        assertTrue(after.game("g2").prices.isEmpty())
+    }
+
+    @Test fun imbustatoFinisceInCollezioneConIlPrezzoFermo() {
+        val before = priced()
+        val d = before.removeGame("g4", used = true, swipeId = "s1", now = 5)
+        val sleeved = d.collection.single()
+        assertEquals(listOf(CostLine("45 × 68", null, 110, 300), CostLine("63,5 × 88", "Mayday", 36, 350)), sleeved.lines)
+        assertEquals(listOf<Any>("Le case della follia", 5L, 146, 456), listOf(sleeved.name, sleeved.at, sleeved.count, sleeved.cost.total))
+        val later = d.setPrice("45x68", null, 900).removeBrand("63_5x88", "may", keep = false).removeFormat("45x68")
+        assertEquals(sleeved, later.collection.single())
+        assertEquals(before, d.undoSwipe("s1"))
+        assertTrue(before.removeGame("g4", used = false, swipeId = "s1").collection.isEmpty())
+    }
+
+    @Test fun marcaEliminataOFormatoEliminatoTolgonoIlPrezzoDelGioco() {
+        val d = priced().let { it.savePriced(it.game("g4").copy(prices = mapOf("63_5x88" to 400, "45x68" to 250)), update = false) }
+        assertEquals(mapOf("45x68" to 250), d.removeBrand("63_5x88", "may", keep = false).game("g4").prices)
+        assertEquals(mapOf("63_5x88" to 400), d.removeFormat("45x68").game("g4").prices)
+    }
+
+    @Test fun laPrimaMarcaPrendeIlPrezzoDelleSenzaMarca() {
+        val d = priced()
+        assertEquals(300, d.addBrand("45x68", Brand("x", "Sleeve Kings", 0), takeLoose = true).price("45x68", "x"))
+        assertEquals(410, d.addBrand("45x68", Brand("x", "Sleeve Kings", 0, price = 410), takeLoose = true).price("45x68", "x"))
+    }
+
+    @Test fun ordineDellaCollezione() {
+        fun game(name: String, at: Long, price: Int?) = SleevedGame(name, name, at, listOf(CostLine("a", null, 100, price)))
+        val all = listOf(game("Èla", 1, 300), game("Zeta", 2, null), game("Alfa", 3, 200), game("fuga", 4, 900))
+        fun names(sort: CollectionSort) = all.sort(sort).joinToString(" ") { it.name }
+        var sort = CollectionSort()
+        assertEquals("fuga Alfa Zeta Èla", names(sort))
+        sort = sort.tap(CollectionKey.NAME)
+        assertEquals("Alfa Èla fuga Zeta", names(sort))
+        sort = sort.tap(CollectionKey.PRICE)
+        assertEquals("fuga Èla Alfa Zeta", names(sort))
+        assertEquals("Alfa Èla fuga Zeta", names(sort.tap(CollectionKey.PRICE)))
+        assertEquals(listOf("fuga"), all.named(" FU ").map { it.name })
+    }
+
+    @Test fun ilSalvataggioRifiutaPrezziImpossibili() {
+        val d = priced().removeGame("g4", used = true, swipeId = "s1")
+        assertEquals(d, Backup.decode(Backup.encode(d)))
+        assertTrue(runCatching { Backup.decode(Backup.encode(d.setPrice("45x68", null, 0))) }.isFailure)
+        assertTrue(runCatching { Backup.decode(Backup.encode(d.copy(collection = listOf(d.collection[0].copy(name = ""))))) }.isFailure)
+    }
+
+    private fun move(data: AppData, kind: FileKind, to: AppData) =
+        Transfer.encode(data, kind).values.map { Transfer.decode(it, to.formats) }.reduce(Incoming::plus).applyTo(to)
+
+    @Test fun esportaPrezziECollezione() {
+        // Il formato della collezione non esiste più, e un gioco ha un prezzo solo suo.
+        val d = priced().let { it.savePriced(it.game("g1").copy(prices = mapOf("63_5x88" to 550)), update = false) }
+            .removeGame("g4", used = true, swipeId = "s1", now = 1_796_600_000_000)
+            .removeGame("g2", used = true, swipeId = "s2", now = 1_796_700_000_000).removeFormat("57_5x89")
+        fun AppData.prices() = formats.map { f -> Triple(f.name, f.price, f.brands.map { Triple(it.name, it.pack, it.price) }) }
+        fun AppData.sleeved() = collection.map { Triple(it.name, it.at, it.lines) }
+        val other = AppData().setPrice("70x70", null, 111).copy(collection = listOf(SleevedGame("z", "Vecchio", 1, listOf(CostLine("a", null, 1)))))
+        FileKind.entries.forEach { kind ->
+            val back = move(d, kind, other)
+            assertEquals(kind.name, d.prices(), back.prices())
+            assertEquals(d.sleeved(), back.sleeved())
+            assertEquals(d.games.map { it.name to it.prices }, back.games.map { it.name to it.prices })
+            assertTrue(back.costs)
+        }
+    }
+
+    @Test fun unFileSenzaPrezziNonLiCancella() {
+        val here = priced().removeGame("g4", used = true, swipeId = "s1")
+        fun read(text: String) = Transfer.decode(text.encodeToByteArray(), here.formats).applyTo(here)
+        val old = read("Tipo;Nome;Formato;Sleeves;Inserito\nMagazzino;;45 x 68;7;\nGioco;Azul;45 x 68;5;")
+        assertEquals(300, old.price("45x68"))
+        assertEquals(here.collection, old.collection)
+        val table = read("Formato;Sleeves;Marca\n45 x 68;7;\n63,5 x 88;9;Mayday")
+        assertEquals(listOf(300, 350), listOf(table.price("45x68"), table.formats.first { it.id == "63_5x88" }.brands.first { it.name == "Mayday" }.price))
+        assertEquals(415, read("Formato;Sleeves;Prezzo pack\n45 x 68;7;4,15 €").price("45x68"))
+        val error = assertThrows(TransferException::class.java) { read("Formato;Sleeves;Prezzo pack\n45 x 68;7;tanto") }
+        assertTrue(error.message!!, "\"tanto\" non è un prezzo valido" in error.message!!)
+    }
+
+    @Test fun senzaPrezziIlFileRestaQuelloDiPrima() {
+        val text = Transfer.encode(sample(), FileKind.CSV).getValue(Part.DATA).decodeToString()
+        assertFalse("Prezzo" in text)
+    }
+}

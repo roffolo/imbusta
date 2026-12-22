@@ -1,0 +1,141 @@
+package it.imbusta.app.data
+
+import kotlinx.serialization.Serializable
+
+// Prezzi e costi sono sempre in centesimi. Un prezzo null = non scritto, che non vale zero.
+
+/** 999,99 € */
+const val MAX_PRICE = 99_999
+
+/** Le sleeves di un formato usate da un gioco, con il prezzo del pack da cui vengono. */
+@Serializable
+data class CostLine(
+    /** "63,5 × 88": scritto per esteso, così resta anche se il formato viene modificato o eliminato. */
+    val format: String,
+    val brand: String? = null,
+    val count: Int,
+    val price: Int? = null,
+    val pack: Int = PACK,
+) {
+    val name get() = format + if (brand == null) "" else ", $brand"
+
+    /** Arrotondato al centesimo, metà in su. */
+    val cost: Int? get() = price?.let { ((2L * count * it + pack) / (2L * pack)).toInt() }
+}
+
+/** Un gioco della collezione: è già imbustato, quindi non cambia più, nemmeno se cambiano i prezzi. */
+@Serializable
+data class SleevedGame(
+    /** Lo stesso id dello swipe, per toglierlo se lo swipe si annulla. */
+    val id: String,
+    val name: String,
+    val at: Long,
+    val lines: List<CostLine>,
+) {
+    val count get() = lines.sumOf { it.count }
+    val cost get() = lines.cost()
+}
+
+/** [total] somma i costi già arrotondati, quelli che si vedono. [known] su [lines] righe hanno un prezzo. */
+data class Cost(val total: Int, val known: Int, val lines: Int) {
+    val complete get() = known == lines
+}
+
+fun List<CostLine>.cost() = Cost(sumOf { it.cost ?: 0 }, count { it.price != null }, size)
+
+/** 1234 -> "12,34 €", con lo spazio che non va a capo. */
+fun euro(cents: Int) = "${decimals(cents)}\u00A0€".let { if (cents < 100_000) it else it.replace(Regex("""\B(?=(\d{3})+,)"""), ".") }
+
+/** 350 -> "3,50" */
+fun decimals(cents: Int) = "${cents / 100},${(cents % 100).toString().padStart(2, '0')}"
+
+/** "3,5", "3.50 €" -> 350; null se non è un prezzo. */
+fun cents(text: String): Int? {
+    val clean = text.filterNot { it.isWhitespace() || it == '\u00A0' || it == '€' }.replace('.', ',')
+    if (!Regex("""\d{1,3}(,\d{0,2})?""").matches(clean)) return null
+    return clean.substringBefore(',').toInt() * 100 + clean.substringAfter(',', "").padEnd(2, '0').toInt()
+}
+
+/** Il costo di una sleeve, fino al centesimo di centesimo: pack da 100 a 3,50 € -> "0,035 €" */
+fun single(price: Int, pack: Int): String {
+    val parts = (2L * price * 100 + pack) / (2L * pack) // decimillesimi di euro
+    val rest = (parts % 10_000).toString().padStart(4, '0').trimEnd('0').padEnd(2, '0')
+    return "${parts / 10_000},$rest\u00A0€"
+}
+
+/** Il prezzo di un pack di questa marca, o di quelle senza marca. */
+fun SleeveFormat.priceOf(brandId: String?): Int? = brands.firstOrNull { it.id == brandId }.let { if (it == null) price else it.price }
+
+fun AppData.setPrice(formatId: String, brandId: String?, price: Int?) = copy(formats = formats.map { f ->
+    when {
+        f.id != formatId -> f
+        brandId == null -> f.copy(price = price)
+        else -> f.copy(brands = f.brands.map { if (it.id == brandId) it.copy(price = price) else it })
+    }
+})
+
+/** Le righe di un gioco da imbustare: vale il prezzo solo suo, se ce l'ha, altrimenti quello delle impostazioni. */
+fun AppData.costLines(game: Game): List<CostLine> = formats.mapNotNull { f ->
+    game.needs[f.id]?.let { n -> costLine(f, game.brandIn(f), n, game.prices[f.id]) }
+}
+
+fun costLine(format: SleeveFormat, brandId: String?, count: Int, own: Int? = null) =
+    CostLine(format.name, format.brands.firstOrNull { it.id == brandId }?.name, count, own ?: format.priceOf(brandId), format.packOf(brandId))
+
+/** Un prezzo scritto in un gioco e diverso da quello delle impostazioni. */
+data class PriceChange(val formatId: String, val brandId: String?, val name: String, val from: Int, val to: Int)
+
+/** I prezzi di [game] su cui chiedere: solo quelli appena cambiati e che nelle impostazioni ci sono già. */
+fun AppData.priceChanges(game: Game): List<PriceChange> {
+    val old = games.firstOrNull { it.id == game.id }
+    return formats.mapNotNull { f ->
+        val to = game.prices[f.id]?.takeIf { f.id in game.needs } ?: return@mapNotNull null
+        val brand = game.brandIn(f)
+        val from = f.priceOf(brand) ?: return@mapNotNull null
+        val known = old != null && old.prices[f.id] == to && old.brandIn(f) == brand
+        if (from == to || known) null else PriceChange(f.id, brand, costLine(f, brand, 0).name, from, to)
+    }
+}
+
+/**
+ * Salva il gioco con i suoi prezzi. Con [update] quelli cambiati passano nelle impostazioni, altrimenti restano
+ * solo del gioco. Un prezzo che nelle impostazioni mancava ci va sempre.
+ */
+fun AppData.savePriced(game: Game, update: Boolean): AppData {
+    val changed = if (update) priceChanges(game).map { it.formatId }.toSet() else emptySet()
+    var next = this
+    val own = game.prices.filter { (id, price) ->
+        val format = formats.firstOrNull { it.id == id }?.takeIf { id in game.needs } ?: return@filter false
+        val brand = game.brandIn(format)
+        val general = format.priceOf(brand)
+        if (general == null || id in changed) {
+            next = next.setPrice(id, brand, price)
+            false
+        } else general != price
+    }
+    return next.saveGame(game.copy(prices = own))
+}
+
+// --- collezione ---
+
+enum class CollectionKey(val label: String, val firstAscending: Boolean) {
+    DATE("Data", false), NAME("Nome", true), PRICE("Prezzo", false)
+}
+
+data class CollectionSort(val key: CollectionKey = CollectionKey.DATE, val ascending: Boolean = key.firstAscending) {
+    fun tap(next: CollectionKey) = if (next == key) copy(ascending = !ascending) else CollectionSort(next)
+}
+
+fun List<SleevedGame>.named(query: String) = query.trim().lowercase().let { q -> filter { it.name.lowercase().contains(q) } }
+
+/** Per prezzo, chi non ne ha uno resta in fondo in tutti e due i versi. */
+fun List<SleevedGame>.sort(sort: CollectionSort): List<SleevedGame> {
+    val collator = java.text.Collator.getInstance(java.util.Locale.ITALIAN)
+    val order: Comparator<SleevedGame> = when (sort.key) {
+        CollectionKey.DATE -> compareBy { it.at }
+        CollectionKey.NAME -> Comparator { a, b -> collator.compare(a.name, b.name) }
+        CollectionKey.PRICE -> compareBy { it.cost.total }
+    }
+    val sorted = sortedWith(if (sort.ascending) order else order.reversed())
+    return if (sort.key == CollectionKey.PRICE) sorted.partition { it.cost.known > 0 }.let { it.first + it.second } else sorted
+}

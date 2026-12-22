@@ -31,6 +31,10 @@ Funziona senza rete e senza account.
 - **Pack e sleeves singole** (dalla prossima versione): scegli quante sleeves ha un pack di ogni formato, e carica
   anche sleeves sfuse.
 - **Soglia generale o personalizzata** (dalla prossima versione): una per tutti, oppure una per formato.
+- **Costo dei giochi** (dalla prossima versione, da accendere in Impostazioni): scrivi quanto paghi un pack e ogni
+  gioco mostra quanto costa imbustarlo, sommando formati e marche. **Simula** fa il conto senza creare un gioco.
+- **Collezione** (dalla prossima versione): i giochi già imbustati, con le sleeves usate e il prezzo pagato,
+  in ordine di data, nome o prezzo.
 - **Scorta** (dalla prossima versione): scegli se un formato a zero va ricomprato anche quando nessun gioco
   ne ha bisogno.
 - **Soglie:** una generale e, se serve, una per formato, con avviso sul telefono facoltativo.
@@ -77,6 +81,7 @@ Soglia generale;;100
 Soglia per formato;57,5 x 89;50
 Tieni sempre una scorta;;Sì
 Avvisami sul telefono;;No
+Calcola il costo dei giochi;;Sì
 ```
 
 Con le marche (dalla prossima versione) si aggiungono le colonne `Marca` e `Sleeves per pack`. Una riga senza marca riguarda solo le sleeves senza marca.
@@ -87,6 +92,17 @@ Formato;Sleeves;Marca;Sleeves per pack
 63,5 x 88;180;Mayday;100
 63,5 x 88;240;Gamegenic;50
 ```
+
+Con il calcolatore dei costi (dalla prossima versione) si aggiunge anche `Prezzo pack`, in euro. Sulla riga di un gioco è un
+prezzo valido solo per lui. Le righe `Imbustato` sono la collezione:
+
+```csv
+Tipo;Nome;Formato;Sleeves;Inserito;Marca;Sleeves per pack;Prezzo pack
+Magazzino;;45 x 68;120;;;100;3,00
+Imbustato;Azul;45 x 68;100;2026-12-09 10:30:00;;100;3,00
+```
+
+Un file senza la colonna `Prezzo pack` lascia prezzi e collezione come sono.
 
 Formati riconosciuti: 41x63, 43x65, 45x68, 50x75, 56x87, 57,5x89, 59x86, 59x92, 61x112, 63,5x88,
 63,5x88 Perfect Size, 65x100, 70x70, 70x120, 80x120, 92x146, 54x80, 75x105 (gli ultimi tre dalla

@@ -186,7 +186,7 @@ fun AppData.formatInUse(formatId: String): Boolean {
 /** Sparisce anche dai giochi; quelli che usavano solo questo formato spariscono del tutto. L'ultimo formato resta. */
 fun AppData.removeFormat(formatId: String): AppData {
     if (formats.size < 2 || formats.none { it.id == formatId }) return this
-    fun Game.without() = copy(needs = needs - formatId, brands = brands - formatId).takeIf { it.needs.isNotEmpty() }
+    fun Game.without() = copy(needs = needs - formatId, brands = brands - formatId, prices = prices - formatId).takeIf { it.needs.isNotEmpty() }
     return copy(
         formats = formats.filter { it.id != formatId },
         games = games.mapNotNull { it.without() },
@@ -202,16 +202,16 @@ fun AppData.restoreDefaults(): AppData =
 
 // --- marche ---
 
-/** Con [takeLoose] le sleeves senza marca, e i giochi che le usano, passano a questa marca. */
+/** Con [takeLoose] le sleeves senza marca, e i giochi che le usano, passano a questa marca; anche il prezzo, se non ne ha uno. */
 fun AppData.addBrand(formatId: String, brand: Brand, takeLoose: Boolean = false): AppData {
     val format = formats.firstOrNull { it.id == formatId } ?: return this
     if (!takeLoose) return mapFormat(formatId) { it.copy(brands = it.brands + brand) }
     fun Game.moved() = if (formatId in needs && brandIn(format) == null) copy(brands = brands + (formatId to brand.id)) else this
-    return mapFormat(formatId) { it.copy(stock = 0, brands = it.brands + brand.copy(stock = it.stock)) }
+    return mapFormat(formatId) { it.copy(stock = 0, brands = it.brands + brand.copy(stock = it.stock, price = brand.price ?: it.price)) }
         .copy(games = games.map { it.moved() }, history = history.map { it.copy(game = it.game.moved()) })
 }
 
-/** Cambia nome e pack; lo stock resta quello che è. */
+/** Cambia nome, pack e prezzo; lo stock resta quello che è. */
 fun AppData.editBrand(formatId: String, brand: Brand) = mapFormat(formatId) { f ->
     f.copy(brands = f.brands.map { if (it.id == brand.id) brand.copy(stock = it.stock) else it })
 }
@@ -227,7 +227,7 @@ fun AppData.gamesUsing(format: SleeveFormat, brandId: String?) = games.filter { 
 /** I giochi che la usavano passano alle sleeves senza marca. Con [keep] ci passa anche lo stock, altrimenti si perde. */
 fun AppData.removeBrand(formatId: String, brandId: String, keep: Boolean): AppData {
     val brand = formats.firstOrNull { it.id == formatId }?.brands?.firstOrNull { it.id == brandId } ?: return this
-    fun Game.moved() = if (brands[formatId] == brandId) copy(brands = brands - formatId) else this
+    fun Game.moved() = if (brands[formatId] == brandId) copy(brands = brands - formatId, prices = prices - formatId) else this
     return mapFormat(formatId) { f ->
         f.copy(stock = clampStock(f.stock + if (keep) brand.stock else 0), brands = f.brands - brand)
     }.copy(games = games.map { it.moved() }, history = history.map { it.copy(game = it.game.moved()) })
@@ -245,13 +245,14 @@ fun AppData.saveGame(game: Game): AppData =
     if (games.any { it.id == game.id }) copy(games = games.map { if (it.id == game.id) game else it })
     else copy(games = games + game)
 
-/** [used] = imbustato: scala le sleeves. Altrimenti elimina soltanto. */
-fun AppData.removeGame(gameId: String, used: Boolean, swipeId: String): AppData {
+/** [used] = imbustato: scala le sleeves e passa nella collezione. Altrimenti elimina soltanto. */
+fun AppData.removeGame(gameId: String, used: Boolean, swipeId: String, now: Long = System.currentTimeMillis()): AppData {
     val game = games.firstOrNull { it.id == gameId } ?: return this
     val next = if (used) applyGame(game, -1) else this
     return next.copy(
         games = games - game,
         history = (listOf(SwipeEntry(swipeId, game, used)) + history).take(MAX_HISTORY),
+        collection = if (used) collection + SleevedGame(swipeId, game.name, now, costLines(game)) else collection,
     )
 }
 
@@ -261,7 +262,7 @@ fun AppData.undoSwipe(swipeId: String): AppData {
     val place = games.indexOfFirst { it.addedAt > entry.game.addedAt }.takeIf { it >= 0 } ?: games.size
     val restored = games.toMutableList().apply { add(place, entry.game) }
     val next = if (entry.used) applyGame(entry.game, 1) else this
-    return next.copy(games = restored, history = history - entry)
+    return next.copy(games = restored, history = history - entry, collection = next.collection.filter { it.id != swipeId })
 }
 
 fun AppData.setThreshold(formatId: String, value: Int?) =

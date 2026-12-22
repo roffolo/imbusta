@@ -29,15 +29,17 @@ object Backup {
         }
         val ids = data.formats.map { it.id }.toSet()
         val allGames = data.games + data.history.map { it.game }
+        fun fine(price: Int?) = price == null || price in 1..MAX_PRICE
         val valid = ids.isNotEmpty() && ids.size == data.formats.size &&
             data.formats.all { f ->
-                f.width > 0 && f.height > 0 && f.pack in 1..MAX_PACK_SIZE && f.stock in -MAX_STOCK..MAX_STOCK && (f.threshold ?: 0) in 0..MAX_STOCK &&
+                fine(f.price) && f.width > 0 && f.height > 0 && f.pack in 1..MAX_PACK_SIZE && f.stock in -MAX_STOCK..MAX_STOCK && (f.threshold ?: 0) in 0..MAX_STOCK &&
                     f.brands.map { it.id }.toSet().size == f.brands.size &&
-                    f.brands.all { it.name.isNotBlank() && it.pack in 1..MAX_PACK_SIZE && it.stock in -MAX_STOCK..MAX_STOCK }
+                    f.brands.all { fine(it.price) && it.name.isNotBlank() && it.pack in 1..MAX_PACK_SIZE && it.stock in -MAX_STOCK..MAX_STOCK }
             } &&
             data.baseThreshold in 0..MAX_STOCK &&
             data.games.map { it.id }.toSet().size == data.games.size &&
-            allGames.all { g -> g.name.isNotBlank() && g.needs.all { (id, n) -> id in ids && n in 1..MAX_NEED } }
+            allGames.all { g -> g.name.isNotBlank() && g.needs.all { (id, n) -> id in ids && n in 1..MAX_NEED } && g.prices.values.all(::fine) } &&
+            data.collection.all { g -> g.name.isNotBlank() && g.lines.all { it.count > 0 && it.pack > 0 && fine(it.price) } }
         if (!valid) throw BackupException("Il file è danneggiato: i dati non sono coerenti.")
         val formats = data.formats.map { if (it.perfect) it.copy(perfect = false, title = PERFECT) else it }
         // Chi aveva già l'app trova in fondo, a zero, i formati di base aggiunti dopo; non quelli che ha eliminato.

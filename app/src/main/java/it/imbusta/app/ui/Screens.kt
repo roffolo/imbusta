@@ -60,14 +60,14 @@ private fun Lot.finished() = if (brand == null) "finite" else "finita"
 
 /** Pagina che scorre, con lo spazio in fondo per il messaggio "Annulla". */
 @Composable
-private fun Page(gap: Int = 16, top: Int = 28, content: @Composable ColumnScope.() -> Unit) = Column(
+internal fun Page(gap: Int = 16, top: Int = 28, content: @Composable ColumnScope.() -> Unit) = Column(
     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding()
         .padding(start = 20.dp, end = 20.dp, top = top.dp, bottom = 96.dp),
     verticalArrangement = Arrangement.spacedBy(gap.dp), content = content,
 )
 
 @Composable
-private fun BackTitle(text: String, back: () -> Unit, actions: @Composable () -> Unit = {}) = Row(verticalAlignment = Alignment.CenterVertically) {
+internal fun BackTitle(text: String, back: () -> Unit, actions: @Composable () -> Unit = {}) = Row(verticalAlignment = Alignment.CenterVertically) {
     IconButton(Icons.BACK, "Indietro", back, Modifier.offset(x = (-12).dp))
     T(text, Modifier.weight(1f).offset(x = (-8).dp).semantics { heading() }, size = 26, weight = 800, width = 85)
     actions()
@@ -155,7 +155,7 @@ private fun LegendSheet(brands: Boolean, close: () -> Unit) = Sheet("Cosa signif
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
+internal fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
     close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White,
 ) {
     Column(
@@ -523,6 +523,7 @@ fun FormatForm(m: AppModel, id: String?) = Column(Modifier.fillMaxSize()) {
     var name by rememberSaveable { mutableStateOf(old?.title ?: "") }
     var home by rememberSaveable { mutableStateOf<Int?>(null) }
     var pack by rememberSaveable { mutableStateOf<Int?>(old?.pack ?: PACK) }
+    var price by rememberSaveable { mutableStateOf(old?.price) }
     var tried by rememberSaveable { mutableStateOf(false) }
     val w = width.replace(',', '.').toDoubleOrNull()
     val h = height.replace(',', '.').toDoubleOrNull()
@@ -575,6 +576,12 @@ fun FormatForm(m: AppModel, id: String?) = Column(Modifier.fillMaxSize()) {
                         "Sleeves in un pack", if (old?.brands.isNullOrEmpty()) "Serve per i pack da comprare" else "Le marche hanno la loro",
                         pack, MAX_PACK_SIZE,
                     ) { pack = it }
+                    if (m.data.costs) {
+                        Rule()
+                        FormRow("Prezzo di un pack", price?.let { p -> pack?.takeIf { it > 0 }?.let { "${single(p, it)} l'una" } } ?: "Serve per il costo dei giochi") {
+                            PriceInput(price, { price = it }, "Prezzo di un pack", Modifier.width(PRICE_WIDTH))
+                        }
+                    }
                     if (id == null) {
                         Rule()
                         FormNumber("Sleeves in casa", "Quelle che hai già", home, MAX_STOCK) { home = it }
@@ -593,7 +600,7 @@ fun FormatForm(m: AppModel, id: String?) = Column(Modifier.fillMaxSize()) {
         Btn(if (id == null) "Crea formato" else "Salva modifiche", {
             tried = true
             if (problem == null && w != null && h != null && !noPack) {
-                if (id == null) m.createFormat(w, h, name, home ?: 0, pack ?: PACK) else m.editFormat(id, w, h, name, pack ?: PACK)
+                if (id == null) m.createFormat(w, h, name, home ?: 0, pack ?: PACK, price) else m.editFormat(id, w, h, name, pack ?: PACK, price)
             }
         }, Modifier.weight(1f))
     }
@@ -601,12 +608,16 @@ fun FormatForm(m: AppModel, id: String?) = Column(Modifier.fillMaxSize()) {
 
 @Composable
 private fun FormNumber(title: String, note: String, value: Int?, max: Int, change: (Int?) -> Unit) =
+    FormRow(title, note) { NumberInput(value, change, title, max, Modifier.width(96.dp)) }
+
+@Composable
+internal fun FormRow(title: String, note: String, field: @Composable () -> Unit) =
     Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             T(title, weight = 700)
             T(note, size = 15, color = C.muted)
         }
-        NumberInput(value, change, title, max, Modifier.width(96.dp))
+        field()
     }
 
 @Composable
@@ -620,8 +631,12 @@ private fun Step(sign: String, label: String, onClick: () -> Unit) = Box(
 @Composable
 fun Games(m: AppModel) = Page(gap = 14, top = 22) {
     FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
-        Title("Da imbustare", Modifier.align(Alignment.CenterVertically))
-        Btn("Aggiungi gioco", m::newGame, height = 46.dp, background = C.yellow, color = C.ink, size = 16)
+        // Con il calcolatore c'è un bottone in più: il titolo corto lascia posto a tutti.
+        Title(if (m.data.costs) "Giochi" else "Da imbustare", Modifier.align(Alignment.CenterVertically))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (m.data.costs) Btn("Simula", m::simulate, height = 46.dp, background = Color.White, color = C.felt, outline = C.felt, size = 16)
+            Btn("Aggiungi gioco", m::newGame, height = 46.dp, background = C.yellow, color = C.ink, size = 16)
+        }
     }
     val all = m.data.gameStatus()
     if (all.isEmpty()) {
@@ -665,6 +680,11 @@ fun Games(m: AppModel) = Page(gap = 14, top = 22) {
         }
         val shown = all.search(m.gameQuery, m.data.formats).using(m.gameFormats).sort(m.sort)
         if (shown.isEmpty()) T(if (active > 0) "Nessun gioco trovato. Togli un filtro o cancella la ricerca." else "Nessun gioco trovato. Controlla il nome o cancella la ricerca.")
+        else if (m.data.costs) {
+            val costs = shown.map { m.data.costLines(it.game).cost() }
+            val without = costs.count { !it.complete }
+            CostCard("Costo per imbustarli", games(shown.size) + if (without == 0) "" else if (without == 1) ", a 1 manca un prezzo" else ", a $without manca un prezzo", if (costs.all { it.known == 0 }) null else costs.sumOf { it.total })
+        }
         shown.forEach { key(it.game.id) { GameRow(m, it) } }
     }
     if (m.data.history.isNotEmpty()) Column(Modifier.padding(top = 6.dp)) {
@@ -790,7 +810,10 @@ private fun GameRow(m: AppModel, g: GameStatus) {
                 }
                 .padding(16.dp, 14.dp),
         ) {
-            T(game.name, Modifier.padding(bottom = 6.dp), size = 18, weight = 700)
+            Row(Modifier.padding(bottom = 6.dp), Arrangement.spacedBy(10.dp)) {
+                T(game.name, Modifier.weight(1f), size = 18, weight = 700)
+                if (m.data.costs) m.data.costLines(game).cost().let { T(costText(it), size = 18, weight = 700, color = if (it.known > 0) C.felt else C.missing) }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 m.data.formats.forEach { f ->
                     game.needs[f.id]?.let { n ->
@@ -814,7 +837,7 @@ private fun GameRow(m: AppModel, g: GameStatus) {
 }
 
 @Composable
-fun EditGame(m: AppModel) = Column(Modifier.fillMaxSize()) {
+fun EditGame(m: AppModel, simulate: Boolean = false) = Column(Modifier.fillMaxSize()) {
     val d = m.draft
     val all = m.data.status()
     val saved = m.data.games.firstOrNull { it.id == d.id }
@@ -822,24 +845,28 @@ fun EditGame(m: AppModel) = Column(Modifier.fillMaxSize()) {
     val lots = all.associate { it.id to it.availableFor(saved) }
     val available = lots.mapValues { combine(it.value.values.toList()) }
     var focus by remember { mutableStateOf<String?>(null) }
+    val costs = m.data.costs
+    /** Il prezzo che si sta cambiando: formato e marca. */
+    var pricing by remember { mutableStateOf<Pair<String, String?>?>(null) }
     fun need(id: String, n: Int?) = m.changeDraft(m.draft.copy(needs = m.draft.needs + (id to n)))
 
     Box(Modifier.weight(1f)) {
         Page(gap = 18, top = 16) {
-            BackTitle(if (saved == null) "Nuovo gioco" else "Modifica gioco", { m.back() }) {
+            BackTitle(if (simulate) "Simulazione" else if (saved == null) "Nuovo gioco" else "Modifica gioco", { m.back() }) {
                 // Stesse icone e stesso ordine dello swipe: imbustato a sinistra, elimina a destra.
                 if (saved != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionIcon(Icons.SLEEVE, "Imbustato: scala ${d.total.it()} sleeves", C.felt, m::useDraft)
+                    ActionIcon(Icons.SLEEVE, "Imbustato: scala ${d.total.it()} sleeves", C.felt, { m.useDraft() })
                     ActionIcon(Icons.TRASH, "Elimina il gioco", C.missing) { m.swipe(saved, used = false) }
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (simulate) T("Scopri quanto costerebbe imbustare un gioco. Non riserva sleeves e non salva nulla.", color = C.muted)
+            else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 T("Nome del gioco", weight = 700)
                 TextInput(d.name, { m.changeDraft(m.draft.copy(name = it.take(80))) }, "Nome del gioco")
             }
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Heading("Quali formati usa?", size = 17)
-                TileGrid(m.data.formats, last = { NewTile(m::newFormat) }) { f ->
+                TileGrid(m.data.formats, last = if (simulate) null else ({ NewTile(m::newFormat) })) { f ->
                     val free = available.getValue(f.id)
                     val on = f.id in d.needs
                     val n = d.needs[f.id] ?: 0
@@ -889,21 +916,35 @@ fun EditGame(m: AppModel) = Column(Modifier.fillMaxSize()) {
                                     s.lots.forEach { lot ->
                                         val short = needed - mine.getValue(lot.id)
                                         ChoiceRow(lot.id == brand, { m.changeDraft(m.draft.copy(brands = m.draft.brands + (s.id to lot.id))) }) {
-                                            T(lot.label, Modifier.weight(1f), size = 15, weight = 700)
-                                            T(if (short > 0) "mancano ${short.it()}" else "bastano", size = 15, weight = 600, color = if (short > 0) C.missing else C.felt)
+                                            val enough: @Composable () -> Unit =
+                                                { T(if (short > 0) "mancano ${short.it()}" else "bastano", size = 15, weight = 600, color = if (short > 0) C.missing else C.felt) }
+                                            Column(Modifier.weight(1f)) {
+                                                T(lot.label, size = 15, weight = 700)
+                                                if (costs) enough()
+                                            }
+                                            if (!costs) enough()
+                                            else costLine(s.format, lot.id, needed, d.prices[s.id to lot.id]).cost?.let { T(euro(it), size = 16, weight = 700) }
                                         }
                                     }
                                 }
                             } else if (s.split) T(s.lots[0].label, size = 15, color = C.muted)
+                            if (costs) GameCost(s.format, brand, needed, d.prices[s.id to brand], simulate) { pricing = s.id to brand }
                         }
                     }
                 }
             }
         }
     }
+    pricing?.let { (id, brand) -> PriceSheet(m, id, brand, simulate) { pricing = null } }
+    m.priceQuestion?.let { PriceQuestionSheet(m, it) }
     Rule(C.rule)
-    Row(Modifier.padding(20.dp, 10.dp), Arrangement.spacedBy(8.dp)) {
-        if (saved == null) Btn("Scala subito", m::useDraft, Modifier.weight(1f), background = Color.White, color = C.felt, outline = C.felt)
+    if (costs) DraftCost(
+        all.filter { it.id in d.needs }.map { s -> d.brandFor(s, lots.getValue(s.id)).let { costLine(s.format, it, d.needs[s.id] ?: 0, d.prices[s.id to it]) } },
+        simulate,
+    )
+    if (simulate) Btn("Crea un gioco con queste sleeves", m::simulationToGame, Modifier.fillMaxWidth().padding(20.dp, 10.dp))
+    else Row(Modifier.padding(20.dp, 10.dp), Arrangement.spacedBy(8.dp)) {
+        if (saved == null) Btn("Scala subito", { m.useDraft() }, Modifier.weight(1f), background = Color.White, color = C.felt, outline = C.felt)
         val total = d.total
         val label = when {
             saved != null -> "Salva modifiche"
@@ -911,7 +952,7 @@ fun EditGame(m: AppModel) = Column(Modifier.fillMaxSize()) {
             total == 1 -> "Riserva 1 sleeve"
             else -> "Riserva ${total.it()} sleeves"
         }
-        Btn(label, m::saveDraft, Modifier.weight(1.5f))
+        Btn(label, { m.saveDraft() }, Modifier.weight(1.5f))
     }
 }
 
@@ -926,7 +967,7 @@ private fun ActionIcon(icon: String, label: String, color: Color, onClick: () ->
 }
 
 @Composable
-private fun LinkBtn(text: String, color: Color, onClick: () -> Unit) = Box(
+internal fun LinkBtn(text: String, color: Color, onClick: () -> Unit) = Box(
     Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick), Alignment.Center,
 ) { T(text, weight = 700, color = color) }
 
@@ -934,7 +975,7 @@ private enum class BrandSheet { NONE, ADD, EDIT }
 
 /** Una scelta tra più marche. */
 @Composable
-private fun ChoiceRow(on: Boolean, pick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+internal fun ChoiceRow(on: Boolean, pick: () -> Unit, content: @Composable RowScope.() -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(Color.White).border(2.dp, if (on) C.felt else C.rule, shape)
@@ -968,6 +1009,7 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
     Sheet(if (brand == null) "Aggiungi una marca" else "Modifica marca", close) {
         var name by rememberSaveable { mutableStateOf(brand?.name ?: "") }
         var pack by rememberSaveable { mutableStateOf<Int?>(brand?.pack ?: s.format.pack) }
+        var price by rememberSaveable { mutableStateOf(brand?.price) }
         var home by rememberSaveable { mutableStateOf<Int?>(null) }
         var takeLoose by rememberSaveable { mutableStateOf(false) }
         var problem by rememberSaveable { mutableStateOf<String?>(null) }
@@ -998,13 +1040,16 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
                 NumberInput(home, { home = it }, "Sleeves in casa", MAX_STOCK, Modifier.fillMaxWidth())
             }
         }
+        if (m.data.costs) FormRow("Prezzo di un pack", "Serve per il costo dei giochi") {
+            PriceInput(price, { price = it }, "Prezzo di un pack", Modifier.width(PRICE_WIDTH))
+        }
         problem?.let { T(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, weight = 600, color = C.missing) }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Btn(if (brand == null) "Aggiungi marca" else "Salva modifiche", {
                 problem = m.brandProblem(s.id, name, pack, except = brand?.id)
                 if (problem == null) {
-                    if (brand == null) added(m.addBrand(s.id, name, pack ?: PACK, home ?: 0, takeLoose && loose != null))
-                    else m.editBrand(s.id, brand.copy(name = name, pack = pack ?: PACK))
+                    if (brand == null) added(m.addBrand(s.id, name, pack ?: PACK, home ?: 0, takeLoose && loose != null, price))
+                    else m.editBrand(s.id, brand.copy(name = name, pack = pack ?: PACK, price = price))
                     close()
                 }
             }, Modifier.fillMaxWidth(), height = 54.dp)
@@ -1121,6 +1166,7 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
             }
         }
     }
+    CostOption(m)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Heading("Formati")
         val missing = m.data.missingDefaults().map { it.name.replace(" × ", "\u00A0×\u00A0") }
@@ -1216,7 +1262,7 @@ private fun LimitCard(m: AppModel) = Card {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FlowRowBetween(content: @Composable FlowRowScope.() -> Unit) =
+internal fun FlowRowBetween(content: @Composable FlowRowScope.() -> Unit) =
     FlowRow(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.SpaceBetween, content = content)
 
 @Composable

@@ -1,0 +1,184 @@
+package it.imbusta.app
+
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import it.imbusta.app.data.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Calcolatore del costo, simulazione e collezione. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "it-w390dp-h844dp-xhdpi")
+class CostScreenTest : ScreenTest() {
+    private fun change(name: String) = ui.onNodeWithContentDescription("Cambia il prezzo di un pack $name").performScrollToIfNeeded().performClick()
+
+    @Test fun accendeIlCalcolatoreEScriveIPrezzi() {
+        start(sample())
+        tab("Impostazioni")
+        tap("Calcola il costo dei giochi")
+        saved { it.costs }
+        ui.onNodeWithText("Ancora nessuno").assertExists()
+        shot("84-impostazioni-costo")
+        tap("Prezzi dei pack")
+        field("Prezzo di un pack 45 × 68").performScrollTo().performTextInput("3.5")
+        saved { it.formats[2].price == 350 }
+        ui.onNodeWithText("Pack da 100, 0,035\u00A0€ l'una").assertExists()
+        shot("85-prezzi")
+        field("Prezzo di un pack 45 × 68").performTextReplacement("")
+        saved { it.formats[2].price == null }
+        field("Prezzo di un pack 45 × 68").performTextInput("3,20")
+        saved { it.formats[2].price == 320 }
+        ui.onNodeWithContentDescription("Indietro").performScrollToIfNeeded().performClick()
+        ui.onNodeWithText("1 su 18").assertExists()
+        tab("Magazzino"); tap("45 × 68")
+        shot("86-formato-costo")
+        tab("Impostazioni")
+        tap("Calcola il costo dei giochi")
+        saved { !it.costs && it.formats[2].price == 320 }
+        tab("Giochi")
+        ui.onNodeWithText("Simula").assertDoesNotExist()
+        ui.onNodeWithText("Da imbustare").assertExists()
+    }
+
+    @Test fun costoNeiGiochiEDomandaSulPrezzo() {
+        start(priced())
+        tab("Giochi")
+        ui.onNodeWithText("Costo per imbustarli").assertExists()
+        ui.onNodeWithText("4 giochi, a 1 manca un prezzo").assertExists()
+        shot("87-giochi-costo")
+        tap("Le case della follia")
+        shot("88-gioco-costo")
+        change("63,5 × 88, Mayday")
+        field("Quanto lo paghi?").performTextReplacement("4")
+        shot("89-prezzo-pack")
+        tap("Usa questo prezzo")
+        ui.onNodeWithText("Prezzo solo per questo gioco. In Impostazioni è 3,50\u00A0€.").assertExists()
+        tap("Salva modifiche")
+        ui.onNodeWithText("da 3,50\u00A0€ a 4,00\u00A0€").assertExists()
+        shot("90-aggiorno-prezzo")
+        tap("Solo per questo gioco")
+        saved { d -> d.games.any { it.prices == mapOf("63_5x88" to 400) } }
+        // Un prezzo già deciso non fa più domande; uno nuovo sì.
+        tap("Le case della follia"); tap("Salva modifiche")
+        ui.onNodeWithText("Aggiorno il prezzo?").assertDoesNotExist()
+        tap("Le case della follia")
+        change("63,5 × 88, Mayday")
+        field("Quanto lo paghi?").performTextReplacement("4,50")
+        tap("Usa questo prezzo"); tap("Salva modifiche"); tap("Aggiorna il prezzo")
+        saved { d -> d.formats.first { it.id == "63_5x88" }.brands[0].price == 450 && d.games.all { it.prices.isEmpty() } }
+        ui.onNodeWithText("Modifiche salvate. Prezzo aggiornato").assertExists()
+        tap("Annulla")
+        saved { d -> d.formats.first { it.id == "63_5x88" }.brands[0].price == 350 && d.games.any { it.prices == mapOf("63_5x88" to 400) } }
+    }
+
+    @Test fun prezzoCheMancaSiScriveDalGioco() {
+        start(priced())
+        tab("Giochi"); tap("Wingspan")
+        ui.onNodeWithText("Manca il prezzo di 57,5 × 89").assertExists()
+        shot("91-manca-prezzo")
+        change("57,5 × 89")
+        field("Quanto lo paghi?").performTextInput("3")
+        tap("Salva prezzo")
+        saved { d -> d.formats.first { it.id == "57_5x89" }.price == 300 }
+        ui.onNodeWithText("212 × 0,03\u00A0€").assertExists()
+        tap("Salva modifiche")
+        ui.onNodeWithText("Aggiorno il prezzo?").assertDoesNotExist()
+        ui.onNodeWithText("4 giochi").assertExists()
+    }
+
+    @Test fun imbustatoDalGiocoChiedeIlPrezzoEFinisceInCollezione() {
+        start(priced())
+        tab("Collezione")
+        ui.onNodeWithText("Ancora nessuno", substring = true).assertExists()
+        tab("Giochi"); tap("Terraforming Mars")
+        change("63,5 × 88, Gamegenic")
+        field("Quanto lo paghi?").performTextReplacement("5,50")
+        tap("Usa questo prezzo")
+        icon("Imbustato: scala 233 sleeves")
+        tap("Aggiorna il prezzo")
+        saved { d -> d.collection.singleOrNull()?.cost?.total == 2563 && d.formats.first { it.id == "63_5x88" }.brands[1].price == 550 }
+        ui.onAllNodesWithText("Annulla").onLast().performClick() // il messaggio, non "Ultimi swipe"
+        saved { d -> d.collection.isEmpty() && d.games.size == 4 && d.formats.first { it.id == "63_5x88" }.brands[1].price == 499 }
+    }
+
+    @Test fun simulaSenzaSalvareEPoiCreaIlGioco() {
+        start(priced())
+        tab("Giochi"); tap("Simula")
+        shot("92-simula-vuota")
+        ui.onNodeWithContentDescription("45 × 68,", substring = true).performClick()
+        field("Sleeves 45 × 68 necessarie").performTextInput("120")
+        ui.onNodeWithText("Costo simulato").assertExists()
+        change("45 × 68")
+        field("Quanto lo paghi?").performTextReplacement("5")
+        tap("Usa questo prezzo")
+        ui.onNodeWithText("Prezzo solo per questa simulazione.").assertExists()
+        shot("93-simula")
+        assertEquals(priced().formats, store.read()!!.formats)
+        tap("Crea un gioco con queste sleeves")
+        ui.onNodeWithText("Nuovo gioco").assertIsDisplayed()
+        shot("94-da-simulazione")
+        field("Nome del gioco").performTextInput("Azul")
+        tap("Riserva 120 sleeves"); tap("Solo per questo gioco")
+        saved { d -> d.games.last().let { it.name == "Azul" && it.prices == mapOf("45x68" to 500) } }
+    }
+
+    private fun collection(): AppData {
+        val day = 86_400_000L
+        val at = 1_797_600_000_000L
+        return priced().removeGame("g4", true, "s1", at - 9 * day).removeGame("g2", true, "s2", at - 3 * day).removeGame("g1", true, "s3", at)
+    }
+
+    @Test fun collezione() {
+        start(collection())
+        tab("Collezione")
+        fun top(name: String) = ui.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("Terraforming Mars") < top("Wingspan") && top("Wingspan") < top("Le case della follia"))
+        ui.onNodeWithText("3 giochi, 1 senza prezzo").assertExists()
+        shot("95-collezione")
+        tap("Prezzo")
+        assertTrue(top("Le case della follia") < top("Wingspan"))
+        tap("Nome")
+        assertTrue(top("Le case della follia") < top("Terraforming Mars"))
+        tap("Le case della follia")
+        ui.onNodeWithText("110 × 0,03\u00A0€").assertExists()
+        shot("96-collezione-gioco")
+        tap("Chiudi")
+        field("Cerca nella collezione").performTextInput("wing")
+        ui.onNodeWithText("Terraforming Mars").assertDoesNotExist()
+    }
+
+    @Test fun collezioneSenzaCalcolatore() {
+        start(collection().copy(costs = false))
+        tab("Collezione")
+        ui.onNodeWithText("Prezzo").assertDoesNotExist()
+        ui.onNodeWithText("Prezzo pagato").assertDoesNotExist()
+        shot("97-collezione-senza-costi")
+        tap("Wingspan")
+        ui.onNodeWithText("prezzo", substring = true, ignoreCase = true).assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun costiConSchermoPiccolo() {
+        start(collection().let { d -> d.copy(games = priced().games, history = emptyList()) })
+        tab("Collezione"); shot("98-piccolo-collezione")
+        tab("Giochi"); shot("99-piccolo-giochi-costo")
+        tap("Le case della follia"); shot("100-piccolo-gioco-costo")
+        change("63,5 × 88, Mayday"); shot("101-piccolo-prezzo")
+        field("Quanto lo paghi?").performTextReplacement("123,45")
+        tap("Usa questo prezzo"); shot("102-piccolo-gioco-prezzo")
+        tap("Salva modifiche"); shot("103-piccolo-domanda")
+        tap("Aggiorna il prezzo")
+        tab("Impostazioni"); tap("Prezzi dei pack"); shot("104-piccolo-prezzi")
+    }
+}

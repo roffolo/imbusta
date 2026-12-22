@@ -13,6 +13,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   vanno in `apk/`.
 - Ramo `marche`: marche, legenda, formati modificabili e soglie, in attesa di altre funzioni prima della prossima versione. `main`
   corrisponde alla 1.4 pubblicata.
+- Ramo `calcolatore`, nato da `marche`: costo dei giochi, simulazione e collezione (1.4.9).
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -68,6 +69,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 |---|---|
 | `data/Model.kt` | dati e formati |
 | `data/Logic.kt` | tutte le regole, come funzioni pure su `AppData`; ricerca, filtri, ordinamento |
+| `data/Cost.kt` | prezzi, costi, domanda sui prezzi cambiati, collezione |
 | `data/Store.kt`, `Backup.kt` | salvataggio atomico in `imbusta.json`, solo interno |
 | `data/Transfer.kt` | esporta e importa CSV ed Excel, con errori per riga |
 | `data/Xlsx.kt` | lettura e scrittura minima di .xlsx, senza librerie |
@@ -75,6 +77,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 | `ui/Kit.kt` | colori (`C`), testo, icone, bottoni, campi |
 | `ui/SleeveCard.kt` | la carta da gioco di un formato |
 | `ui/Screens.kt` | schermate |
+| `ui/Costs.kt` | prezzi, costo nelle schede, collezione |
 | `ui/App.kt` | struttura, barra in basso, fogli di esporta e importa |
 
 - Una regola nuova va in `Logic.kt` con un test, non nelle schermate.
@@ -104,6 +107,14 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - Modifica gioco: Imbustato ed Elimina sono due icone in alto a destra.
 - Aggiungi gioco: griglia dei formati, non uno slider, con "Nuovo" in fondo; niente "lib." né "quante?".
 - "Riservate per", nella scheda di un formato, apre il gioco.
+- Calcolatore (`AppData.costs`, spento all'inizio): spento, l'app resta com'era, tranne la pagina Collezione senza prezzi.
+- I prezzi sono in centesimi; null vuol dire "non scritto", mai zero. Il costo conta le sleeves usate, non i pack interi;
+  ogni riga si arrotonda al centesimo e il totale somma le righe arrotondate.
+- Un prezzo cambiato in un gioco: al salvataggio, o segnandolo imbustato, si chiede se aggiornarlo in Impostazioni o
+  tenerlo solo per il gioco. Un prezzo che manca si scrive invece subito in Impostazioni, senza domande.
+- La simulazione non salva niente, nemmeno i prezzi, finché non diventa un gioco.
+- Collezione: si guarda e basta. Le righe sono una copia (nomi, pack e prezzo del giorno) e non cambiano se poi
+  cambiano prezzi o formati. Annullando lo swipe il gioco ne esce.
 - Esporta e importa: solo CSV ed Excel, il JSON è stato tolto. Si sceglie se includere
   magazzino e giochi, opzioni o entrambi; importando si possono selezionare i due file insieme.
 
@@ -116,8 +127,8 @@ l'interfaccia, chiedi se aggiornare anche i mockup.
 ./gradlew testDebugUnitTest
 ```
 
-- `LogicTest`: regole. `TransferTest`: file. `AppTest`: schermate e gesti con Compose su Robolectric.
-- `AppTest` salva le schermate in `app/build/schermate/`: guardale dopo ogni modifica visiva, comprese
+- `LogicTest`: regole. `TransferTest`: file. `CostTest`: costi e collezione. `AppTest` e `CostScreenTest`: schermate e gesti con Compose su Robolectric.
+- Gli attrezzi comuni sono in `ScreenTest`, che salva le schermate in `app/build/schermate/`: guardale dopo ogni modifica visiva, comprese
   quelle "piccolo" (360 dp, testo al 150%). Sfondo nero dietro i fogli dal basso: è normale nei test.
 - `docs/` contiene le schermate del README: aggiornale se l'interfaccia cambia molto.
 - Se Maven Central risponde 429, usa un mirror nel proprio `~/.gradle/init.gradle.kts`, non nel progetto.
