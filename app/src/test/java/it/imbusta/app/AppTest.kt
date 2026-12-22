@@ -1,0 +1,382 @@
+package it.imbusta.app
+
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import it.imbusta.app.data.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Prove dell'app vera, dal tocco al file salvato. Le schermate finiscono in build/schermate. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "it-w390dp-h844dp-xhdpi")
+class AppTest {
+    @get:Rule val ui = createEmptyComposeRule()
+    private val app = ApplicationProvider.getApplicationContext<ImbustaApplication>()
+    private val store = app.store
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    @After fun close() { scenario?.close() }
+
+    private fun start(data: AppData?) {
+        data?.let(store::save)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        ui.waitForIdle()
+    }
+
+    private fun waitFor(check: () -> Boolean) = ui.waitUntil(5_000) {
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        check()
+    }
+
+    /** Il salvataggio è su un altro thread. */
+    private fun saved(check: (AppData) -> Boolean): AppData {
+        waitFor { store.read()?.let(check) == true }
+        return store.read()!!
+    }
+
+    private fun shot(name: String) {
+        ui.waitForIdle()
+        val file = File("build/schermate/$name.png").apply { parentFile!!.mkdirs() }
+        val root = ui.onAllNodes(isRoot()).onLast().fetchSemanticsNode().root as androidx.compose.ui.platform.ViewRootForTest
+        ui.runOnUiThread {
+            val view = root.view.rootView
+            val b = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(b))
+            file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    private fun tab(name: String) = ui.onNode(hasText(name) and hasRole(androidx.compose.ui.semantics.Role.Tab)).performClick()
+    private fun hasRole(role: androidx.compose.ui.semantics.Role) =
+        SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, role)
+    private fun tap(text: String) = ui.onNodeWithText(text).performScrollToIfNeeded().performClick()
+    private fun SemanticsNodeInteraction.performScrollToIfNeeded() = apply { runCatching { performScrollTo() } }
+    private fun field(label: String) = ui.onNode(hasContentDescription(label) and hasSetTextAction())
+
+    @Test fun primoAvvio() {
+        start(null)
+        shot("01-primo-avvio")
+        field("Sleeves 41 × 63 in casa").performTextInput("85")
+        tap("Inizia")
+        ui.onNodeWithText("Sleeves finite", substring = true).assertDoesNotExist()
+        val d = saved { it.formats[0].stock == 85 }
+        assertEquals(0, d.formats[1].stock)
+        shot("02-dashboard-quasi-vuota")
+    }
+
+    @Test fun dashboardEMagazzino() {
+        start(sample())
+        ui.onNodeWithText("1.793").assertIsDisplayed()
+        ui.onNodeWithText("3 formati sotto soglia").assertExists()
+        shot("03-dashboard")
+        tab("Magazzino")
+        shot("04-magazzino")
+        field("Cerca un formato").performTextInput("63.5x")
+        ui.onNodeWithText("63,5 × 88 Perfect Size").assertIsDisplayed()
+        ui.onNodeWithText("70 × 70").assertDoesNotExist()
+        tap("63,5 × 88")
+        shot("05-formato")
+        ui.onNodeWithText("Terraforming Mars").assertExists()
+    }
+
+    @Test fun caricaScalaCorreggiEAnnulla() {
+        start(sample())
+        tab("Magazzino"); tap("45 × 68")
+        shot("06-formato-negativo")
+        tap("Carica 1 pack (100 sleeves)")
+        saved { it.formats[2].stock == 330 }
+        tap("Annulla")
+        saved { it.formats[2].stock == 230 }
+        tap("Scala")
+        field("Sleeves usate").performTextInput("45")
+        tap("Scala 45 sleeves")
+        saved { it.formats[2].stock == 185 }
+        tap("Correggi")
+        field("Sleeves contate in casa").performTextReplacement("0")
+        tap("Imposta a 0 sleeves")
+        saved { it.formats[2].stock == 0 }
+        ui.onNodeWithText("Compra 3 pack").assertExists()
+        shot("07-formato-corretto")
+    }
+
+    @Test fun nuovoGioco() {
+        start(sample())
+        tab("Giochi"); tap("Aggiungi gioco")
+        tap("Riserva sleeves")
+        ui.onNodeWithText("Scrivi il nome del gioco").assertIsDisplayed()
+        field("Nome del gioco").performTextInput("Arkham Horror")
+        ui.onNodeWithContentDescription("63,5 × 88, 151 libere, aggiungi").performClick()
+        ui.waitForIdle()
+        field("Sleeves 63,5 × 88 necessarie").assertIsFocused().performTextInput("120")
+        ui.onNodeWithContentDescription("41 × 63, 85 libere, aggiungi").performClick()
+        ui.onNodeWithText("Ne restano 31 libere").assertExists()
+        shot("08-nuovo-gioco")
+        tap("Riserva 120 sleeves")
+        val g = saved { it.games.size == 5 }.games.last()
+        assertEquals(mapOf("63_5x88" to 120), g.needs)
+        tap("Annulla")
+        saved { it.games.size == 4 }
+    }
+
+    @Test fun scalaSubitoNonLasciaIlGiocoSeSiAnnulla() {
+        start(sample())
+        tab("Giochi"); tap("Aggiungi gioco")
+        field("Nome del gioco").performTextInput("Subito")
+        ui.onNodeWithContentDescription("50 × 75, 110 libere, aggiungi").performClick()
+        field("Sleeves 50 × 75 necessarie").performTextInput("40")
+        tap("Scala subito")
+        saved { it.formats[3].stock == 70 && it.games.size == 4 }
+        ui.onAllNodesWithText("Annulla").onLast().performClick()
+        val d = saved { it.formats[3].stock == 110 }
+        assertEquals(sample(), d)
+    }
+
+    @Test fun modificaGioco() {
+        start(sample())
+        tab("Giochi")
+        ui.onNodeWithText("Le case della follia").performScrollTo().performClick()
+        shot("09-modifica-gioco")
+        field("Sleeves 45 × 68 necessarie").performTextReplacement("50")
+        ui.onNodeWithContentDescription("Togli 63,5 × 88").performClick()
+        tap("Salva modifiche")
+        val d = saved { it.games[3].needs == mapOf("45x68" to 50) }
+        assertEquals(sample().games[3].addedAt, d.games[3].addedAt)
+    }
+
+    @Test fun swipeEAnnulla() {
+        start(sample())
+        tab("Giochi")
+        shot("10-giochi")
+        val mars = ui.onNodeWithText("Terraforming Mars")
+        mars.performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(-14f, 0f), 30) } }
+        ui.onAllNodesWithText("Imbustato").assertCountEquals(2) // indicazione e scheda aperta
+        shot("11-swipe")
+        mars.performTouchInput { advanceEventTime(300); up() }
+        ui.waitForIdle()
+        assertEquals("uno scorrimento breve non fa nulla", 4, store.read()!!.games.size)
+
+        ui.onNodeWithText("Wingspan").performTouchInput { swipe(center, center - androidx.compose.ui.geometry.Offset(400f, 0f)) }
+        saved { it.games.size == 3 && it.formats[5].stock == 38 }
+        ui.onNodeWithText("Terraforming Mars").performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(400f, 0f)) }
+        saved { it.games.size == 2 && it.formats[9].stock == 420 }
+        ui.onNodeWithText("Ultimi swipe").performScrollTo()
+        shot("12-ultimi-swipe")
+        ui.onNodeWithContentDescription("Annulla lo swipe di Wingspan").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Annulla lo swipe di Terraforming Mars").performScrollTo().performClick()
+        val d = saved { it.games.size == 4 }
+        assertEquals(sample(), d)
+    }
+
+    /** In dp a partire dal centro della scheda, un movimento ogni 10 ms. */
+    private fun drag(name: String, vararg steps: Int, pause: Long = 300) = ui.onNodeWithText(name).performTouchInput {
+        down(center)
+        steps.forEach { total ->
+            repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(total * density / 10, 0f), 10) }
+        }
+        if (pause > 0) advanceEventTime(pause)
+        up()
+    }
+
+    @Test fun loSwipeNonSiBloccaMaiAMeta() {
+        start(sample())
+        tab("Giochi")
+        fun left(name: String) = ui.onNodeWithText(name).fetchSemanticsNode().positionInRoot.x
+        val home = left("Wingspan")
+        // Lasciata prima della soglia, anche dopo avanti e indietro o riprendendola mentre torna.
+        listOf(intArrayOf(-60), intArrayOf(60), intArrayOf(-200, 180), intArrayOf(150, -130), intArrayOf(-100, 70)).forEach { steps ->
+            drag("Wingspan", *steps)
+            ui.waitForIdle()
+            assertEquals(steps.joinToString(), home, left("Wingspan"), 0.5f)
+        }
+        ui.mainClock.autoAdvance = false
+        repeat(4) {
+            drag("Wingspan", -60)
+            ui.mainClock.advanceTimeBy(50)
+        }
+        ui.mainClock.autoAdvance = true
+        ui.waitForIdle()
+        assertEquals(home, left("Wingspan"), 0.5f)
+        // Un gesto interrotto dal sistema.
+        ui.onNodeWithText("Wingspan").performTouchInput {
+            down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(-20f, 0f), 10) }; cancel()
+        }
+        ui.waitForIdle()
+        assertTrue(ui.onAllNodesWithText("Wingspan").fetchSemanticsNodes().isEmpty() || left("Wingspan") == home)
+        assertTrue(store.read()!!.games.size >= 3)
+    }
+
+    @Test fun loSwipeSiCompletaConPocoSpazioOConUnGestoVeloce() {
+        start(sample())
+        tab("Giochi")
+        drag("Wingspan", -100)
+        saved { it.games.size == 3 && it.formats[5].stock == 38 }
+        drag("Terraforming Mars", 50, pause = 0)
+        saved { it.games.size == 2 && it.formats[9].stock == 420 }
+        ui.onNodeWithText("Da imbustare").assertIsDisplayed()
+    }
+
+    @Test fun ordinaECercaGiochi() {
+        start(sample())
+        tab("Giochi"); tap("Carte")
+        fun y(name: String) = ui.onNodeWithText(name).fetchSemanticsNode().positionInRoot.y
+        assertTrue(y("Terraforming Mars") < y("Wingspan"))
+        tap("Nome")
+        assertTrue(y("Le case della follia") < y("Terraforming Mars"))
+        field("Cerca un gioco o un formato").performTextInput("45x68")
+        ui.onNodeWithText("Wingspan").assertDoesNotExist()
+        ui.onNodeWithText("Ticket to Ride Europa").assertExists()
+        shot("13-cerca-giochi")
+    }
+
+    @Test fun filtriDelMagazzino() {
+        start(sample().setStock(mapOf("59x86" to 0)))
+        tab("Magazzino")
+        fun shown(name: String) = ui.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()
+        tap("Pack da comprare")
+        assertTrue(shown("45 × 68") && shown("59 × 86") && !shown("41 × 63"))
+        shot("22-filtro-pack")
+        tap("Riservate a un gioco")
+        assertTrue("insieme si sommano", shown("45 × 68") && shown("57,5 × 89") && shown("59 × 86") && !shown("41 × 63"))
+        shot("25-due-filtri")
+        tap("Pack da comprare")
+        assertTrue(shown("45 × 68") && shown("57,5 × 89") && shown("63,5 × 88") && !shown("59 × 86"))
+        tap("Riservate a un gioco"); tap("Libere")
+        assertTrue(shown("41 × 63") && !shown("45 × 68") && !shown("59 × 86"))
+        tap("59 × 92"); ui.onNodeWithContentDescription("Indietro").performClick()
+        assertFalse("il filtro resta dopo aver aperto un formato", shown("45 × 68"))
+        tap("Libere")
+        assertTrue(shown("45 × 68") && shown("59 × 86"))
+    }
+
+    @Test fun dalFormatoAlGiocoERitorno() {
+        start(sample())
+        tab("Magazzino"); tap("45 × 68"); tap("Ticket to Ride Europa")
+        ui.onNodeWithText("Modifica gioco").assertIsDisplayed()
+        field("Sleeves 45 × 68 necessarie").performTextReplacement("100")
+        tap("Salva modifiche")
+        saved { it.games[2].needs == mapOf("45x68" to 100) }
+        ui.onNodeWithText("Riservate per").assertExists()
+        ui.onNodeWithText("100").assertExists()
+        tap("Le case della follia"); ui.onNodeWithContentDescription("Elimina il gioco").performClick()
+        saved { it.games.size == 3 }
+        ui.onNodeWithText("Riservate per").assertExists()
+        tap("Ticket to Ride Europa")
+        ui.onNodeWithContentDescription("Imbustato: scala 100 sleeves").performClick()
+        saved { it.games.size == 2 && it.formats[2].stock == 130 }
+        shot("23-dopo-elimina")
+    }
+
+    @Test fun filtraIGiochiPerFormato() {
+        start(sample())
+        tab("Giochi"); tap("Filtra")
+        fun shown(name: String) = ui.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()
+        ui.onNodeWithContentDescription("45 × 68, 2 giochi").performClick()
+        ui.onNodeWithContentDescription("57,5 × 89, 1 gioco").performClick()
+        shot("26-filtro-giochi")
+        tap("Mostra 3 giochi")
+        ui.waitForIdle()
+        assertTrue(shown("Wingspan") && shown("Ticket to Ride Europa") && shown("Le case della follia") && !shown("Terraforming Mars"))
+        shot("27-giochi-filtrati")
+        ui.onNodeWithContentDescription("Togli il filtro 45 × 68").performClick()
+        assertTrue(shown("Wingspan") && !shown("Ticket to Ride Europa"))
+        tap("Filtra (1)"); tap("Togli i filtri"); tap("Mostra 4 giochi")
+        assertTrue(shown("Terraforming Mars") && shown("Filtra"))
+    }
+
+    @Test fun soglie() {
+        start(sample())
+        tab("Impostazioni")
+        shot("14-impostazioni")
+        field("Soglia generale").performTextReplacement("150")
+        saved { it.baseThreshold == 150 }
+        field("Soglia 70 × 120").performScrollTo().performTextReplacement("")
+        saved { it.formats.first { f -> f.id == "70x120" }.threshold == null }
+        field("Soglia 41 × 63").performScrollTo().performTextReplacement("20")
+        saved { it.formats[0].threshold == 20 }
+    }
+
+    @Test fun esportaEImporta() {
+        start(sample())
+        tab("Impostazioni"); tap("Esporta i dati")
+        shot("15-esporta")
+        ui.onNodeWithText(".csv", substring = true).assertExists()
+        tap("Excel")
+        ui.onNodeWithText(".xlsx", substring = true).assertExists()
+        ui.onNodeWithText("Salva il file").assertExists()
+        ui.onNodeWithText("Annulla").performClick()
+
+        val file = File(app.cacheDir, "prova.xlsx")
+        scenario!!.onActivity { it.model.export(Uri.fromFile(file), FileKind.EXCEL) }
+        saved { it.lastExport != null }
+
+        // Sul "nuovo cellulare" i dati sono diversi.
+        tab("Magazzino"); tap("70 × 70"); tap("Carica 1 pack (100 sleeves)")
+        saved { it.formats[12].stock == 200 }
+        scenario!!.onActivity { it.model.readImport(Uri.fromFile(file), "prova.xlsx") }
+        waitFor { ui.onAllNodesWithText("Sostituisci e importa").fetchSemanticsNodes().isNotEmpty() }
+        shot("16-importa")
+        tap("Sostituisci e importa")
+        saved { it.formats[12].stock == 100 && it.games.map { g -> g.name to g.needs } == sample().games.map { g -> g.name to g.needs } }
+
+        file.writeText("Formato\tBustine\n45 x 68\t12\n")
+        scenario!!.onActivity { it.model.readImport(Uri.fromFile(file), "tabella.csv") }
+        waitFor { ui.onAllNodesWithText("Aggiornerà solo", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("24-importa-tabella")
+        tap("Importa")
+        saved { it.formats[2].stock == 12 && it.games.size == 4 }
+
+        file.writeText("{\"altro\": 1}")
+        scenario!!.onActivity { it.model.readImport(Uri.fromFile(file), "prova.xlsx") }
+        waitFor { ui.onAllNodesWithText("I file JSON non si usano più: serve un file CSV o Excel.").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(4, store.read()!!.games.size)
+    }
+
+    @Test fun ripartendoRitrovaIDatiEConservaIlFileIlleggibile() {
+        start(sample())
+        scenario!!.close()
+        store.latest = null
+        start(null)
+        ui.onNodeWithText("1.793").assertIsDisplayed()
+        scenario!!.close()
+        File(app.filesDir, "imbusta.json").writeText("rotto")
+        store.latest = null
+        start(null)
+        ui.onNodeWithText("Inizia").assertExists()
+        assertEquals("rotto", File(app.filesDir, "imbusta-illeggibile.json").readText())
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun schermoPiccoloETestoGrande() {
+        val zeros = sample().setStock(mapOf("59x86" to 0, "70x70" to -40, "80x120" to 1250, "56x87" to -1250))
+        start(zeros)
+        shot("17-piccolo-dashboard")
+        tab("Giochi"); shot("18-piccolo-giochi")
+        tap("Aggiungi gioco"); shot("19-piccolo-nuovo")
+    }
+    @Test fun finiteENegative() {
+        start(sample().setStock(mapOf("59x86" to 0, "70x70" to -40, "80x120" to 1250)))
+        shot("20-finite-dashboard")
+        tab("Magazzino"); tap("59 × 86"); shot("21-finite-formato")
+    }
+
+    @Test fun icona() {
+        val icon = app.getDrawable(R.mipmap.ic_launcher)!!
+        val b = Bitmap.createBitmap(432, 432, Bitmap.Config.ARGB_8888)
+        icon.setBounds(0, 0, 432, 432)
+        icon.draw(android.graphics.Canvas(b))
+        assertTrue(icon is android.graphics.drawable.AdaptiveIconDrawable)
+        File("build/schermate").mkdirs()
+        File("build/schermate/00-icona.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}

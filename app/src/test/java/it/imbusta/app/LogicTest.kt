@@ -1,0 +1,164 @@
+package it.imbusta.app
+
+import it.imbusta.app.data.*
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Gli stessi dati di esempio dei mockup. */
+fun sample(): AppData {
+    val stock = mapOf(
+        "41x63" to 85, "43x65" to 140, "45x68" to 230, "50x75" to 110, "56x87" to 180, "57_5x89" to 250,
+        "59x86" to 120, "59x92" to 300, "61x112" to 100, "63_5x88" to 420, "63_5x88_perfect" to 200,
+        "65x100" to 110, "70x70" to 100, "70x120" to 65, "80x120" to 130,
+    )
+    val day = 86_400_000L
+    val dec1 = 1_796_083_200_000L // 1 dicembre 2026
+    return AppData(
+        games = listOf(
+            Game("g1", "Terraforming Mars", mapOf("63_5x88" to 233), dec1 + day),
+            Game("g2", "Wingspan", mapOf("57_5x89" to 212), dec1 + 8 * day),
+            Game("g3", "Ticket to Ride Europa", mapOf("45x68" to 156), dec1 + 13 * day),
+            Game("g4", "Le case della follia", mapOf("45x68" to 110, "63_5x88" to 36), dec1 + 19 * day),
+        ),
+    ).setStock(stock).setThreshold("70x120", 50)
+}
+
+class LogicTest {
+    private fun AppData.of(id: String) = status().first { it.id == id }
+
+    @Test fun totaliComeNeiMockup() {
+        val s = sample().status()
+        assertEquals(1793, s.sumOf { it.free })
+        assertEquals(747, s.sumOf { it.reserved })
+        assertEquals(2540, s.sumOf { it.stock })
+        assertEquals(listOf("41x63", "45x68", "57_5x89"), s.filter { it.needsAttention }.map { it.id })
+        assertEquals(1, s.sumOf { it.packsToBuy })
+    }
+
+    @Test fun livelliEPack() {
+        fun st(stock: Int, res: Int = 0) = FormatStatus(SleeveFormat("a", 1.0, 1.0, stock = stock), res, 100)
+        assertEquals(Level.OK, st(100).level)
+        assertEquals(Level.LOW, st(99).level)
+        assertEquals(Level.EMPTY, st(50, 50).level)
+        assertEquals(Level.MISSING, st(-1).level)
+        assertEquals(listOf(0, 1, 1, 1, 2, 2), listOf(1, 0, -1, -100, -101, -130).map { st(it).packsToBuy })
+        assertEquals(0f, st(-5, 10).reservedShare)
+        assertEquals(1f, st(10, 50).reservedShare)
+    }
+
+    @Test fun coperturaInOrdineDiInserimento() {
+        assertEquals(listOf(0, 0, 0, 36), sample().gameStatus().map { it.missing })
+        assertEquals(listOf(0, 0, 0, 1), sample().gameStatus().map { it.packsToBuy })
+    }
+
+    @Test fun imbustatoScalaEdElimina_poiSiAnnulla() {
+        val before = sample()
+        val after = before.removeGame("g2", used = true, swipeId = "s1")
+        assertEquals(38, after.of("57_5x89").stock)
+        assertEquals(38, after.of("57_5x89").free) // le libere non cambiano
+        assertEquals(3, after.games.size)
+        assertEquals(before, after.undoSwipe("s1"))
+    }
+
+    @Test fun eliminaLiberaLeSleevesSenzaScalare() {
+        val after = sample().removeGame("g1", used = false, swipeId = "s1")
+        assertEquals(420, after.of("63_5x88").stock)
+        assertEquals(384, after.of("63_5x88").free)
+        assertEquals(sample(), after.undoSwipe("s1"))
+    }
+
+    @Test fun annullareUnoSwipeVecchioNonPerdeLeModificheSuccessive() {
+        var d = sample().removeGame("g4", true, "s1").removeGame("g1", false, "s2").addPacks("45x68", 2)
+        d = d.undoSwipe("s1")
+        assertEquals(230 + 200, d.of("45x68").stock)
+        assertEquals(listOf("s2"), d.history.map { it.id })
+        d = d.undoSwipe("s2")
+        assertEquals(listOf("g1", "g2", "g3", "g4"), d.games.map { it.id })
+    }
+
+    @Test fun annullareInQualsiasiOrdineRimetteIGiochiInOrdine() {
+        val d = sample().removeGame("g2", true, "a").removeGame("g1", false, "b")
+        assertEquals(sample(), d.undoSwipe("a").undoSwipe("b"))
+        assertEquals(sample(), d.undoSwipe("b").undoSwipe("a"))
+    }
+
+    @Test fun imbustareConPocheSleevesVaInNegativo() {
+        val d = sample().removeGame("g3", true, "a").removeGame("g4", true, "b")
+        assertEquals(-36, d.of("45x68").stock)
+        assertEquals(1, d.of("45x68").packsToBuy)
+    }
+
+    @Test fun loStoricoTieneGliUltimiCinque() {
+        var d = AppData()
+        repeat(7) { d = d.saveGame(Game("g$it", "G$it", mapOf("41x63" to 1), 0)).removeGame("g$it", true, "s$it") }
+        assertEquals(listOf("s6", "s5", "s4", "s3", "s2"), d.history.map { it.id })
+        assertSame(d, d.undoSwipe("s0"))
+    }
+
+    @Test fun modificaMantienePostoEData() {
+        val d = sample()
+        val g = d.games[1].copy(name = "Wingspan Oceania")
+        assertEquals(1, d.saveGame(g).games.indexOf(g))
+        assertEquals(4, d.saveGame(g).games.size)
+    }
+
+    @Test fun ricerca() {
+        val d = sample()
+        val perfect = listOf("63_5x88", "63_5x88_perfect")
+        listOf("63,5x", "63.5", "63,5 × 88", "63.5 X 88").forEach { q ->
+            assertEquals(q, perfect, d.status().search(q).map { it.id })
+        }
+        assertEquals(listOf("63_5x88_perfect"), d.status().search("perfect").map { it.id })
+        assertEquals(15, d.status().search(" ").size)
+        fun games(q: String) = d.gameStatus().search(q, d.formats).map { it.game.id }
+        assertEquals(listOf("g2"), games("WING"))
+        assertEquals(listOf("g3", "g4"), games("45 x 68"))
+        assertEquals(listOf("g1", "g2", "g3", "g4"), games(""))
+        assertEquals(emptyList<String>(), games("zzz"))
+    }
+
+    @Test fun ordinamento() {
+        val g = sample().gameStatus()
+        fun ids(s: Sort) = g.sort(s).joinToString("") { it.game.id.drop(1) }
+        assertEquals("1234", ids(Sort()))
+        val byName = Sort().tap(SortKey.NAME)
+        assertEquals("4132", ids(byName))
+        assertEquals("2314", ids(byName.tap(SortKey.NAME)))
+        assertEquals("1234", ids(Sort().tap(SortKey.CARDS)))
+        assertEquals("4321", ids(Sort().tap(SortKey.ADDED)))
+    }
+
+    @Test fun avvisoSoloQuandoPeggiora() {
+        val d = sample()
+        assertEquals(listOf("43x65"), newlyLow(d, d.takeSleeves("43x65", 50)).map { it.id })
+        assertTrue(newlyLow(d, d.takeSleeves("41x63", 5)).isEmpty())
+        assertTrue(newlyLow(d, d.addPacks("41x63", 1)).isEmpty())
+        assertEquals(listOf("41x63"), newlyLow(d, d.takeSleeves("41x63", 85)).map { it.id })
+    }
+
+    @Test fun esportaEReimporta() {
+        val d = sample().removeGame("g2", true, "s1")
+        assertEquals(d, Backup.decode(Backup.encode(d)))
+    }
+
+    @Test fun rifiutaFileSbagliati() {
+        val good = Backup.encode(sample())
+        listOf(
+            "", "ciao", "[]", "{}", "{\"version\":1}", good.take(200),
+            good.replace("\"version\": 1", "\"version\": 99"),
+            good.replace("\"45x68\": 156", "\"boh\": 156"),
+            good.replace("\"45x68\": 156", "\"45x68\": -3"),
+        ).forEach { text ->
+            assertNotEquals(good, text)
+            assertThrows(text.take(30), BackupException::class.java) { Backup.decode(text) }
+        }
+    }
+
+    @Test fun nomi() {
+        val f = defaultFormats().associateBy { it.id }
+        assertEquals(15, f.size)
+        assertEquals("57,5 × 89", f["57_5x89"]!!.name)
+        assertEquals("63,5 × 88 Perfect Size", f["63_5x88_perfect"]!!.name)
+        assertEquals("Perfect", f["63_5x88_perfect"]!!.label)
+    }
+}

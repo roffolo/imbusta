@@ -1,0 +1,96 @@
+# Imbusta: contesto per Claude
+
+App Android che gestisce le sleeves (bustine per carte) dei giochi da tavolo. Presentazione, formato
+dei file e comandi sono nel [README](README.md); qui c'è ciò che serve per modificarla senza rompere
+regole o scelte già fatte.
+
+Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italiano.
+
+## Stato
+
+- Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
+- Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
+- App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
+
+## Regole del dominio
+
+- 15 formati fissi (`defaultFormats()` in `Model.kt`). Gli id (`57_5x89`, `63_5x88_perfect`) stanno
+  nei dati salvati: non cambiarli.
+- 1 pack = 100 sleeves (`PACK`).
+- `stock` = sleeves in casa, può essere negativo. `libere = stock − riservate`.
+- Le riservate sono la somma di ciò che serve ai giochi in elenco.
+- La soglia si confronta con le **libere**: quella del formato, altrimenti quella generale (100).
+- Livelli: `OK`, `LOW` (sotto soglia), `EMPTY` (libere = 0), `MISSING` (libere < 0). A zero o sotto si
+  propone sempre almeno 1 pack.
+- Le sleeves si assegnano ai giochi in ordine di inserimento (`gameStatus()`).
+- Imbustato scala lo stock; Elimina libera soltanto. Restano annullabili gli ultimi 5 swipe, in
+  qualsiasi ordine: annullando, il gioco torna al suo posto in base ad `addedAt`.
+- Limiti: `MAX_STOCK` 10.000, `MAX_NEED` 1.000, `MAX_PACKS` 50.
+
+## Codice
+
+Tutto in `app/src/main/java/it/imbusta/app/`.
+
+| File | Contenuto |
+|---|---|
+| `data/Model.kt` | dati e formati |
+| `data/Logic.kt` | tutte le regole, come funzioni pure su `AppData`; ricerca, filtri, ordinamento |
+| `data/Store.kt`, `Backup.kt` | salvataggio atomico in `imbusta.json`, solo interno |
+| `data/Transfer.kt` | esporta e importa CSV ed Excel, con errori per riga |
+| `data/Xlsx.kt` | lettura e scrittura minima di .xlsx, senza librerie |
+| `AppModel.kt` | stato, navigazione, azioni, messaggi con Annulla |
+| `ui/Kit.kt` | colori (`C`), testo, icone, bottoni, campi |
+| `ui/SleeveCard.kt` | la carta da gioco di un formato |
+| `ui/Screens.kt` | schermate |
+| `ui/App.kt` | struttura, barra in basso, fogli di esporta e importa |
+
+- Una regola nuova va in `Logic.kt` con un test, non nelle schermate.
+- Ogni modifica passa da `AppModel.update`, che salva e controlla gli avvisi.
+- `AppData.version` e i nomi dei campi serializzati servono a leggere i dati già sui telefoni: un campo
+  nuovo deve avere un valore predefinito.
+- Lo swipe (`GameRow`) muove la scheda con uno stato diretto e una sola animazione di rilascio. Prima
+  ogni movimento lanciava una coroutine e la scheda restava bloccata a metà: non tornare a quel modo.
+  Soglie: 72 dp, oppure 20 dp con un gesto veloce.
+- La versione release non è minimizzata (R8 spento): attivarlo richiede una prova su un telefono.
+
+## Scelte di design già approvate
+
+- Si scrive "sleeve" al singolare e "sleeves" al plurale, mai "bustina" o "bustine".
+- Formati come carte da gioco tutte della stessa misura, con meeple. Niente altezze diverse.
+- Rosso a zero e in negativo; a zero anche il bordo tratteggiato.
+- Nessun bottone "Carica pack" o "Scala" in dashboard: si apre il formato.
+- Magazzino: la legenda fa da filtro, più voci insieme (vale almeno una). Nessun ordinamento.
+- Giochi: ricerca, bottone "Filtra" per formato, ordinamento. Toccando il gioco lo si modifica; niente matita.
+- Swipe: a sinistra "Imbustato", a destra "Elimina", solo l'etichetta e l'icona, senza quantità. Sopra
+  l'elenco due miniature della scheda mostrano il gesto e cosa fa.
+- Modifica gioco: Imbustato ed Elimina sono due icone in alto a destra.
+- Aggiungi gioco: griglia dei 15 formati, non uno slider; niente "lib." né "quante?".
+- "Riservate per", nella scheda di un formato, apre il gioco.
+- Esporta e importa: solo CSV ed Excel, il JSON è stato tolto. I giochi sono sempre inclusi.
+
+L'aspetto segue la "proposta G" di un canvas di mockup privato: se serve, chiedi il link. Quando cambia
+l'interfaccia, chiedi se aggiornare anche i mockup.
+
+## Test
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+- `LogicTest`: regole. `TransferTest`: file. `AppTest`: schermate e gesti con Compose su Robolectric.
+- `AppTest` salva le schermate in `app/build/schermate/`: guardale dopo ogni modifica visiva, comprese
+  quelle "piccolo" (360 dp, testo al 150%). Sfondo nero dietro i fogli dal basso: è normale nei test.
+- `docs/` contiene le schermate del README: aggiornale se l'interfaccia cambia molto.
+- Se Maven Central risponde 429, usa un mirror nel proprio `~/.gradle/init.gradle.kts`, non nel progetto.
+
+## Rilascio
+
+- `assembleRelease` firma con `imbusta.jks` e `keystore.properties`, esclusi da git. Non pubblicarli mai:
+  il repository è pubblico. Il proprietario ne conserva una copia (`Imbusta-chiave-firma.zip`).
+- Serve sempre la stessa chiave, altrimenti l'app non si aggiorna e per reinstallarla si perdono i dati.
+  Non crearne una nuova: se manca, chiedila. SHA-256 del certificato:
+  `eecedb8f48bb74ccb943e62627b18243953afc26127113fbd5e14e2b8b1f94b2`
+- Verifica con `apksigner verify --print-certs` prima di consegnare.
+- L'APK da scaricare sta in `apk/Imbusta-<versione>.apk`: a ogni versione sostituisci il file e aggiorna il
+  link e il numero nel README.
+- Nei test e nei documenti usa dati inventati, non il magazzino reale di qualcuno.

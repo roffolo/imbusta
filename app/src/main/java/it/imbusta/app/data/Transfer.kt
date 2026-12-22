@@ -1,0 +1,263 @@
+package it.imbusta.app.data
+
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.util.UUID
+
+class TransferException(message: String) : Exception(message)
+
+enum class FileKind(val label: String, val extension: String, val mime: String) {
+    CSV("CSV", "csv", "text/csv"),
+    EXCEL("Excel", "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+}
+
+/**
+ * Quello che si è letto da un file. [games] null = il file ha solo quantità, quindi giochi e soglie
+ * di questo telefono non si toccano.
+ */
+data class Imported(
+    val stock: Map<String, Int>,
+    val thresholds: Map<String, Int?> = emptyMap(),
+    val baseThreshold: Int? = null,
+    val games: List<Game>? = null,
+) {
+    fun applyTo(data: AppData): AppData {
+        val next = data.setStock(stock).let { d ->
+            d.copy(
+                formats = d.formats.map { if (it.id in thresholds) it.copy(threshold = thresholds[it.id]) else it },
+                baseThreshold = baseThreshold ?: d.baseThreshold,
+            )
+        }
+        // Gli swipe annullabili si riferiscono ai giochi di prima: con giochi nuovi non valgono più.
+        return if (games == null) next else next.copy(games = games, history = emptyList())
+    }
+}
+
+/**
+ * Esporta e importa tutto in una sola tabella, uguale per CSV ed Excel:
+ * una riga per formato, una per ogni formato usato da un gioco, una per la soglia generale.
+ */
+object Transfer {
+    private const val TYPE = "Tipo"
+    private const val NAME = "Nome"
+    private const val FORMAT = "Formato"
+    private const val COUNT = "Sleeves"
+    private const val LIMIT = "Soglia"
+    private const val ADDED = "Inserito"
+
+    private const val ROW_FORMAT = "Magazzino"
+    private const val ROW_GAME = "Gioco"
+    private const val ROW_BASE = "Soglia generale"
+
+    private val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
+    fun encode(data: AppData, kind: FileKind, zone: ZoneId = ZoneId.systemDefault()): ByteArray {
+        val rows = buildList<List<Any?>> {
+            add(listOf(TYPE, NAME, FORMAT, COUNT, LIMIT, ADDED))
+            data.formats.forEach { add(listOf(ROW_FORMAT, null, sizeText(it), it.stock, it.threshold, null)) }
+            data.games.forEach { g ->
+                val added = stamp.format(Instant.ofEpochMilli(g.addedAt).atZone(zone))
+                data.formats.forEach { f -> g.needs[f.id]?.let { add(listOf(ROW_GAME, g.name, sizeText(f), it, null, added)) } }
+            }
+            add(listOf(ROW_BASE, null, null, null, data.baseThreshold, null))
+        }
+        return when (kind) {
+            FileKind.CSV -> Csv.write(rows)
+            FileKind.EXCEL -> Xlsx.write(rows)
+        }
+    }
+
+    private fun sizeText(f: SleeveFormat) = f.name.replace('×', 'x')
+
+    fun decode(bytes: ByteArray, formats: List<SleeveFormat>, zone: ZoneId = ZoneId.systemDefault(), now: Long = System.currentTimeMillis()): Imported {
+        fun starts(vararg b: Int) = bytes.size >= b.size && b.indices.all { bytes[it] == b[it].toByte() }
+        val rows = when {
+            starts(0x50, 0x4B) -> Xlsx.read(bytes)
+            starts(0xD0, 0xCF, 0x11, 0xE0) -> throw TransferException("Questo è un vecchio file .xls: aprilo in Excel e salvalo come .xlsx o CSV.")
+            else -> {
+                val text = decodeText(bytes)
+                if (text.trimStart().startsWith("{")) throw TransferException("I file JSON non si usano più: serve un file CSV o Excel.")
+                Csv.read(text)
+            }
+        }
+        return Reader(formats, zone, now).read(rows)
+    }
+
+    /** Excel in italiano salva i CSV in Windows-1252, quasi tutti gli altri programmi in UTF-8. */
+    private fun decodeText(bytes: ByteArray): String {
+        val text = when {
+            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> String(bytes, Charsets.UTF_16LE)
+            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> String(bytes, Charsets.UTF_16BE)
+            else -> try {
+                Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+            } catch (_: CharacterCodingException) {
+                String(bytes, charset("windows-1252"))
+            }
+        }
+        return text.removePrefix("\uFEFF")
+    }
+
+    private class Reader(private val formats: List<SleeveFormat>, private val zone: ZoneId, private val now: Long) {
+        private val sizePattern = Regex("""^(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)(.*)$""", RegexOption.IGNORE_CASE)
+
+        fun read(rows: List<List<String>>): Imported {
+            val filled = rows.mapIndexed { i, cells -> i + 1 to cells.map(String::trim) }.filter { (_, c) -> c.any(String::isNotEmpty) }
+            if (filled.isEmpty()) throw TransferException("Il file è vuoto.")
+
+            val headerAt = filled.indexOfFirst { (_, c) -> column(c, FORMAT) >= 0 && column(c, COUNT, "Sleeve", "Bustine", "Quantità", "Quantita") >= 0 }
+            val header = if (headerAt >= 0) filled[headerAt].second else {
+                // Va bene anche una tabella senza intestazione: formato e quantità nelle prime due colonne.
+                if (format(filled[0].second[0]) == null) {
+                    throw TransferException("Non trovo le colonne Formato e Sleeves nel file.")
+                }
+                listOf(FORMAT, COUNT)
+            }
+            val type = column(header, TYPE)
+            val name = column(header, NAME)
+            val size = column(header, FORMAT)
+            val count = column(header, COUNT, "Sleeve", "Bustine", "Quantità", "Quantita")
+            val limit = column(header, LIMIT)
+            val added = column(header, ADDED)
+
+            val stock = LinkedHashMap<String, Int>()
+            val limits = LinkedHashMap<String, Int?>()
+            val games = ArrayList<Game>()
+            var gameKey: Pair<String, String>? = null
+            var base: Int? = null
+
+            filled.drop(headerAt + 1).forEach { (line, cells) ->
+                fun cell(i: Int) = cells.getOrElse(i) { "" }
+                fun fail(why: String): Nothing = throw TransferException("Riga $line: $why")
+                fun known(): String {
+                    val text = cell(size)
+                    return format(text)?.id ?: fail(if (text.isEmpty()) "manca il formato." else "il formato \"${text.take(30)}\" non esiste in Imbusta.")
+                }
+                fun int(i: Int, range: IntRange, what: String): Int {
+                    val text = cell(i)
+                    val n = number(text) ?: fail(if (text.isEmpty()) "manca $what." else "\"${text.take(30)}\" non è un numero valido per $what.")
+                    if (n !in range) fail("$what deve essere tra ${range.first} e ${range.last}.")
+                    return n
+                }
+                when (cell(type).lowercase()) {
+                    "", ROW_FORMAT.lowercase() -> {
+                        val id = known()
+                        if (id in stock) fail("il formato ${cell(size)} compare due volte.")
+                        stock[id] = int(count, -MAX_STOCK..MAX_STOCK, "il numero di sleeves")
+                        if (type >= 0 && limit >= 0) limits[id] = if (cell(limit).isEmpty()) null else int(limit, 0..MAX_STOCK, "la soglia")
+                    }
+                    ROW_GAME.lowercase() -> {
+                        val title = cell(name).take(80)
+                        if (title.isEmpty()) fail("manca il nome del gioco.")
+                        val id = known()
+                        val need = int(count, 1..MAX_NEED, "il numero di sleeves")
+                        val key = title to cell(added)
+                        val last = games.lastOrNull()
+                        // Righe di seguito con lo stesso nome e la stessa data sono un solo gioco.
+                        if (last != null && key == gameKey && id !in last.needs) {
+                            games[games.lastIndex] = last.copy(needs = last.needs + (id to need))
+                        } else {
+                            val time = if (cell(added).isEmpty()) now else date(cell(added)) ?: fail("la data \"${cell(added).take(30)}\" non è valida.")
+                            games += Game(UUID.randomUUID().toString(), title, mapOf(id to need), time)
+                        }
+                        gameKey = key
+                    }
+                    ROW_BASE.lowercase() -> base = int(limit, 0..MAX_STOCK, "la soglia generale")
+                    else -> fail("il tipo \"${cell(type).take(30)}\" non esiste.")
+                }
+            }
+            if (stock.isEmpty() && games.isEmpty()) throw TransferException("Il file non contiene righe da importare.")
+            return Imported(stock, limits, base, if (type >= 0) games else null)
+        }
+
+        private fun column(header: List<String>, vararg names: String) = header.indexOfFirst { h -> names.any { it.equals(h, ignoreCase = true) } }
+
+        private fun format(text: String): SleeveFormat? {
+            val (w, h, rest) = sizePattern.find(text.trim())?.destructured ?: return null
+            val perfect = rest.contains("perfect", ignoreCase = true)
+            return formats.firstOrNull {
+                it.width == w.replace(',', '.').toDouble() && it.height == h.replace(',', '.').toDouble() && it.perfect == perfect
+            }
+        }
+
+        private fun number(text: String): Int? {
+            val clean = text.replace('−', '-').filterNot { it.isWhitespace() || it == '\u00A0' }
+            val plain = if (Regex("""-?\d{1,3}(\.\d{3})+""").matches(clean)) clean.replace(".", "") else clean.replace(',', '.')
+            val value = plain.toDoubleOrNull() ?: return null
+            return if (value % 1.0 == 0.0 && value in -1e9..1e9) value.toInt() else null
+        }
+
+        /** Riconosce anche le date riscritte da Excel, come testo italiano o come numero di giorni. */
+        private fun date(text: String): Long? {
+            text.replace(',', '.').toDoubleOrNull()?.let { days ->
+                if (days !in 1.0..100_000.0) return null
+                val start = LocalDate.of(1899, 12, 30).atStartOfDay()
+                return start.plusSeconds(Math.round(days * 86_400)).atZone(zone).toInstant().toEpochMilli()
+            }
+            for (pattern in listOf("yyyy-MM-dd H:mm:ss", "yyyy-MM-dd H:mm", "d/M/yyyy H:mm:ss", "d/M/yyyy H:mm")) try {
+                return LocalDateTime.parse(text, DateTimeFormatter.ofPattern(pattern)).atZone(zone).toInstant().toEpochMilli()
+            } catch (_: DateTimeParseException) {
+            }
+            for (pattern in listOf("yyyy-MM-dd", "d/M/yyyy")) try {
+                return LocalDate.parse(text, DateTimeFormatter.ofPattern(pattern)).atStartOfDay(zone).toInstant().toEpochMilli()
+            } catch (_: DateTimeParseException) {
+            }
+            return null
+        }
+    }
+}
+
+internal object Csv {
+    /** Punto e virgola e BOM: così Excel in italiano lo apre già diviso in colonne. */
+    fun write(rows: List<List<Any?>>): ByteArray = rows.joinToString("\r\n", "\uFEFF", "\r\n") { row ->
+        row.joinToString(";") { cell ->
+            val text = cell?.toString() ?: ""
+            if (text.any { it in ";,\"\r\n\t" }) "\"" + text.replace("\"", "\"\"") + "\"" else text
+        }
+    }.encodeToByteArray()
+
+    fun read(source: String): List<List<String>> {
+        var text = source
+        var separator: Char? = null
+        Regex("""^sep=(.)\r?\n""", RegexOption.IGNORE_CASE).find(text)?.let {
+            separator = it.groupValues[1][0]
+            text = text.substring(it.range.last + 1)
+        }
+        val sep = separator ?: guess(text)
+        val rows = ArrayList<List<String>>()
+        var row = ArrayList<String>()
+        val cell = StringBuilder()
+        var quoted = false
+        var i = 0
+        fun endCell() { row.add(cell.toString()); cell.clear() }
+        while (i < text.length) {
+            val c = text[i]
+            when {
+                quoted && c == '"' && text.getOrNull(i + 1) == '"' -> { cell.append('"'); i++ }
+                quoted && c == '"' -> quoted = false
+                quoted -> cell.append(c)
+                c == '"' && cell.isBlank() -> { cell.clear(); quoted = true }
+                c == sep -> endCell()
+                c == '\n' || c == '\r' -> {
+                    if (c == '\r' && text.getOrNull(i + 1) == '\n') i++
+                    endCell(); rows.add(row); row = ArrayList()
+                }
+                else -> cell.append(c)
+            }
+            i++
+        }
+        if (cell.isNotEmpty() || row.isNotEmpty()) { endCell(); rows.add(row) }
+        return rows
+    }
+
+    /** Il separatore è il primo, in quest'ordine, che compare nella prima riga scritta. */
+    private fun guess(text: String): Char {
+        val first = text.lineSequence().firstOrNull { it.isNotBlank() } ?: ""
+        return listOf('\t', ';', ',').firstOrNull { it in first } ?: ';'
+    }
+}

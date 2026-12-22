@@ -1,0 +1,91 @@
+# Imbusta
+
+App Android per chi imbusta le carte dei giochi da tavolo. Tiene il conto delle sleeves in casa,
+formato per formato, le riserva ai giochi ancora da imbustare e dice quanti pack comprare.
+
+Funziona senza rete e senza account.
+
+**[Scarica Imbusta 1.4 (APK)](https://github.com/roffolo/imbusta/raw/main/apk/Imbusta-1.4.apk)**
+
+| Dashboard | Magazzino | Giochi | Modifica gioco |
+|---|---|---|---|
+| ![Dashboard](docs/dashboard.png) | ![Magazzino](docs/magazzino.png) | ![Giochi](docs/giochi.png) | ![Modifica gioco](docs/modifica-gioco.png) |
+
+## Cosa fa
+
+- **Dashboard:** i 15 formati come piccole carte da gioco. Il verde è la parte libera, il giallo
+  quella riservata. La carta diventa arancione sotto soglia e rossa a zero o in negativo, con il
+  numero di pack da comprare.
+- **Magazzino:** ricerca e filtri (libere, riservate, da comprare) che si possono combinare. Dalla
+  scheda di un formato si caricano pack, si scalano sleeves anche senza un gioco e si corregge lo stock.
+- **Giochi:** l'elenco dei giochi da imbustare, con ricerca, ordinamento e filtro per formato.
+  - Scorri a sinistra, **Imbustato**: toglie il gioco e scala le sleeves.
+  - Scorri a destra, **Elimina**: toglie il gioco e libera le sleeves senza scalarle.
+  - Gli ultimi 5 swipe si possono annullare.
+- **Soglie:** una generale e, se serve, una per formato, con avviso sul telefono facoltativo.
+- **Cambio cellulare:** esporta e importa quantità, giochi e soglie in CSV o Excel.
+
+## Installazione
+
+Serve Android 8.0 o successivo.
+
+1. Scarica l'APK dal telefono con il link qui sopra e aprilo.
+2. Se Android lo chiede, consenti l'installazione da questa origine.
+
+Per aggiornare, installa la versione nuova sopra quella che hai: i dati restano.
+
+## Importare un magazzino
+
+Basta una tabella CSV o Excel con formato e quantità:
+
+```csv
+Formato;Sleeves
+45 x 68;120
+57,5 x 89;300
+63,5 x 88 Perfect Size;60
+```
+
+Una tabella così aggiorna solo le quantità dei formati elencati. Un file esportato dall'app
+sostituisce invece quantità, giochi e soglie:
+
+```csv
+Tipo;Nome;Formato;Sleeves;Soglia;Inserito
+Magazzino;;57,5 x 89;300;50;
+Gioco;Wingspan;57,5 x 89;212;;2026-12-09 10:30:00
+Soglia generale;;;;100;
+```
+
+Formati riconosciuti: 41x63, 43x65, 45x68, 50x75, 56x87, 57,5x89, 59x86, 59x92, 61x112, 63,5x88,
+63,5x88 Perfect Size, 65x100, 70x70, 70x120, 80x120.
+
+## Sviluppo
+
+Kotlin e Jetpack Compose. Servono un JDK 17 o successivo e l'SDK Android 36, indicato in
+`local.properties` (`sdk.dir=...`) o in `ANDROID_HOME`.
+
+Test, che girano senza telefono né emulatore:
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+APK di prova:
+
+```bash
+./gradlew assembleDebug
+```
+
+APK firmato, in `app/build/outputs/apk/release/`:
+
+```bash
+./gradlew assembleRelease
+```
+
+Per firmare servono, nella cartella principale, la chiave e un file `keystore.properties` con
+`storeFile`, `storePassword`, `keyAlias` e `keyPassword`. Entrambi sono esclusi dal repository.
+
+Regole dell'app, struttura del codice e scelte di design sono in [CLAUDE.md](CLAUDE.md).
+
+## Licenze
+
+Il carattere Archivo è distribuito con licenza [SIL OFL](licenses/Archivo-OFL.txt).

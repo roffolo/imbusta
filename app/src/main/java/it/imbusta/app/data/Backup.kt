@@ -1,0 +1,39 @@
+package it.imbusta.app.data
+
+import kotlinx.serialization.json.Json
+
+class BackupException(message: String) : Exception(message)
+
+/** Lo stesso formato serve per il salvataggio sul telefono e per il file da esportare. */
+object Backup {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }
+
+    fun encode(data: AppData): String = json.encodeToString(AppData.serializer(), data)
+
+    fun decode(text: String): AppData {
+        // "formats" ha un valore predefinito: senza questo controllo un JSON qualsiasi passerebbe.
+        val data = try {
+            val root = json.parseToJsonElement(text)
+            if (root !is kotlinx.serialization.json.JsonObject || "formats" !in root || "version" !in root) {
+                throw BackupException("Questo file non è un'esportazione di Imbusta.")
+            }
+            json.decodeFromJsonElement(AppData.serializer(), root)
+        } catch (e: IllegalArgumentException) { // comprende SerializationException
+            throw BackupException("Questo file non è un'esportazione di Imbusta.")
+        }
+        if (data.version > AppData.VERSION) {
+            throw BackupException("Il file viene da una versione più recente di Imbusta. Aggiorna l'app e riprova.")
+        }
+        val ids = data.formats.map { it.id }.toSet()
+        val allGames = data.games + data.history.map { it.game }
+        val valid = ids.isNotEmpty() && ids.size == data.formats.size &&
+            data.formats.all { f ->
+                f.width > 0 && f.height > 0 && f.stock in -MAX_STOCK..MAX_STOCK && (f.threshold ?: 0) in 0..MAX_STOCK
+            } &&
+            data.baseThreshold in 0..MAX_STOCK &&
+            data.games.map { it.id }.toSet().size == data.games.size &&
+            allGames.all { g -> g.name.isNotBlank() && g.needs.all { (id, n) -> id in ids && n in 1..MAX_NEED } }
+        if (!valid) throw BackupException("Il file è danneggiato: i dati non sono coerenti.")
+        return data
+    }
+}

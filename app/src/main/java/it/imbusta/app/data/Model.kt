@@ -1,0 +1,82 @@
+package it.imbusta.app.data
+
+import kotlinx.serialization.Serializable
+
+const val PACK = 100
+const val MAX_STOCK = 10_000
+const val MAX_NEED = 1_000
+const val MAX_PACKS = 50
+const val MAX_HISTORY = 5
+
+/** Un formato di sleeves. [stock] sono le sleeves in casa e può andare sotto zero. */
+@Serializable
+data class SleeveFormat(
+    val id: String,
+    val width: Double,
+    val height: Double,
+    val perfect: Boolean = false,
+    val stock: Int = 0,
+    /** Soglia propria; null = vale quella generale. */
+    val threshold: Int? = null,
+) {
+    /** "63,5×88" */
+    val short: String get() = "${mm(width)}×${mm(height)}"
+
+    /** Etichetta per le carte piccole. */
+    val label: String get() = if (perfect) "Perfect" else short
+
+    /** "63,5 × 88 Perfect Size" */
+    val name: String get() = "${mm(width)} × ${mm(height)}" + if (perfect) " Perfect Size" else ""
+
+    private fun mm(v: Double) =
+        if (v % 1.0 == 0.0) v.toInt().toString() else v.toString().replace('.', ',')
+}
+
+/** Un gioco da imbustare con le sleeves riservate per formato (id formato -> quantità). */
+@Serializable
+data class Game(
+    val id: String,
+    val name: String,
+    val needs: Map<String, Int>,
+    val addedAt: Long,
+) {
+    val total: Int get() = needs.values.sum()
+}
+
+/** Uno swipe fatto, con quanto serve per annullarlo. */
+@Serializable
+data class SwipeEntry(val id: String, val game: Game, val used: Boolean)
+
+@Serializable
+data class AppData(
+    val version: Int = VERSION,
+    val formats: List<SleeveFormat> = defaultFormats(),
+    /** In ordine di inserimento: è anche la priorità con cui si assegnano le sleeves. */
+    val games: List<Game> = emptyList(),
+    val baseThreshold: Int = 100,
+    val notify: Boolean = false,
+    val history: List<SwipeEntry> = emptyList(),
+    val lastExport: Long? = null,
+) {
+    companion object {
+        const val VERSION = 1
+    }
+}
+
+fun defaultFormats(): List<SleeveFormat> = listOf(
+    SleeveFormat("41x63", 41.0, 63.0),
+    SleeveFormat("43x65", 43.0, 65.0),
+    SleeveFormat("45x68", 45.0, 68.0),
+    SleeveFormat("50x75", 50.0, 75.0),
+    SleeveFormat("56x87", 56.0, 87.0),
+    SleeveFormat("57_5x89", 57.5, 89.0),
+    SleeveFormat("59x86", 59.0, 86.0),
+    SleeveFormat("59x92", 59.0, 92.0),
+    SleeveFormat("61x112", 61.0, 112.0),
+    SleeveFormat("63_5x88", 63.5, 88.0),
+    SleeveFormat("63_5x88_perfect", 63.5, 88.0, perfect = true),
+    SleeveFormat("65x100", 65.0, 100.0),
+    SleeveFormat("70x70", 70.0, 70.0),
+    SleeveFormat("70x120", 70.0, 120.0),
+    SleeveFormat("80x120", 80.0, 120.0),
+)
