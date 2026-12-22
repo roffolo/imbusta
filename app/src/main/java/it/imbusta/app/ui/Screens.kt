@@ -95,6 +95,8 @@ private fun CardGrid(list: List<FormatStatus>, open: (String) -> Unit) = BoxWith
                         onClick { open(s.id); true }
                     })
                 }
+                // Nell'ultima riga le carte restano sotto quelle sopra.
+                repeat(5 - row.size) { Spacer(Modifier.width(width)) }
             }
         }
     }

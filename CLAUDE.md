@@ -19,7 +19,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 
 ## Regole del dominio
 
-- 16 formati di base (`defaultFormats()` in `Model.kt`). Gli id (`57_5x89`, `63_5x88_perfect`) stanno
+- 18 formati di base (`defaultFormats()` in `Model.kt`). Gli id (`57_5x89`, `63_5x88_perfect`) stanno
   nei dati salvati: non cambiarli. Un formato di base nuovo va in fondo: `Backup.decode` lo aggiunge a chi ha già
   l'app, ma non riporta quelli eliminati (`AppData.offered` ricorda quali sono già stati proposti).
 - Tutti i formati si creano, modificano ed eliminano, anche quelli di base; l'ultimo rimasto no. Due formati
@@ -32,6 +32,8 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   avvisi). In CSV sono due file, in Excel due fogli. Un'opzione nuova va aggiunta a `Options` e `optionRows`.
 - Le esportazioni fino alla 1.4.4 hanno le soglie nella tabella del magazzino e si devono poter importare ancora:
   `app/src/test/resources/esportazione-1.4.4.csv` è un file vero di allora, non rigenerarlo.
+- Importando un'esportazione, un formato vuoto che il file non elenca sparisce perché era stato eliminato. Quelli di
+  `laterFormats` (dal 17° in poi) no, a meno che il file li segni come "Eliminato": le versioni prima non li avevano.
 - Una tabella scritta a mano (senza colonna Tipo) aggiorna solo le quantità e non crea formati.
 - Avvisi importati come accesi ma senza permesso di Android: restano spenti e si chiede il permesso.
 - 1 pack = 100 sleeves (`PACK`); ogni marca ha la sua misura (`Brand.pack`).

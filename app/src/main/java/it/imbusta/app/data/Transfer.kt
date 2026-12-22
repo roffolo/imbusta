@@ -85,6 +85,8 @@ data class Imported(
     val created: List<SleeveFormat> = emptyList(),
     val custom: Boolean? = null,
     val complete: Boolean = false,
+    /** Formati di [laterFormats] che chi ha esportato aveva eliminato. */
+    val removed: Set<String> = emptySet(),
 ) {
     val formatIds: Set<String> get() = stock.keys + brands.keys + created.map { it.id }
 
@@ -113,7 +115,7 @@ data class Imported(
     /** I formati vuoti che un'esportazione non contiene erano stati eliminati: spariscono anche qui. */
     private fun kept(formats: List<SleeveFormat>) =
         if (!complete || formatIds.isEmpty()) formats
-        else formats.filter { it.id in formatIds || it.stock != 0 || it.brands.isNotEmpty() }
+        else formats.filter { it.id in formatIds || (it.id in laterFormats && it.id !in removed) || it.stock != 0 || it.brands.isNotEmpty() }
 }
 
 /**
@@ -135,6 +137,7 @@ object Transfer {
 
     private const val ROW_FORMAT = "Magazzino"
     private const val ROW_GAME = "Gioco"
+    private const val ROW_REMOVED = "Eliminato"
     private const val ROW_BASE = "Soglia generale"
 
     private const val OPTION = "Opzione"
@@ -171,6 +174,7 @@ object Transfer {
             row(ROW_FORMAT, null, sizeText(f), f.stock, null)
             f.brands.forEach { row(ROW_FORMAT, null, sizeText(f), it.stock, null, brand = it, pack = it.pack) }
         }
+        data.missingDefaults().filter { it.id in laterFormats }.forEach { row(ROW_REMOVED, null, sizeText(it), null, null) }
         data.games.forEach { g ->
             val added = stamp.format(Instant.ofEpochMilli(g.addedAt).atZone(zone))
             data.formats.forEach { f ->
@@ -310,6 +314,7 @@ object Transfer {
             val games = ArrayList<Game>()
             val brands = LinkedHashMap<String, MutableList<Brand>>()
             val counted = HashSet<String>()
+            val removed = HashSet<String>()
             var gameKey: Pair<String, String>? = null
             var base: Int? = null
             var custom: Boolean? = null
@@ -374,6 +379,7 @@ object Transfer {
                         }
                         gameKey = key
                     }
+                    ROW_REMOVED.lowercase() -> format(cell(size))?.let { removed += it.id }
                     ROW_BASE.lowercase() -> {
                         base = int(limit, 0..MAX_STOCK, "la soglia generale")
                         custom = when (cell(name).lowercase()) {
@@ -386,7 +392,7 @@ object Transfer {
                 }
             }
             if (stock.isEmpty() && brands.isEmpty() && games.isEmpty()) throw TransferException("Il file non contiene righe da importare.")
-            return Imported(stock, limits, base, if (type >= 0) games else null, brands, created, custom, complete = type >= 0 && (limit < 0 || custom != null))
+            return Imported(stock, limits, base, if (type >= 0) games else null, brands, created, custom, complete = type >= 0 && (limit < 0 || custom != null), removed = removed)
         }
 
         private fun format(text: String) = parse(text)?.let(formats::matching)

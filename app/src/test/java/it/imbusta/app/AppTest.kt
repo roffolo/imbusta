@@ -78,7 +78,7 @@ class AppTest {
 
     @Test fun dashboardEMagazzino() {
         start(sample())
-        ui.onNodeWithText("1.893").assertIsDisplayed()
+        ui.onNodeWithText("2.093").assertIsDisplayed()
         ui.onNodeWithText("3 formati sotto soglia").assertExists()
         shot("03-dashboard")
         tab("Magazzino")
@@ -328,7 +328,7 @@ class AppTest {
         ui.onNodeWithText("imbusta-opzioni-", substring = true).assertExists()
         tap("Excel")
         ui.onNodeWithText(".xlsx", substring = true).assertExists()
-        assertTrue(shown("16 formati e 4 giochi") && shown("Foglio \"Opzioni\""))
+        assertTrue(shown("18 formati e 4 giochi") && shown("Foglio \"Opzioni\""))
         shot("69-esporta-excel")
         ui.onNodeWithText("Salva il file").assertExists()
         ui.onNodeWithText("Annulla").performClick()
@@ -436,7 +436,7 @@ class AppTest {
         scenario!!.close()
         store.latest = null
         start(null)
-        ui.onNodeWithText("1.893").assertIsDisplayed()
+        ui.onNodeWithText("2.093").assertIsDisplayed()
         scenario!!.close()
         File(app.filesDir, "imbusta.json").writeText("rotto")
         store.latest = null
@@ -597,14 +597,14 @@ class AppTest {
         assertTrue(shown("Hai già 63,5 × 88. Per crearne un altro della stessa misura dagli un nome."))
         shot("55-formato-esiste")
         tap("Crea formato")
-        assertEquals(16, store.read()!!.formats.size)
+        assertEquals(18, store.read()!!.formats.size)
         field("Larghezza in millimetri").performTextReplacement("126")
         field("Altezza in millimetri").performTextReplacement("88")
         field("Nome del formato").performTextInput("Tarocchi")
         field("Sleeves in casa").performScrollTo().performTextInput("50")
         shot("56-formato-compilato")
         tap("Crea formato")
-        val made = saved { it.formats.size == 17 }.formats.last()
+        val made = saved { it.formats.size == 19 }.formats.last()
         assertEquals(listOf("88 × 126 Tarocchi", 50), listOf(made.name, made.stock))
         ui.waitForIdle()
         shot("57-formato-creato")
@@ -624,9 +624,9 @@ class AppTest {
         field("Larghezza in millimetri").performTextInput("30")
         field("Altezza in millimetri").performTextInput("30")
         tap("Crea formato")
-        saved { it.formats.size == 18 }
+        saved { it.formats.size == 20 }
         ui.onNodeWithText("Annulla").performClick()
-        saved { it.formats.size == 17 }
+        saved { it.formats.size == 19 }
         ui.waitForIdle()
         assertTrue(shown("Cerca un formato"))
     }
@@ -650,7 +650,7 @@ class AppTest {
         tap("Ripristina i formati di base")
         saved { it.formats[2].id == "45x68" && it.formats[2].stock == 0 }
         ui.waitForIdle()
-        assertTrue(shown("Ci sono tutti e 16") && shown("45 × 68 ripristinato"))
+        assertTrue(shown("Ci sono tutti e 18") && shown("45 × 68 ripristinato"))
         shot("62-ripristinato")
     }
 
@@ -666,7 +666,7 @@ class AppTest {
         ui.waitForIdle()
         assertTrue(shown("50 × 100 creato") && shown("Arkham Horror"))
         ui.onNodeWithText("Annulla").performClick()
-        saved { it.formats.size == 16 }
+        saved { it.formats.size == 18 }
         ui.waitForIdle()
         assertFalse(shown("Quante ne servono?"))
         icon("Crea un nuovo formato")

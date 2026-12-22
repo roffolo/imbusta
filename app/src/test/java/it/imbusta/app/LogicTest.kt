@@ -9,7 +9,7 @@ fun sample(): AppData {
     val stock = mapOf(
         "41x63" to 85, "43x65" to 140, "45x68" to 230, "50x75" to 110, "56x87" to 180, "57_5x89" to 250,
         "59x86" to 120, "59x92" to 300, "61x112" to 100, "63_5x88" to 420, "63_5x88_perfect" to 200,
-        "65x100" to 110, "70x70" to 100, "70x120" to 65, "80x120" to 130, "92x146" to 100,
+        "65x100" to 110, "70x70" to 100, "70x120" to 65, "80x120" to 130, "92x146" to 100, "54x80" to 100, "75x105" to 100,
     )
     val day = 86_400_000L
     val dec1 = 1_796_083_200_000L // 1 dicembre 2026
@@ -34,9 +34,9 @@ class LogicTest {
 
     @Test fun totaliComeNeiMockup() {
         val s = sample().status()
-        assertEquals(1893, s.sumOf { it.free })
+        assertEquals(2093, s.sumOf { it.free })
         assertEquals(747, s.sumOf { it.reserved })
-        assertEquals(2640, s.sumOf { it.stock })
+        assertEquals(2840, s.sumOf { it.stock })
         assertEquals(listOf("41x63", "45x68", "57_5x89"), s.filter { it.needsAttention }.map { it.id })
         assertEquals(1, s.sumOf { it.packsToBuy })
     }
@@ -115,7 +115,7 @@ class LogicTest {
             assertEquals(q, perfect, d.status().search(q).map { it.id })
         }
         assertEquals(listOf("63_5x88_perfect"), d.status().search("perfect").map { it.id })
-        assertEquals(16, d.status().search(" ").size)
+        assertEquals(18, d.status().search(" ").size)
         fun games(q: String) = d.gameStatus().search(q, d.formats).map { it.game.id }
         assertEquals(listOf("g2"), games("WING"))
         assertEquals(listOf("g3", "g4"), games("45 x 68"))
@@ -162,7 +162,7 @@ class LogicTest {
 
     @Test fun nomi() {
         val f = defaultFormats().associateBy { it.id }
-        assertEquals(16, f.size)
+        assertEquals(18, f.size)
         assertEquals("57,5 × 89", f["57_5x89"]!!.name)
         assertEquals("63,5 × 88 Perfect Size", f["63_5x88_perfect"]!!.name)
         assertEquals("Perfect", defaultFormats().labelOf(f["63_5x88_perfect"]!!))
@@ -227,12 +227,22 @@ class LogicTest {
     }
 
     @Test fun iDatiDiPrimaRicevonoIlFormatoNuovo() {
-        val before = sample().let { d -> d.copy(formats = d.formats.filter { it.id != "92x146" }) }
+        val before = sample().let { d -> d.copy(formats = d.formats.filter { it.id !in listOf("92x146", "54x80", "75x105") }) }
         val after = Backup.decode(old(before))
-        assertEquals("92x146", after.formats.last().id)
-        assertEquals(0, after.formats.last().stock)
-        assertEquals(before.formats, after.formats.dropLast(1))
+        assertEquals(listOf("92x146", "54x80", "75x105"), after.formats.takeLast(3).map { it.id })
+        assertEquals(0, after.formats.takeLast(3).sumOf { it.stock })
+        assertEquals(before.formats, after.formats.dropLast(3))
         assertEquals(before.games, after.games)
+    }
+
+    @Test fun aggiornandoDalla145ArrivanoSoloIFormatiNuovi() {
+        val before = sample().removeFormat("70x70").let { d ->
+            // Il 54 × 80 se l'era già creato a mano: non deve raddoppiare.
+            d.copy(formats = d.formats.filter { it.id !in laterFormats } + sized("mio", 54.0, 80.0, "").copy(stock = 40), offered = d.offered - laterFormats)
+        }
+        val after = Backup.decode(Backup.encode(before))
+        assertEquals(before.formats + defaultFormats().last(), after.formats)
+        assertEquals(40, after.formats.first { it.id == "mio" }.stock)
     }
 
     /** I dati come li scriveva la 1.4.3. */
@@ -288,7 +298,7 @@ class LogicTest {
     @Test fun eliminareUnFormatoETogliereloDaiGiochi() {
         val d = branded().removeGame("g3", true, "s")
         val after = d.removeFormat("45x68")
-        assertEquals(15, after.formats.size)
+        assertEquals(17, after.formats.size)
         assertEquals("resta chi usa altri formati", mapOf("63_5x88" to 36), after.games.first { it.id == "g4" }.needs)
         assertTrue("lo swipe di un gioco sparito non si annulla più", after.history.isEmpty())
         assertEquals(after, Backup.decode(Backup.encode(after)))
@@ -310,7 +320,7 @@ class LogicTest {
         assertEquals(listOf("41 × 63", "56 × 87", "70 × 70"), d.missingDefaults().map { it.name })
         val after = d.restoreDefaults()
         assertEquals(defaultFormats().map { it.name }.toMutableList().apply { add(5, "56 × 88") }, after.formats.map { it.name })
-        assertEquals("id tutti diversi", 17, after.formats.map { it.id }.toSet().size)
+        assertEquals("id tutti diversi", 19, after.formats.map { it.id }.toSet().size)
         assertEquals(listOf(0, 0), listOf(after.formats[0].stock, after.formats[4].stock))
         assertEquals("quello modificato tiene le sue sleeves", 180, after.of("56x87").stock)
         assertEquals("41x63", after.formats[0].id)

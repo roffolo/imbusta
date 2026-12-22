@@ -52,7 +52,7 @@ class TransferTest {
         assertEquals(15, read.stock.size)
         assertNull(read.games)
         val after = read.applyTo(sample())
-        assertEquals(1785, after.formats.sumOf { it.stock })
+        assertEquals(1985, after.formats.sumOf { it.stock })
         assertEquals(60, after.formats.first { it.title == PERFECT }.stock)
         assertEquals(sample().games, after.games)
         assertEquals(50, after.formats.first { it.id == "70x120" }.threshold)
@@ -156,7 +156,7 @@ class TransferTest {
         assertNull(read.options)
         assertFalse("le soglie ci sono già", read.lacksOptions)
         val after = read.applyTo(AppData(buyAtZero = false))
-        assertEquals(17, after.formats.size)
+        assertEquals("quelli del file più i due arrivati dopo", 19, after.formats.size)
         assertTrue(after.customThresholds)
         assertFalse(after.buyAtZero)
         assertEquals(50, after.formats.first { it.name == "70 × 120" }.threshold)
@@ -194,6 +194,20 @@ class TransferTest {
         assertEquals(2, read.formatIds.size)
         fun error(text: String) = assertThrows(TransferException::class.java) { csv("Formato;Sleeves;Marca\n$text") }.message!!
         assertTrue(error("45 x 68;1;Mayday\n45 x 68;2;mayday").contains("compare due volte"))
+    }
+
+    @Test fun formatiDiBaseArrivatiDopo() {
+        fun ids(d: AppData) = d.formats.map { it.id }.toSet()
+        val before = sample().copy(formats = sample().formats.filter { it.id !in laterFormats })
+        // Un file della 1.4.5 non li nomina: non vuol dire che erano stati eliminati.
+        val old = dataCsv(before).lines().filter { "Eliminato" !in it }.joinToString("\n")
+        assertEquals(ids(AppData()), ids(csv(old).applyTo(AppData())))
+        // Uno eliminato con questa versione invece sparisce anche sul nuovo cellulare.
+        val data = sample().removeFormat("54x80").removeFormat("70x70")
+        FileKind.entries.forEach { kind ->
+            assertEquals(ids(AppData()) - setOf("54x80", "70x70"), ids(move(data, kind).applyTo(AppData())))
+        }
+        assertFalse("Eliminato" in dataCsv(sample()))
     }
 
     @Test fun opzioniInUnFileAParte() {

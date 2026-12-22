@@ -112,4 +112,9 @@ fun defaultFormats(): List<SleeveFormat> = listOf(
     SleeveFormat("70x120", 70.0, 120.0),
     SleeveFormat("80x120", 80.0, 120.0),
     SleeveFormat("92x146", 92.0, 146.0),
+    SleeveFormat("54x80", 54.0, 80.0),
+    SleeveFormat("75x105", 75.0, 105.0),
 )
+
+/** I formati di base arrivati dopo la 1.4.5: le esportazioni di allora non li contengono, ma non perché eliminati. */
+val laterFormats: Set<String> = defaultFormats().drop(16).map { it.id }.toSet()

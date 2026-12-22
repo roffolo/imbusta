@@ -13,7 +13,7 @@ Funziona senza rete e senza account.
 
 ## Cosa fa
 
-- **Dashboard:** i 16 formati come piccole carte da gioco. Il verde è la parte libera, il giallo
+- **Dashboard:** i formati come piccole carte da gioco. Il verde è la parte libera, il giallo
   quella riservata. La carta diventa arancione sotto soglia e rossa a zero o in negativo, con il
   numero di pack da comprare.
 - **Magazzino:** ricerca e filtri (libere, riservate, da comprare) che si possono combinare. Dalla
@@ -86,7 +86,8 @@ Formato;Sleeves;Marca;Sleeves per pack
 ```
 
 Formati riconosciuti: 41x63, 43x65, 45x68, 50x75, 56x87, 57,5x89, 59x86, 59x92, 61x112, 63,5x88,
-63,5x88 Perfect Size, 65x100, 70x70, 70x120, 80x120, 92x146 (dalla prossima versione).
+63,5x88 Perfect Size, 65x100, 70x70, 70x120, 80x120, 92x146, 54x80, 75x105 (gli ultimi tre dalla
+prossima versione).
 
 ## Sviluppo
 
