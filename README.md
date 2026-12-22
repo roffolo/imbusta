@@ -86,6 +86,20 @@ Per firmare servono, nella cartella principale, la chiave e un file `keystore.pr
 
 Regole dell'app, struttura del codice e scelte di design sono in [CLAUDE.md](CLAUDE.md).
 
+## Contribuire
+
+Idee, segnalazioni e modifiche sono benvenute. Per un problema o una proposta apri una
+[issue](https://github.com/roffolo/imbusta/issues). Per una modifica:
+
+1. Fai un fork e crea un ramo.
+2. Leggi le regole e le scelte di design in [CLAUDE.md](CLAUDE.md).
+3. Aggiungi o aggiorna i test e controlla che passino tutti.
+4. Apri una pull request spiegando cosa cambia, con una schermata se tocca l'interfaccia.
+
+I contributi sono pubblicati con la stessa licenza del progetto.
+
 ## Licenze
+
+Il codice è distribuito con licenza [MIT](LICENSE).
 
 Il carattere Archivo è distribuito con licenza [SIL OFL](licenses/Archivo-OFL.txt).
