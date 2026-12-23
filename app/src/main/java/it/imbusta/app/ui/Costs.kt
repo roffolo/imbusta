@@ -230,6 +230,35 @@ private fun Answer(title: String, note: String, main: Boolean, onClick: () -> Un
     }
 }
 
+/** Dopo un cambio di prezzo: vale anche per i giochi in collezione con un prezzo aggiunto dopo? */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CollectionFixSheet(m: AppModel, fixes: List<CollectionFix>) {
+    val one = fixes.size == 1
+    Sheet("Correggo anche la Collezione?", { m.answerCollection(false) }) {
+        T(
+            if (one) "Questo gioco usa un prezzo aggiunto dopo averlo imbustato, e ora l'hai cambiato."
+            else "Questi giochi usano un prezzo aggiunto dopo averli imbustati, e ora l'hai cambiato.",
+            color = C.muted,
+        )
+        Column {
+            val shown = if (fixes.size > 5) 4 else fixes.size
+            fixes.take(shown).forEach {
+                FlowRow(Modifier.fillMaxWidth().padding(vertical = 11.dp), Arrangement.SpaceBetween) {
+                    T(it.game.name, Modifier.padding(end = 10.dp), weight = 700)
+                    T("da ${euro(it.game.cost.total)} a ${euro(it.fixed.cost.total)}")
+                }
+                Rule()
+            }
+            if (shown < fixes.size) T("e altri ${fixes.size - shown}", Modifier.padding(vertical = 11.dp), color = C.muted)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Answer(if (one) "Correggi anche questo" else "Correggi anche questi", "Il prezzo di prima era sbagliato", true) { m.answerCollection(true) }
+            Answer(if (one) "Lascialo com'è" else "Lasciali come sono", "Il prezzo del pack è cambiato nel tempo", false) { m.answerCollection(false) }
+        }
+    }
+}
+
 /** I giochi già imbustati: si guardano e basta. */
 @Composable
 internal fun Collection(m: AppModel) = Page(gap = 14) {

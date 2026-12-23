@@ -20,8 +20,8 @@ android {
         applicationId = "it.imbusta.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.4.11"
+        versionCode = 17
+        versionName = "1.4.12"
     }
     signingConfigs {
         if (!signing.isEmpty) create("release") {

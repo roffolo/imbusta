@@ -14,7 +14,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 - Ramo `marche`: marche, legenda, formati modificabili e soglie, in attesa di altre funzioni prima della prossima versione. `main`
   corrisponde alla 1.4 pubblicata.
 - Ramo `calcolatore`, nato da `marche`: costo dei giochi, simulazione e collezione (1.4.9), swipe invertiti (1.4.10), prezzi mancanti
-  aggiunti alla collezione (1.4.11).
+  aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -116,7 +116,8 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - La simulazione non salva niente, nemmeno i prezzi, finché non diventa un gioco.
 - Collezione: si guarda e basta. Le righe sono una copia (nomi, pack e prezzo del giorno) e non cambiano se poi
   cambiano prezzi o formati. Solo un prezzo che mancava si aggiunge dopo, quando lo si scrive (`completeCollection`,
-  `CostLine.late`), e la scheda lo dice. Annullando lo swipe il gioco ne esce.
+  `CostLine.late`), e la scheda lo dice. Se poi quel prezzo cambia, l'app chiede se correggere anche quei giochi
+  (`collectionFixes`); i prezzi salvati il giorno stesso non si toccano mai. Annullando lo swipe il gioco ne esce.
 - Esporta e importa: solo CSV ed Excel, il JSON è stato tolto. Si sceglie se includere
   magazzino e giochi, opzioni o entrambi; importando si possono selezionare i due file insieme.
 

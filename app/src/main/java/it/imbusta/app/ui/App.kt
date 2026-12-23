@@ -89,6 +89,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
             }
         }
         if (exporting) ExportSheet(m.data, { exporting = false }, actions.export)
+        if (m.collectionFixes.isNotEmpty()) CollectionFixSheet(m, m.collectionFixes)
         m.pendingImport?.let { ImportSheet(m, it, screen == Screen.Setup, actions) }
     }
 }

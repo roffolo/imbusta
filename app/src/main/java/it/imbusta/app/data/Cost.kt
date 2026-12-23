@@ -126,14 +126,37 @@ fun AppData.savePriced(game: Game, update: Boolean): AppData {
  */
 fun AppData.completeCollection(): AppData {
     if (collection.all { it.cost.complete }) return this
-    fun CostLine.completed(): CostLine {
-        if (price != null) return this
-        val format = formats.firstOrNull { it.name == this.format } ?: return this
-        val id = if (brand == null) null else (format.brands.firstOrNull { it.name.equals(brand, ignoreCase = true) } ?: return this).id
-        // Il prezzo di oggi è quello del pack di oggi, che può avere un'altra misura.
-        return format.priceOf(id)?.let { copy(price = it, pack = format.packOf(id), late = true) } ?: this
+    return copy(collection = collection.map { g -> g.copy(lines = g.lines.map { if (it.price == null) today(it) ?: it else it }) })
+}
+
+/** La riga con il prezzo di oggi, e il pack di oggi, che può avere un'altra misura. null = oggi non c'è un prezzo. */
+private fun AppData.today(line: CostLine): CostLine? {
+    val format = formats.firstOrNull { it.name == line.format } ?: return null
+    val id = if (line.brand == null) null else (format.brands.firstOrNull { it.name.equals(line.brand, ignoreCase = true) } ?: return null).id
+    return format.priceOf(id)?.let { line.copy(price = it, pack = format.packOf(id), late = true) }
+}
+
+/** Un gioco della collezione che cambierebbe costo. */
+data class CollectionFix(val game: SleevedGame, val fixed: SleevedGame)
+
+/**
+ * I giochi da correggere dopo che i prezzi sono passati da quelli di [before] a questi: contano solo i prezzi
+ * cambiati e solo le righe con un prezzo aggiunto dopo. Quelli del giorno in cui si è imbustato non si toccano.
+ */
+fun AppData.collectionFixes(before: AppData): List<CollectionFix> {
+    if (formats == before.formats) return emptyList()
+    return collection.mapNotNull { g ->
+        val lines = g.lines.map { line ->
+            val now = if (line.late) today(line) else null
+            if (now == null || now.price == line.price || now.price == before.today(line)?.price) line else now
+        }
+        if (lines == g.lines) null else CollectionFix(g, g.copy(lines = lines))
     }
-    return copy(collection = collection.map { g -> g.copy(lines = g.lines.map { it.completed() }) })
+}
+
+fun AppData.correctCollection(fixes: List<CollectionFix>): AppData {
+    val fixed = fixes.associate { it.game.id to it.fixed }
+    return copy(collection = collection.map { fixed[it.id] ?: it })
 }
 
 enum class CollectionKey(val label: String, val firstAscending: Boolean) {

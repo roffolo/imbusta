@@ -177,6 +177,40 @@ class CostScreenTest : ScreenTest() {
         shot("105-prezzo-aggiunto-dopo")
     }
 
+    @Test fun correggeUnPrezzoSbagliatoAncheInCollezione() {
+        start(collection().setPrice("57_5x89", null, 3500))
+        fun price(text: String) {
+            tab("Impostazioni"); tap("Prezzi dei pack")
+            field("Prezzo di un pack 57,5 × 89").performScrollTo().performTextReplacement(text)
+            ui.waitForIdle()
+            assertFalse("si chiede solo uscendo", shown("Correggo anche la Collezione?"))
+            icon("Indietro")
+        }
+        price("3,50")
+        ui.onNodeWithText("da 74,20\u00A0€ a 7,42\u00A0€").assertExists()
+        shot("106-correggo-collezione")
+        tap("Correggi anche questo")
+        saved { it.collection[1].cost.total == 742 }
+        ui.onAllNodesWithText("Annulla").onLast().performClick()
+        saved { it.collection[1].cost.total == 7420 && it.formats.first { f -> f.id == "57_5x89" }.price == 350 }
+        price("4")
+        tap("Lascialo com'è")
+        saved { it.collection[1].cost.total == 7420 && it.formats.first { f -> f.id == "57_5x89" }.price == 400 }
+        // Aprire e chiudere la pagina senza cambiare nulla non chiede niente.
+        price("4")
+        assertFalse(shown("Correggo anche la Collezione?"))
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun correggeConSchermoPiccolo() {
+        start(collection().setPrice("57_5x89", null, 3500))
+        tab("Magazzino"); tap("57,5 × 89"); icon("Modifica formato")
+        field("Prezzo di un pack").performScrollTo().performTextReplacement("3,5")
+        tap("Salva modifiche")
+        shot("107-piccolo-correggo")
+        tap("Correggi anche questo")
+        saved { it.collection[1].cost.total == 742 }
+    }
+
     @Test fun iPrezziGiaScrittiArrivanoInCollezioneAprendoLApp() {
         start(collection().setPrice("57_5x89", null, 300))
         tab("Collezione")

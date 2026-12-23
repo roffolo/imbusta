@@ -78,6 +78,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var priceQuestion by mutableStateOf<PriceQuestion?>(null)
         private set
 
+    /** Giochi della collezione da correggere dopo un cambio di prezzo, se l'utente vuole. */
+    var collectionFixes by mutableStateOf(emptyList<CollectionFix>())
+        private set
+
+    /** I dati di quando si è aperta "Prezzi dei pack". */
+    private var beforePrices: AppData? = null
+
     /** Dati letti da un file, in attesa di conferma. */
     var pendingImport by mutableStateOf<Incoming?>(null)
         private set
@@ -118,7 +125,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (!ids.containsAll(gameFormats)) gameFormats = gameFormats intersect ids
         if (!ids.containsAll(draft.needs.keys)) draft = draft.copy(needs = draft.needs.filterKeys { it in ids })
         saves.trySend(next)
+        if (screen != Screen.Prices) askCollection(before)
         if (notify && next.notify) newlyLow(before, next).forEach { LowStockNotifier.show(getApplication(), it) }
+    }
+
+    private fun askCollection(before: AppData) {
+        val fixes = data.collectionFixes(before)
+        if (fixes.isNotEmpty()) collectionFixes = fixes
+    }
+
+    /** [correct] = i prezzi aggiunti dopo seguono quello nuovo, altrimenti restano com'erano. */
+    fun answerCollection(correct: Boolean) {
+        val fixes = collectionFixes
+        collectionFixes = emptyList()
+        if (!correct || fixes.isEmpty()) return
+        val old = data.collection
+        update(data.correctCollection(fixes), notify = false)
+        message = Message(if (fixes.size == 1) "Corretto 1 gioco in Collezione" else "Corretti ${fixes.size} giochi in Collezione", undo = { it.copy(collection = old) })
     }
 
     // --- navigazione ---
@@ -126,7 +149,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun go(next: Screen) {
         val priced = screen == Screen.Prices
         screen = next
-        if (priced) update(data, notify = false)
+        if (priced) {
+            update(data, notify = false)
+            beforePrices?.let(::askCollection)
+        }
+        beforePrices = if (next == Screen.Prices) data else null
         message = null
         priceQuestion = null
     }
@@ -158,6 +185,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun undo(shown: Message) {
         val action = shown.undo ?: return
         update(action(data), notify = false)
+        collectionFixes = emptyList() // annullare non è cambiare un prezzo
         // Annullando la creazione di un formato, la sua scheda non esiste più.
         (screen as? Screen.Format)?.let { s -> if (data.formats.none { it.id == s.id }) screen = s.from }
         message = null
@@ -510,6 +538,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val next = incoming.applyTo(before)
         val ask = incoming.options?.notify == true && !LowStockNotifier.allowed(getApplication())
         update(if (ask) next.copy(notify = false) else next, notify = false)
+        collectionFixes = emptyList() // i prezzi vengono dal file, non da una correzione
         if (firstRun) go(Screen.Dashboard)
         message = Message("Dati importati", undo = if (firstRun) null else { _ -> before })
         return ask

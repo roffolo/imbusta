@@ -96,6 +96,21 @@ class CostTest {
         FileKind.entries.forEach { assertEquals(done.collection.map { g -> g.lines }, move(done, it, AppData()).collection.map { g -> g.lines }) }
     }
 
+    @Test fun correggeSoloIPrezziAggiuntiDopo() {
+        // g4: 45 × 68 con il prezzo del giorno, Mayday aggiunto dopo per sbaglio a 35 €.
+        val d = priced().setPrice("63_5x88", "may", null).removeGame("g4", used = true, swipeId = "s1").setPrice("63_5x88", "may", 3500).completeCollection()
+        val next = d.setPrice("63_5x88", "may", 350).setPrice("45x68", null, 999)
+        val fix = next.collectionFixes(d).single()
+        assertEquals(listOf(330 + 1260, 330 + 126), listOf(fix.game.cost.total, fix.fixed.cost.total))
+        assertEquals(330 + 126, next.correctCollection(listOf(fix)).collection[0].cost.total)
+        assertTrue("un altro prezzo non c'entra", d.setPrice("45x68", null, 999).collectionFixes(d).isEmpty())
+        assertTrue("cancellarlo non lo toglie", d.setPrice("63_5x88", "may", null).collectionFixes(d).isEmpty())
+        val cleared = d.setPrice("63_5x88", "may", null)
+        assertEquals("cancellato e poi riscritto", 1, cleared.setPrice("63_5x88", "may", 350).collectionFixes(cleared).size)
+        // Detto di no una volta, non si richiede finché il prezzo non cambia ancora.
+        assertTrue(next.setPrice("70x70", null, 5).collectionFixes(next).isEmpty())
+    }
+
     @Test fun marcaEliminataOFormatoEliminatoTolgonoIlPrezzoDelGioco() {
         val d = priced().let { it.savePriced(it.game("g4").copy(prices = mapOf("63_5x88" to 400, "45x68" to 250)), update = false) }
         assertEquals(mapOf("45x68" to 250), d.removeBrand("63_5x88", "may", keep = false).game("g4").prices)
