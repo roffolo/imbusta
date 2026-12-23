@@ -120,7 +120,7 @@ class StartTest : ScreenTest() {
 
     @Test fun daImpostazioniSoloINuovi() {
         start(sample())
-        tab("Impostazioni"); tap("Aggiungi i tuoi giochi")
+        tab("Impostazioni"); tap("Importa la collezione da BGG")
         shot("124-bgg-da-impostazioni")
         pickBgg()
         waitFor { shown("Quali aggiungo?") }
@@ -135,7 +135,7 @@ class StartTest : ScreenTest() {
 
     @Test fun riconosciutoPerSbaglio() {
         start(sample().addFromBgg(listOf(BggGame("x", "torri di carta")), mapOf("x" to BggPlace.COLLECTION), 1_000))
-        tab("Impostazioni"); tap("Aggiungi i tuoi giochi")
+        tab("Impostazioni"); tap("Importa la collezione da BGG")
         pickBgg()
         waitFor { shown("Già in collezione come «torri di carta»") }
         shot("128-gia-presenti")
@@ -146,6 +146,57 @@ class StartTest : ScreenTest() {
         shot("129-e-un-altro")
         tap("Aggiungi 3 giochi")
         assertEquals(listOf("torri di carta", "Torri di Carta"), saved { it.collection.size == 2 }.collection.map { it.name })
+    }
+
+    @Test fun ricominciaDaCapo() {
+        val before = sample().copy(costs = true, baseThreshold = 70)
+        start(before)
+        tab("Impostazioni")
+        ui.onNodeWithText("Ricomincia da capo").performScrollTo()
+        shot("140-i-tuoi-dati")
+        tap("Ricomincia da capo")
+        assertTrue(shown("Non si può annullare.") && shown("Non hai ancora esportato una copia."))
+        shot("141-ricomincia")
+        tap("Annulla")
+        ui.waitForIdle()
+        assertEquals("annullando non cambia niente", before, store.read())
+
+        tap("Ricomincia da capo"); tap("Prima esporta una copia")
+        assertTrue(shown("Salva 2 file"))
+        tap("Annulla")
+        assertTrue("dopo l'esportazione si torna alla domanda", shown("Ricominciare da capo?"))
+        val copy = File.createTempFile("copia", ".csv")
+        scenario!!.onActivity { it.model.export(FileKind.CSV, setOf(Part.DATA)) { Uri.fromFile(copy) } }
+        waitFor { shown("File esportato") }
+        saved { it.lastExport != null }
+
+        tap("Cancella tutto e ricomincia")
+        waitFor { store.read() == null }
+        assertTrue(shown("Passo 1 di 2") && !shown("Dashboard"))
+        assertNull("riaprendo l'app si riparte dal primo avvio", store.load())
+        scenario!!.recreate()
+        assertTrue(shown("Passo 1 di 2"))
+
+        // La copia riporta tutto, comprese le quantità.
+        scenario!!.onActivity { it.model.readImport(listOf(Uri.fromFile(copy) to "copia.csv")) }
+        waitFor { shown("Importa e continua") }
+        tap("Importa e continua"); tap("Salta")
+        val d = saved { true }
+        assertEquals(before.games.map { it.name }, d.games.map { it.name })
+        assertEquals(before.formats.sumOf { it.stock }, d.formats.sumOf { it.stock })
+        assertEquals("le opzioni tornano quelle di una nuova installazione", listOf(100, false, true), listOf(d.baseThreshold, d.costs, d.greyUnused))
+    }
+
+    @Test fun unSalvataggioInAttesaNonTornaDopoLaCancellazione() {
+        start(sample())
+        scenario!!.onActivity {
+            it.model.setBase(33)
+            it.model.export(FileKind.CSV, setOf(Part.DATA)) { Uri.fromFile(File.createTempFile("copia", ".csv")) }
+            it.model.startOver()
+        }
+        waitFor { shown("File esportato") }
+        waitFor { store.read() == null }
+        assertNull(store.load())
     }
 
     @Test fun formatiMaiUsatiNelleImpostazioni() {
@@ -160,6 +211,14 @@ class StartTest : ScreenTest() {
         assertTrue(shown("Niente da ricomprare"))
         ui.onNodeWithContentDescription("Cosa significano i colori").performClick()
         shot("127-legenda-grigia")
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun ricominciaSuSchermoPiccolo() {
+        start(sample())
+        tab("Impostazioni"); tap("Ricomincia da capo")
+        shot("142-piccolo-ricomincia")
+        ui.onNodeWithText("Cancella tutto e ricomincia").performScrollTo()
+        shot("143-piccolo-ricomincia-fondo")
     }
 
     @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun schermoPiccolo() {

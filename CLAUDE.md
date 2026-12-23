@@ -15,7 +15,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   corrisponde alla 1.4 pubblicata.
 - Ramo `calcolatore`, nato da `marche`: costo dei giochi, simulazione e collezione (1.4.9), swipe invertiti (1.4.10).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
-  formati mai usati (1.4.11).
+  formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -130,6 +130,8 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - Collezione: si guarda e basta. Le righe sono una copia (nomi, pack e prezzo del giorno) e non cambiano se poi
   cambiano prezzi o formati. Annullando lo swipe il gioco ne esce.
 - Primo avvio: passo 1 il file del magazzino, passo 2 quello di BGG, tutti e due saltabili. Non si salva niente finché non si apre l'app.
+- In fondo a Impostazioni: "I tuoi dati" (importa da BGG, importa ed esporta) e, a parte, "Ricomincia da capo" (`startOver`), che cancella tutto e
+  torna al primo avvio. Prima dice cosa si perde e propone di esportare. Non si annulla.
 - Dashboard in due sezioni, "Sleeves" (aperta di default) e "Da completare". Da lì i giochi si completano uno dopo l'altro (`Edit.queue`).
 - Giochi, Collezione e scelta BGG sono elenchi lunghi: usa `LongPage`, che disegna solo ciò che si vede.
 - Esporta e importa: solo CSV ed Excel, il JSON è stato tolto. Si sceglie se includere

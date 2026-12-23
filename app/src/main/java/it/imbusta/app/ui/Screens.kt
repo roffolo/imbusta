@@ -50,7 +50,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private fun day(time: Long) = SimpleDateFormat("d MMM", Locale.ITALIAN).format(Date(time))
+internal fun day(time: Long) = SimpleDateFormat("d MMM", Locale.ITALIAN).format(Date(time))
 private fun word(n: Int) = when {
     n == -1 -> "mancante"
     n < 0 -> "mancanti"
@@ -1221,7 +1221,7 @@ private fun RowScope.Tile(label: String, note: String, noteColor: Color, on: Boo
 }
 
 @Composable
-fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotify: (Boolean) -> Unit) = Page(gap = 18) {
+fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotify: (Boolean) -> Unit, askStartOver: () -> Unit) = Page(gap = 18) {
     Title("Impostazioni")
     T("Un formato va in dashboard quando le sleeves libere scendono sotto la sua soglia.", size = 15, color = C.muted)
     LimitCard(m)
@@ -1263,18 +1263,17 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Heading("BoardGameGeek")
-        Card { Transfer(Icons.IMPORT, "Aggiungi i tuoi giochi", "Dal file CSV della tua collezione BGG", onClick = { m.openBgg(first = false) }) }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Heading("Cambio cellulare")
+        Heading("I tuoi dati")
         Card {
             val last = m.data.lastExport
-            Transfer(Icons.EXPORT, "Esporta i dati", if (last == null) "Formati, marche, giochi e opzioni" else "Ultima esportazione: ${day(last)}", onClick = askExport)
+            Transfer(Icons.IMPORT, "Importa la collezione da BGG", "Dal file CSV di BoardGameGeek", onClick = { m.openBgg(first = false) })
             Rule()
-            Transfer(Icons.IMPORT, "Importa i dati", "Da file CSV o Excel", onClick = askImport)
+            Transfer(Icons.IMPORT, "Importa magazzino e giochi", "Anche le opzioni, da file CSV o Excel", onClick = askImport)
+            Rule()
+            Transfer(Icons.EXPORT, "Esporta i dati", if (last == null) "Per una copia o per cambiare cellulare" else "Ultima esportazione: ${day(last)}", onClick = askExport)
         }
     }
+    Card { Transfer(Icons.RESTORE, "Ricomincia da capo", "Cancella tutti i dati e rifà il primo avvio", danger = true, onClick = askStartOver) }
 }
 
 /** Come mostrare i formati mai avuti e che nessun gioco usa. */
@@ -1424,13 +1423,13 @@ private fun Option(title: String, note: String, on: Boolean, change: (Boolean) -
 }
 
 @Composable
-private fun Transfer(icon: String, title: String, note: String, enabled: Boolean = true, onClick: () -> Unit) = Row(
+private fun Transfer(icon: String, title: String, note: String, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(enabled, role = Role.Button, onClick = onClick).padding(vertical = 10.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
-    Icon(icon, if (enabled) C.felt else C.border)
+    Icon(icon, if (danger) C.missing else if (enabled) C.felt else C.border)
     Column {
-        T(title, weight = 700, color = if (enabled) C.ink else C.muted)
+        T(title, weight = 700, color = if (danger) C.missing else if (enabled) C.ink else C.muted)
         T(note, size = 15, color = C.muted)
     }
 }

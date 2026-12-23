@@ -51,6 +51,8 @@ Serve Android 8.0 o successivo.
 
 Per aggiornare, installa la versione nuova sopra quella che hai: i dati restano.
 
+Dalla prossima versione, "Ricomincia da capo" in Impostazioni cancella tutti i dati e ripete il primo avvio: prima esporta una copia.
+
 ## Aggiungere i giochi da BoardGameGeek
 
 Dalla prossima versione, al primo avvio o da Impostazioni si può scegliere il CSV esportato dalla propria collezione BGG. Per ogni

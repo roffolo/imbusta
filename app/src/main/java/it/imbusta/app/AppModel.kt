@@ -72,7 +72,11 @@ data class Message(val text: String, val undo: ((AppData) -> AppData)? = null, v
 
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val store = (app as ImbustaApplication).store
-    private val saves = Channel<AppData>(Channel.CONFLATED)
+    /** null = cancella tutto. Conta solo l'ultimo: un salvataggio in attesa non può tornare dopo una cancellazione. */
+    private val saves = Channel<AppData?>(Channel.CONFLATED)
+
+    /** Cambia ricominciando da capo: chi aveva iniziato prima non deve più scrivere. */
+    private var round = 0
 
     var data by mutableStateOf(AppData())
         private set
@@ -123,7 +127,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             for (next in saves) {
                 try {
-                    store.save(next)
+                    if (next == null) store.erase() else store.save(next)
                 } catch (_: IOException) {
                     withContext(Dispatchers.Main) { message = Message("Salvataggio non riuscito: libera spazio sul telefono") }
                 }
@@ -141,6 +145,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val next = changed.copy(formats = changed.formats.bySize()).markOwned()
         data = next
         store.latest = next
+        store.erased = false
         // Un formato può sparire: filtri e gioco in corso non devono più nominarlo.
         val ids = next.formats.map { it.id }.toSet()
         if (!ids.containsAll(gameFormats)) gameFormats = gameFormats intersect ids
@@ -517,9 +522,36 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun setGreyUnused(on: Boolean) = update(data.copy(greyUnused = on), notify = false)
     fun setNotify(on: Boolean) = update(data.copy(notify = on), notify = false)
 
+    /** Cancella tutto e torna al primo avvio, come appena installata. Non si può annullare. */
+    fun startOver() {
+        round++
+        data = AppData(greyUnused = true)
+        store.latest = null
+        store.erased = true
+        saves.trySend(null)
+        LowStockNotifier.clear(getApplication())
+        draft = Draft()
+        stockQuery = ""
+        stockFilters = emptySet()
+        gameQuery = ""
+        gameFormats = emptySet()
+        sort = Sort()
+        collectionQuery = ""
+        collectionSort = CollectionSort()
+        showBare = false
+        bgg = null
+        bggPlaces = emptyMap()
+        bggDifferent = emptySet()
+        bggQuery = ""
+        bggProblem = null
+        cancelImport()
+        go(Screen.Setup)
+    }
+
     /** [create] prepara il documento in cui scrivere, dato il nome del file. */
     fun export(kind: FileKind, parts: Set<Part>, create: (String) -> Uri?) {
         val snapshot = data
+        val started = round
         viewModelScope.launch {
             val resolver = getApplication<Application>().contentResolver
             val files = withContext(Dispatchers.IO) {
@@ -539,7 +571,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     0
                 }
             }
-            if (files > 0 && Part.DATA in parts) update(data.copy(lastExport = System.currentTimeMillis()), notify = false)
+            if (files > 0 && Part.DATA in parts && round == started) update(data.copy(lastExport = System.currentTimeMillis()), notify = false)
             say(
                 when (files) {
                     0 -> "Esportazione non riuscita: scegli un'altra cartella"

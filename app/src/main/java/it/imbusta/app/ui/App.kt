@@ -48,6 +48,7 @@ class SystemActions(
 @Composable
 fun ImbustaApp(m: AppModel, actions: SystemActions) {
     var exporting by rememberSaveable { mutableStateOf(false) }
+    var startingOver by rememberSaveable { mutableStateOf(false) }
     MaterialTheme(colorScheme = lightColorScheme(primary = C.felt, surface = Color.White, onSurface = C.ink)) {
         val screen = m.screen
         BackHandler(screen != Screen.Dashboard && screen != Screen.Setup) { m.back() }
@@ -72,7 +73,10 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                         Screen.Limits -> Limits(m)
                         Screen.Prices -> Prices(m)
                         Screen.Collection -> Collection(m)
-                        Screen.Settings -> Settings(m, { exporting = true }, actions.import, actions.notify)
+                        Screen.Settings -> Settings(m, { exporting = true }, actions.import, actions.notify) {
+                            m.message?.let(m::dismiss)
+                            startingOver = true
+                        }
                     }
                 }
                 // Le pagine di dettaglio ripartono da capo ogni volta che si aprono.
@@ -101,6 +105,8 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
             }
         }
         if (exporting) ExportSheet(m.data, { exporting = false }, actions.export)
+        // Dopo l'esportazione si torna alla domanda.
+        if (startingOver && !exporting) StartOverSheet(m, { startingOver = false }) { exporting = true }
         // Al primo avvio il file si vede nella pagina.
         if (!screen.starting) m.pendingImport?.let { ImportSheet(m, it, actions) }
     }
@@ -150,7 +156,7 @@ private fun ExportSheet(data: AppData, close: () -> Unit, export: (FileKind, Set
                 Modifier.toggleable(withOptions, role = Role.Checkbox) { withOptions = it },
             ) { CheckMark(withOptions) }
         }
-        val later = "sul nuovo cellulare da Impostazioni, Importa i dati."
+        val later = "sul nuovo cellulare da Impostazioni, Importa magazzino e giochi."
         T(
             when {
                 parts.isEmpty() -> "Scegli almeno una cosa da esportare."
@@ -159,6 +165,40 @@ private fun ExportSheet(data: AppData, close: () -> Unit, export: (FileKind, Set
                 else -> "Aprilo $later"
             },
             size = 15, weight = if (parts.isEmpty()) 600 else 400, color = if (parts.isEmpty()) C.missing else C.muted,
+        )
+    }
+}
+
+/** Dice cosa si perde e propone una copia, perché non si può annullare. */
+@Composable
+private fun StartOverSheet(m: AppModel, close: () -> Unit, export: () -> Unit) = TransferSheet(
+    "Ricominciare da capo?", "Cancella tutto e ricomincia", close, {
+        close()
+        m.startOver()
+    }, C.missing,
+) {
+    val data = m.data
+    T("Imbusta torna come appena installata. Da questo telefono spariscono:")
+    Column {
+        listOf(
+            "Sleeves in casa" to data.formats.sumOf { f -> f.stock + f.brands.sumOf { it.stock } },
+            "Giochi da imbustare" to data.games.size, "Giochi in collezione" to data.collection.size,
+        ).forEach { (name, n) ->
+            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
+                T(name, Modifier.weight(1f))
+                T(n.it(), weight = 700)
+            }
+            Rule()
+        }
+        T("Formati, marche, prezzi, soglie e opzioni", Modifier.padding(top = 8.dp))
+    }
+    T("Non si può annullare.", weight = 700, color = C.missing)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Btn("Prima esporta una copia", export, Modifier.fillMaxWidth(), background = Color.White, color = C.felt, outline = C.felt)
+        // Anche l'esito dell'esportazione appena fatta: il messaggio in basso resta coperto da questo foglio.
+        T(
+            m.message?.text ?: data.lastExport?.let { "Ultima esportazione: ${day(it)}" } ?: "Non hai ancora esportato una copia.",
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }, size = 15, color = C.muted,
         )
     }
 }
@@ -321,7 +361,7 @@ private fun NavBar(screen: Screen, go: (Screen) -> Unit) = Column(Modifier.backg
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TransferSheet(title: String, confirm: String, close: () -> Unit, act: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
+private fun TransferSheet(title: String, confirm: String, close: () -> Unit, act: () -> Unit, color: Color = C.felt, content: @Composable ColumnScope.() -> Unit) =
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
@@ -330,7 +370,7 @@ private fun TransferSheet(title: String, confirm: String, close: () -> Unit, act
             T(title, Modifier.semantics { heading() }, size = 26, weight = 800, width = 85)
             content()
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Btn(confirm, act, Modifier.fillMaxWidth(), height = 54.dp)
+                Btn(confirm, act, Modifier.fillMaxWidth(), height = 54.dp, background = color)
                 TextButton(close, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { T("Annulla", weight = 700, color = C.felt) }
             }
         }
