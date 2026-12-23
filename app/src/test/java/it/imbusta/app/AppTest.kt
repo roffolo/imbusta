@@ -33,6 +33,18 @@ class AppTest : ScreenTest() {
         shot("02-dashboard-quasi-vuota")
     }
 
+    @Test fun primoAvvioConUnaTabellaScrittaAMano() {
+        start(null)
+        val file = File(app.cacheDir, "mie.csv").apply { writeText("Formato;Sleeves\n45 x 68;120\n60 x 90;80\n") }
+        scenario!!.onActivity { it.model.readImport(listOf(Uri.fromFile(file) to "mie.csv")) }
+        waitFor { shown("Aggiungo un formato nuovo: 60 × 90") }
+        shot("100-primo-avvio-formato-nuovo")
+        ui.onAllNodesWithText("Importa").onLast().performClick()
+        saved { d -> d.formats.size == 19 && d.formats.first { it.name == "60 × 90" }.stock == 80 }
+        waitFor { ui.onAllNodes(hasText("Dashboard")).fetchSemanticsNodes().isNotEmpty() }
+        shot("101-dashboard-formato-nuovo")
+    }
+
     @Test fun dashboardEMagazzino() {
         start(sample())
         ui.onNodeWithText("2.093").assertIsDisplayed()

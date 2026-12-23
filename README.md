@@ -62,7 +62,8 @@ Formato;Sleeves
 63,5 x 88 Perfect Size;60
 ```
 
-Una tabella così aggiorna solo le quantità dei formati elencati. Un file esportato dall'app
+Una tabella così aggiorna solo le quantità dei formati elencati. Dalla prossima versione, un formato che
+Imbusta non conosce viene aggiunto. Un file esportato dall'app
 sostituisce invece quantità, giochi e soglie:
 
 ```csv

@@ -317,7 +317,7 @@ object Transfer {
             val headerAt = filled.indexOfFirst { (_, c) -> column(c, FORMAT) >= 0 && column(c, COUNT, "Sleeve", "Bustine", "Quantità", "Quantita") >= 0 }
             val header = if (headerAt >= 0) filled[headerAt].second else {
                 // Va bene anche una tabella senza intestazione: formato e quantità nelle prime due colonne.
-                if (format(filled[0].second[0]) == null) {
+                if (parse(filled[0].second[0]) == null) {
                     throw TransferException("Non trovo le colonne Formato e Sleeves nel file.")
                 }
                 listOf(FORMAT, COUNT)
@@ -354,8 +354,6 @@ object Transfer {
                     format(text)?.let { return it.id }
                     if (text.isEmpty()) fail("manca il formato.")
                     val new = parse(text) ?: fail("\"${text.take(30)}\" non è un formato valido.")
-                    // In una tabella scritta a mano è più probabile un errore; un'esportazione ha anche i formati creati.
-                    if (type < 0) fail("il formato \"${text.take(30)}\" non esiste in Imbusta. Crealo prima in Magazzino.")
                     if (new.width !in SIZES || new.height !in SIZES) fail("le misure devono essere tra ${mm(SIZES.start)} e ${mm(SIZES.endInclusive)} mm.")
                     return formats.withId(new).also { formats += it; created += it }.id
                 }

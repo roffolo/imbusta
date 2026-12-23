@@ -36,7 +36,8 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   `app/src/test/resources/esportazione-1.4.4.csv` è un file vero di allora, non rigenerarlo.
 - Importando un'esportazione, un formato vuoto che il file non elenca sparisce perché era stato eliminato. Quelli di
   `laterFormats` no, a meno che il file li segni come "Eliminato": le versioni prima non li avevano.
-- Una tabella scritta a mano (senza colonna Tipo) aggiorna solo le quantità e non crea formati.
+- Una tabella scritta a mano (senza colonna Tipo) aggiorna solo le quantità e crea da sola i formati che non conosce:
+  il riepilogo li elenca prima di importare.
 - Avvisi importati come accesi ma senza permesso di Android: restano spenti e si chiede il permesso.
 - Ogni formato ha la misura del suo pack (`SleeveFormat.pack`, 100 se non si cambia) e ogni marca la sua
   (`Brand.pack`). Per i conti usa `packOf` o `Lot.pack`, non la costante `PACK`.

@@ -168,7 +168,15 @@ private fun ImportSheet(m: AppModel, incoming: Incoming, first: Boolean, actions
                     (m.data.formats + read.created).filter { it.id in read.formatIds }, read.brands.values.flatten(), read.games?.size ?: 0,
                     if (read.baseThreshold != null) "le soglie" else sleeved(read.collection),
                 ),
-                incoming.files[Part.DATA].orEmpty(), trailing = done,
+                incoming.files[Part.DATA].orEmpty(), more = {
+                    // In una tabella scritta a mano può essere un errore di battitura: si vede prima di importare.
+                    val new = read.created.map { it.name }
+                    if (!full && new.isNotEmpty()) T(
+                        if (new.size == 1) "Aggiungo un formato nuovo: ${new[0]}"
+                        else "Aggiungo ${new.size} formati nuovi: ${new.dropLast(1).joinToString(", ")} e ${new.last()}",
+                        size = 15, weight = 600, color = C.lowText,
+                    )
+                }, trailing = done,
             )
             if (options != null) {
                 val missing = remember(incoming) { options.missingIn(incoming.applyTo(m.data)) }

@@ -90,7 +90,9 @@ class TransferTest {
         fun error(text: String) = assertThrows(TransferException::class.java) { csv(text) }.message!!
         assertEquals("Il file è vuoto.", error(" \n\n"))
         assertEquals("Non trovo le colonne Formato e Sleeves nel file.", error("ciao;mondo\n1;2"))
-        assertEquals("Riga 3: il formato \"44 x 60\" non esiste in Imbusta. Crealo prima in Magazzino.", error("Formato;Sleeves\n45 x 68;1\n44 x 60;2"))
+        assertEquals("Riga 3: \"boh\" non è un formato valido.", error("Formato;Sleeves\n45 x 68;1\nboh;2"))
+        assertEquals("Riga 3: le misure devono essere tra 20 e 300 mm.", error("Formato;Sleeves\n45 x 68;1\n5 x 60;2"))
+        assertEquals("Riga 3: il formato 60x44 compare due volte.", error("Formato;Sleeves\n44 x 60;1\n60x44;2"))
         assertEquals("Riga 2: \"tante\" non è un numero valido per il numero di sleeves.", error("Formato;Sleeves\n45 x 68;tante"))
         assertEquals("Riga 3: il formato 45x68 compare due volte.", error("Formato;Sleeves\n45 x 68;1\n45x68;2"))
         assertTrue(error("Formato;Sleeves\n45 x 68;99999").contains("tra -10000 e 10000"))
@@ -116,6 +118,30 @@ class TransferTest {
                 println("letto ${f.name}")
             }
         }
+    }
+
+    @Test fun tabellaAManoCreaIFormatiCheMancano() {
+        listOf(
+            "Formato;Sleeves\n60 x 90;80\n45 x 68;12\n126 x 88 Tarocchi;30",
+            "60 x 90;80\n45 x 68;12\n126 x 88 Tarocchi;30",
+        ).forEach { text ->
+            val read = csv(text)
+            assertEquals(listOf("60 × 90", "88 × 126 Tarocchi"), read.created.map { it.name })
+            val before = sample()
+            val after = read.applyTo(before)
+            assertEquals(before.formats.size + 2, after.formats.size)
+            assertEquals(listOf(80, 12, 30), listOf("60 × 90", "45 × 68", "88 × 126 Tarocchi").map { n -> after.formats.first { it.name == n }.stock })
+            assertEquals("giochi e altri formati restano", before.games to 100, after.games to after.formats.first { it.id == "70x70" }.stock)
+            // Importando di nuovo lo stesso file i formati ci sono già.
+            val again = Transfer.decode(text.encodeToByteArray(), after.formats).data!!
+            assertEquals(emptyList<SleeveFormat>(), again.created)
+            assertEquals(after.formats, again.applyTo(after).formats)
+        }
+        val brand = csv("Formato;Sleeves;Marca\n60 x 90;40;Mayday").applyTo(AppData()).formats.first { it.name == "60 × 90" }
+        assertEquals(listOf("Mayday" to 40), brand.brands.map { it.name to it.stock })
+        // Un formato di base eliminato torna con il suo id.
+        val removed = AppData().removeFormat("70x70")
+        assertEquals("70x70", Transfer.decode("70 x 70;5".encodeToByteArray(), removed.formats).data!!.created.single().id)
     }
 
     @Test fun formatiCreatiEdEliminatiPassanoAlNuovoCellulare() {
