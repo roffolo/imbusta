@@ -51,6 +51,11 @@ Serve Android 8.0 o successivo.
 
 Per aggiornare, installa la versione nuova sopra quella che hai: i dati restano.
 
+## Aggiungere i giochi da BoardGameGeek
+
+Dalla prossima versione, al primo avvio o da Impostazioni si può scegliere il CSV esportato dalla propria collezione BGG. Per ogni
+gioco posseduto si decide se va in collezione o tra quelli da imbustare; quelli non scelti restano fuori, quelli già presenti non cambiano.
+
 ## Importare un magazzino
 
 Basta una tabella CSV o Excel con formato e quantità:

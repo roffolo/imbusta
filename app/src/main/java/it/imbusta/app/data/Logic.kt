@@ -30,12 +30,15 @@ data class FormatStatus(
     val buyAtZero: Boolean = true,
     /** Etichetta per le carte piccole. */
     val label: String = format.short,
+    /** Mai avuto e non serve a nessun gioco: è grigio, non finito. */
+    val unused: Boolean = false,
 ) {
     val id get() = format.id
     val split get() = format.brands.isNotEmpty()
     val stock = combine(lots.map { it.stock })
     val free = combine(lots.map { it.free })
     val level = when {
+        unused -> Level.OK
         free < 0 -> Level.MISSING
         free == 0 -> Level.EMPTY
         free < threshold -> Level.LOW
@@ -46,7 +49,7 @@ data class FormatStatus(
     val partlyOut = free > 0 && lots.any { it.out }
 
     /** A zero si propone un pack solo se [buyAtZero]; se ne mancano ai giochi, sempre. */
-    val packsToBuy = lots.sumOf { it.packsToBuy }.let { if (free < 0 || free == 0 && buyAtZero) max(1, it) else it }
+    val packsToBuy = lots.sumOf { it.packsToBuy }.let { if (free < 0 || free == 0 && buyAtZero && !unused) max(1, it) else it }
     val needsAttention get() = level != Level.OK || partlyOut
 
     /** Quota riservata di ciò che c'è in casa, da 0 a 1. */
@@ -74,13 +77,25 @@ fun packsFor(sleeves: Int, pack: Int = PACK): Int = (sleeves + pack - 1) / pack
 
 fun AppData.thresholdOf(format: SleeveFormat) = format.threshold?.takeIf { customThresholds } ?: baseThreshold
 
+/** Non ha mai avuto sleeves in casa: né adesso, né prima, né in un gioco già imbustato. */
+private fun AppData.neverOwned(f: SleeveFormat) = !f.owned && f.stock == 0 && f.brands.all { it.stock == 0 } &&
+    collection.none { g -> g.lines.any { it.format == f.name } }
+
+/** Il magazzino è ancora tutto da scrivere. */
+val AppData.fresh: Boolean get() = formats.all(::neverOwned) && games.all { it.bare }
+
+/** Ricorda i formati che hanno sleeves, per distinguere quelli finiti da quelli mai avuti. */
+fun AppData.markOwned() = copy(formats = formats.map { f -> if (!f.owned && (f.stock > 0 || f.brands.any { it.stock > 0 })) f.copy(owned = true) else f })
+
+fun AppData.setOwned(formatId: String, owned: Boolean) = mapFormat(formatId) { it.copy(owned = owned) }
+
 fun AppData.status(): List<FormatStatus> = formats.map { f ->
     val reserved = games.filter { f.id in it.needs }.groupBy({ it.brandIn(f) }, { it.needs.getValue(f.id) }).mapValues { it.value.sum() }
     val loose = Lot(null, f.stock, reserved[null] ?: 0, f.pack)
     val lots = f.brands.map { Lot(it, it.stock, reserved[it.id] ?: 0) }
     // In un formato diviso, "Senza marca" si vede solo finché serve.
     val shown = if (lots.isEmpty() || loose.stock != 0 || loose.reserved != 0) lots + loose else lots
-    FormatStatus(f, reserved.values.sum(), thresholdOf(f), shown, buyAtZero, formats.labelOf(f))
+    FormatStatus(f, reserved.values.sum(), thresholdOf(f), shown, buyAtZero, formats.labelOf(f), greyUnused && reserved.isEmpty() && neverOwned(f))
 }
 
 fun AppData.gameStatus(): List<GameStatus> {
@@ -186,7 +201,8 @@ fun AppData.formatInUse(formatId: String): Boolean {
 /** Sparisce anche dai giochi; quelli che usavano solo questo formato spariscono del tutto. L'ultimo formato resta. */
 fun AppData.removeFormat(formatId: String): AppData {
     if (formats.size < 2 || formats.none { it.id == formatId }) return this
-    fun Game.without() = copy(needs = needs - formatId, brands = brands - formatId, prices = prices - formatId).takeIf { it.needs.isNotEmpty() }
+    fun Game.without() = if (formatId !in needs) this
+        else copy(needs = needs - formatId, brands = brands - formatId, prices = prices - formatId).takeIf { it.needs.isNotEmpty() }
     return copy(
         formats = formats.filter { it.id != formatId },
         games = games.mapNotNull { it.without() },
@@ -258,11 +274,27 @@ fun AppData.removeGame(gameId: String, used: Boolean, swipeId: String, now: Long
 
 fun AppData.undoSwipe(swipeId: String): AppData {
     val entry = history.firstOrNull { it.id == swipeId } ?: return this
-    // Torna al suo posto per data di inserimento, qualunque sia l'ordine in cui si annullano gli swipe.
-    val place = games.indexOfFirst { it.addedAt > entry.game.addedAt }.takeIf { it >= 0 } ?: games.size
-    val restored = games.toMutableList().apply { add(place, entry.game) }
     val next = if (entry.used) applyGame(entry.game, 1) else this
-    return next.copy(games = restored, history = history - entry, collection = next.collection.filter { it.id != swipeId })
+    return next.putBack(entry.game).copy(history = history - entry, collection = next.collection.filter { it.id != swipeId })
+}
+
+/** Torna al suo posto per data di inserimento, qualunque sia l'ordine in cui si annullano gli swipe. */
+private fun AppData.putBack(game: Game): AppData {
+    val place = games.indexOfFirst { it.addedAt > game.addedAt }.takeIf { it >= 0 } ?: games.size
+    return copy(games = games.toMutableList().apply { add(place, game) })
+}
+
+/** È già imbustato: va in collezione senza scalare nulla e senza dire quali sleeves usa. [id] è quello in collezione. */
+fun AppData.collectGame(gameId: String, name: String, id: String, now: Long = System.currentTimeMillis()): AppData =
+    copy(games = games.filter { it.id != gameId }, collection = collection + SleevedGame(id, name, now, emptyList()))
+
+fun AppData.undoCollect(id: String, game: Game): AppData = copy(collection = collection.filter { it.id != id }).putBack(game)
+
+/** Un gioco messo in collezione senza sleeves torna tra quelli da imbustare. */
+fun AppData.uncollect(id: String, now: Long = System.currentTimeMillis()): AppData {
+    if (history.any { it.id == id }) return undoSwipe(id)
+    val game = collection.firstOrNull { it.id == id && it.bare } ?: return this
+    return copy(collection = collection - game, games = games + Game(id, game.name, emptyMap(), now))
 }
 
 fun AppData.setThreshold(formatId: String, value: Int?) =
@@ -274,7 +306,8 @@ fun newlyLow(before: AppData, after: AppData): List<FormatStatus> {
     val old = before.status().associateBy { it.id }
     return after.status().filter { s ->
         val was = old[s.id]
-        s.level > (was?.level ?: Level.OK) || s.split && s.lots.any { lot ->
+        // Un formato mai avuto era già a zero: comprarne poche non è scendere sotto soglia.
+        s.level > (if (was?.unused == true) Level.EMPTY else was?.level ?: Level.OK) || s.split && s.lots.any { lot ->
             lot.rank() > (was?.lots?.firstOrNull { it.id == lot.id }?.rank() ?: 0)
         }
     }

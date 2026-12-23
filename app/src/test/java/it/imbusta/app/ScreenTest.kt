@@ -58,7 +58,12 @@ abstract class ScreenTest {
     protected fun tab(name: String) = ui.onNode(hasText(name) and hasRole(androidx.compose.ui.semantics.Role.Tab)).performClick()
     protected fun hasRole(role: androidx.compose.ui.semantics.Role) =
         SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, role)
-    protected fun tap(text: String) = ui.onNodeWithText(text).performScrollToIfNeeded().performClick()
+    protected fun tap(text: String) = seek(text).onNodeWithText(text).performScrollToIfNeeded().performClick()
+
+    /** Negli elenchi lunghi ciò che è fuori dallo schermo non esiste ancora: prima ci si arriva scorrendo. */
+    protected fun seek(text: String) = ui.apply {
+        if (!shown(text)) runCatching { onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text)) }
+    }
     protected fun SemanticsNodeInteraction.performScrollToIfNeeded() = apply { runCatching { performScrollTo() } }
     protected fun field(label: String) = ui.onNode(hasContentDescription(label) and hasSetTextAction())
     protected fun shown(name: String, substring: Boolean = false) = ui.onAllNodesWithText(name, substring).fetchSemanticsNodes().isNotEmpty()

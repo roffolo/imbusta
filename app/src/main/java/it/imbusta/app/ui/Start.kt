@@ -1,0 +1,324 @@
+package it.imbusta.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.mapSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import it.imbusta.app.*
+import it.imbusta.app.data.*
+
+// Primo avvio in due passi, giochi da BoardGameGeek e sleeves in casa.
+
+/** La testata verde dei due passi, con le carte a ventaglio. */
+@Composable
+private fun StartHeader(step: Int) = Column(
+    Modifier.fillMaxWidth().background(C.felt).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 24.dp),
+    Arrangement.spacedBy(22.dp),
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Title("Imbusta", Modifier.weight(1f), color = Color.White)
+        T("Passo $step di 2", size = 15, weight = 600, color = Color.White)
+    }
+    Row(Modifier.fillMaxWidth().height(138.dp).clearAndSetSemantics {}, Arrangement.Center) {
+        listOf(Triple(Color.White, C.free, -9f), Triple(Color.White, C.yellow, -3f), Triple(C.low, C.free, 3f), Triple(Color.White, C.free, 9f)).forEach { (card, art, angle) ->
+            val shape = RoundedCornerShape(10.dp)
+            Box(
+                Modifier.padding(top = if (angle < -5 || angle > 5) 8.dp else 0.dp).graphicsLayer { rotationZ = angle }
+                    .size(78.dp, 124.dp).wrapContentWidth(unbounded = true).width(88.dp).fillMaxHeight()
+                    .background(card, shape).border(1.5.dp, C.ink, shape).padding(8.dp),
+            ) {
+                val inner = RoundedCornerShape(5.dp)
+                Box(Modifier.fillMaxSize().background(art, inner).border(1.5.dp, C.ink, inner), Alignment.Center) { Meeple(42.dp) }
+            }
+        }
+    }
+}
+
+/** Una pagina del primo avvio: scorre tutto, tranne i bottoni in fondo. */
+@Composable
+private fun StartPage(step: Int, buttons: @Composable RowScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        StartHeader(step)
+        Column(Modifier.padding(20.dp, 28.dp), Arrangement.spacedBy(16.dp), content = content)
+    }
+    Buttons(buttons)
+}
+
+@Composable
+private fun Buttons(content: @Composable RowScope.() -> Unit) {
+    Rule(C.rule)
+    Row(Modifier.padding(20.dp, 10.dp), Arrangement.spacedBy(8.dp), content = content)
+}
+
+@Composable
+private fun RowScope.Second(text: String, onClick: () -> Unit) =
+    Btn(text, onClick, Modifier.weight(1f), background = Color.White, color = C.felt, outline = C.felt)
+
+@Composable
+private fun Subtitle(text: String) = T(text, Modifier.semantics { heading() }, size = 26, weight = 800, width = 85)
+
+/** Passo 1: il file del magazzino, esportato dall'app o scritto a mano. */
+@Composable
+fun Setup(m: AppModel, actions: SystemActions) {
+    val incoming = m.pendingImport
+    StartPage(1, {
+        if (incoming == null) {
+            Second("Non ho un file") { m.openBgg(first = true) }
+            Btn("Scegli il file", actions.import, Modifier.weight(1f))
+        } else {
+            Second("Togli", m::cancelImport)
+            Btn("Importa e continua", { m.openBgg(first = true) }, Modifier.weight(1.4f))
+        }
+    }) {
+        if (incoming != null) return@StartPage FileContent(m, incoming, actions)
+        Subtitle("Hai già un file con le tue sleeves?")
+        T("Un CSV o un Excel: crea subito il magazzino.")
+        Card(padding = PaddingValues(16.dp, 14.dp)) {
+            T("Esportato da Imbusta", weight = 700)
+            T("Dall'altro telefono: Impostazioni, Esporta i dati. Riporta anche giochi e collezione.", size = 15, color = C.muted)
+        }
+        Card(padding = PaddingValues(16.dp, 14.dp)) {
+            T("Scritto da te", weight = 700)
+            T("Bastano due colonne, per esempio:", Modifier.padding(bottom = 8.dp), size = 15, color = C.muted)
+            listOf("Formato" to "Sleeves", "45 x 68" to "120", "57,5 x 89" to "300").forEachIndexed { i, (a, b) ->
+                if (i > 0) Rule(C.rule)
+                Row(Modifier.padding(vertical = 6.dp)) {
+                    T(a, Modifier.weight(1f), size = 15, weight = if (i == 0) 700 else 400)
+                    T(b, Modifier.weight(1f), size = 15, weight = if (i == 0) 700 else 400)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileContent(m: AppModel, incoming: Incoming, actions: SystemActions) {
+    val after = remember(incoming, m.data) { incoming.applyTo(m.data) }
+    val read = incoming.data
+    Subtitle("Ecco cosa contiene")
+    Card(padding = PaddingValues(16.dp, 14.dp)) {
+        T("File pronto", size = 15, weight = 700, color = C.felt)
+        incoming.files.values.distinct().forEach { T(it, weight = 700) }
+        Spacer(Modifier.height(8.dp))
+        val rows = buildList {
+            if (read != null) {
+                add("Formati" to read.formatIds.size.it())
+                add("Sleeves in casa" to after.formats.sumOf { f -> f.stock + f.brands.sumOf { it.stock } }.it())
+            }
+            if (read?.games != null) {
+                add("Giochi da imbustare" to after.games.size.it())
+                add("Giochi in collezione" to after.collection.size.it())
+            }
+            if (incoming.options != null) add("Opzioni" to "Sì")
+        }
+        rows.forEach { (label, value) ->
+            Rule()
+            Row(Modifier.semantics(mergeDescendants = true) {}.padding(vertical = 9.dp), Arrangement.spacedBy(12.dp)) {
+                T(label, Modifier.weight(1f))
+                T(value, weight = 700)
+            }
+        }
+        read?.let(::newFormats)?.let { T(it, size = 15, weight = 600, color = C.lowText) }
+    }
+    if (read != null && read.games == null) T("Gli altri formati restano vuoti. Li completi quando vuoi dal Magazzino.", color = C.muted)
+    if (incoming.lacksOptions) AddOptions(actions.addOptions)
+    m.importProblem?.let { T(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, size = 15, weight = 600, color = C.missing) }
+}
+
+/** Il file di BoardGameGeek: passo 2 del primo avvio, oppure una pagina aperta da Impostazioni. */
+@Composable
+fun BggStart(m: AppModel, first: Boolean, actions: SystemActions) {
+    val content: @Composable ColumnScope.() -> Unit = {
+        if (first) Subtitle("Aggiungi i giochi da BoardGameGeek")
+        m.bggProblem?.let {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).border(1.5.dp, C.missing, RoundedCornerShape(12.dp))
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }.padding(16.dp, 14.dp),
+            ) {
+                T("Questo file non va bene", weight = 700, color = C.missing)
+                T(it, size = 15)
+            }
+        }
+        Card(padding = PaddingValues(16.dp, 14.dp)) {
+            T("Come avere il file", Modifier.padding(bottom = 6.dp), weight = 700)
+            listOf("Accedi a boardgamegeek.com dal browser", "Apri la tua collezione", "Esportala in CSV e torna qui").forEachIndexed { i, step ->
+                Row(Modifier.padding(vertical = 3.dp), Arrangement.spacedBy(10.dp)) {
+                    T("${i + 1}.", weight = 700, color = C.felt)
+                    T(step)
+                }
+            }
+        }
+        T("Poi scegli tu quali aggiungere e dove metterli." + if (first) "" else " Quelli che hai già in Imbusta non cambiano.", color = C.muted)
+    }
+    val choose = @Composable { modifier: Modifier -> Btn("Scegli il file CSV", actions.importBgg, modifier) }
+    if (first) StartPage(2, {
+        Second("Salta") { if (m.finishBgg()) actions.notifyAfterImport() }
+        choose(Modifier.weight(1.4f))
+    }, content)
+    else Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            Page(top = 16) {
+                BackTitle("Giochi da BoardGameGeek", { m.back() })
+                content()
+            }
+        }
+        Buttons { choose(Modifier.weight(1f)) }
+    }
+}
+
+/** I giochi del file: chi non viene scelto resta fuori. Possono essere centinaia, quindi si disegnano solo quelli che si vedono. */
+@Composable
+fun BggChoose(m: AppModel, first: Boolean, actions: SystemActions) = BoxWithConstraints {
+    // Con lo schermo stretto o il testo grande i due bottoni vanno sotto il nome.
+    val wide = maxWidth / LocalDensity.current.fontScale >= 340.dp
+    val file = m.bgg
+    val all = remember(file, m.data, m.pendingImport) { m.bggGames() }
+    val left = all.count { it.id !in m.bggPlaces }
+    val shown = all.filter { it.name.contains(m.bggQuery.trim(), ignoreCase = true) }
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f).statusBarsPadding(), contentPadding = PaddingValues(20.dp, if (first) 28.dp else 16.dp)) {
+            item {
+                Column(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
+                    if (first) Title("Quali aggiungo?") else BackTitle("Quali aggiungo?", { m.back() })
+                    T(foundText(file, all.size), color = C.muted)
+                    if (all.isNotEmpty()) {
+                        TextInput(m.bggQuery, { m.bggQuery = it }, "Cerca un gioco", placeholder = "Cerca un gioco", search = true)
+                        if (left == 0) LinkBtn("Togli tutte le scelte", C.felt) { m.bggPlaces = emptyMap() }
+                        else Card(padding = PaddingValues(14.dp, 12.dp)) {
+                            T(
+                                if (left == 1) "Metti quello che resta:" else if (left == all.size) "Metti tutti insieme:" else "Metti i ${left.it()} che restano:",
+                                Modifier.padding(bottom = 8.dp), size = 15, weight = 600,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                BggPlace.entries.forEach { place ->
+                                    Btn(
+                                        place.label, { m.bggPlaces = all.associate { it.id to place } + m.bggPlaces },
+                                        Modifier.weight(1f).semantics { contentDescription = "Metti tutti quelli che restano: ${place.label}" },
+                                        44.dp, Color.White, C.felt, C.felt, size = 15,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (shown.isEmpty() && all.isNotEmpty()) item { T("Nessun gioco trovato.") }
+            items(shown, key = { it.id }) { g ->
+                Rule(C.rule)
+                val name = @Composable { modifier: Modifier ->
+                    Column(modifier) {
+                        T(g.name, size = 16, weight = 700)
+                        val note = listOfNotNull(g.year?.toString(), "espansione".takeIf { g.expansion }).joinToString(", ")
+                        if (note.isNotEmpty()) T(note, size = 14, color = C.muted)
+                    }
+                }
+                val buttons = @Composable { modifier: Modifier ->
+                    Row(modifier, Arrangement.spacedBy(6.dp)) {
+                        BggPlace.entries.forEach { place ->
+                            PlaceButton(g, place, m.bggPlaces[g.id] == place, if (wide) Modifier.width(92.dp) else Modifier.weight(1f)) {
+                                m.bggPlaces = if (it) m.bggPlaces + (g.id to place) else m.bggPlaces - g.id
+                            }
+                        }
+                    }
+                }
+                if (wide) Row(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    name(Modifier.weight(1f))
+                    buttons(Modifier)
+                } else Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
+                    name(Modifier)
+                    buttons(Modifier.fillMaxWidth())
+                }
+            }
+        }
+        Rule(C.rule)
+        Column(Modifier.padding(20.dp, 10.dp), Arrangement.spacedBy(8.dp)) {
+            val chosen = all.count { it.id in m.bggPlaces }
+            if (all.isNotEmpty()) Column {
+                val collected = all.count { m.bggPlaces[it.id] == BggPlace.COLLECTION }
+                T("${collected.it()} in collezione, ${(chosen - collected).it()} da imbustare", size = 15, weight = 700)
+                T("I giochi non scelti non verranno aggiunti", size = 15, color = C.muted)
+            }
+            Btn(
+                if (first) "Apri Imbusta" else if (chosen == 0) "Chiudi" else "Aggiungi ${games(chosen)}",
+                { if (m.finishBgg()) actions.notifyAfterImport() }, Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+private fun foundText(file: BggFile?, fresh: Int): String {
+    val total = file?.games?.size ?: 0
+    val known = total - fresh
+    return listOfNotNull(
+        "${games(total)} nel file.",
+        when {
+            known == 0 -> null
+            fresh == 0 -> "Li hai già tutti in Imbusta."
+            known == 1 -> "1 lo hai già in Imbusta e non cambia."
+            else -> "${known.it()} li hai già in Imbusta e non cambiano."
+        },
+        "Quelli che su BGG non sono segnati come tuoi restano fuori.".takeIf { (file?.others ?: 0) > 0 },
+    ).joinToString(" ")
+}
+
+/** Un secondo tocco toglie la scelta. */
+@Composable
+private fun PlaceButton(g: BggGame, place: BggPlace, on: Boolean, modifier: Modifier, change: (Boolean) -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    val color = if (place == BggPlace.COLLECTION) C.felt else C.yellow
+    Box(
+        modifier.heightIn(min = 44.dp).clip(shape).background(if (on) color else Color.White).border(1.5.dp, if (on) color else C.border, shape)
+            .toggleable(on, role = Role.Checkbox, onValueChange = change).semantics { contentDescription = "${g.name}: ${place.label}" }.padding(4.dp),
+        Alignment.Center,
+    ) {
+        T(
+            place.label, size = 14, weight = if (on) 700 else 500, width = 85, align = TextAlign.Center,
+            color = if (!on) C.muted else if (place == BggPlace.COLLECTION) Color.White else C.ink,
+        )
+    }
+}
+
+/** Le sleeves in casa, tutte in una volta. */
+@Composable
+fun Counts(m: AppModel) = Column(Modifier.fillMaxSize()) {
+    val counts = rememberSaveable(saver = mapSaver(
+        save = { it.toMap() },
+        restore = { saved -> mutableStateMapOf<String, Int>().apply { saved.forEach { (k, v) -> put(k, v as Int) } } },
+    )) { mutableStateMapOf<String, Int>() }
+    Box(Modifier.weight(1f)) {
+        Page(top = 16) {
+            BackTitle("Sleeves in casa", { m.back() })
+            T("Scrivi quante ne hai per ogni formato. Quelli che non hai lasciali vuoti.")
+            Card {
+                m.data.formats.forEachIndexed { i, f ->
+                    if (i > 0) Rule()
+                    Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        T(f.name, Modifier.weight(1f), weight = 700)
+                        NumberInput(
+                            counts[f.id], { n -> if (n == null) counts.remove(f.id) else counts[f.id] = n },
+                            "Sleeves ${f.name} in casa", MAX_STOCK, Modifier.width(96.dp), height = 48.dp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    Buttons { Btn("Salva", { m.saveCounts(counts.toMap()) }, Modifier.weight(1f)) }
+}

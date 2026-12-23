@@ -41,6 +41,9 @@ class MainActivity : ComponentActivity() {
     private val optionsImporter = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.addOptions(uri to nameOf(uri))
     }
+    private val bggImporter = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.readBgg(uri, nameOf(uri))
+    }
     private val importPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (LowStockNotifier.allowed(this)) model.setNotify(true) else model.importedWithoutNotify()
     }
@@ -63,13 +66,14 @@ class MainActivity : ComponentActivity() {
             // Android riconosce i CSV in modi diversi da telefono a telefono: si accetta tutto e si controlla il contenuto.
             import = { launchPicker { importer.launch(arrayOf("*/*")) } },
             addOptions = { launchPicker { optionsImporter.launch(arrayOf("*/*")) } },
+            importBgg = { launchPicker { bggImporter.launch(arrayOf("*/*")) } },
             notify = ::setNotify,
             notifyAfterImport = {
                 if (Build.VERSION.SDK_INT >= 33) importPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else model.importedWithoutNotify()
             },
         )
         setContent {
-            val dark = model.screen == Screen.Dashboard
+            val dark = model.screen == Screen.Dashboard || model.screen == Screen.Setup || model.screen == Screen.Bgg(first = true)
             LaunchedEffect(dark) {
                 val clear = android.graphics.Color.TRANSPARENT
                 enableEdgeToEdge(

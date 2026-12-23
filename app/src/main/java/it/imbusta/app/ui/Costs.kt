@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -232,53 +233,66 @@ private fun Answer(title: String, note: String, main: Boolean, onClick: () -> Un
 
 /** I giochi già imbustati: si guardano e basta. */
 @Composable
-internal fun Collection(m: AppModel) = Page(gap = 14) {
+internal fun Collection(m: AppModel) {
     val costs = m.data.costs
     val all = m.data.collection
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    // Senza calcolatore l'ordine per prezzo non c'è: se era scelto, si torna alla data.
+    val sort = if (!costs && m.collectionSort.key == CollectionKey.PRICE) CollectionSort() else m.collectionSort
+    val shown = remember(all, m.collectionQuery, sort) { all.named(m.collectionQuery).sort(sort) }
+    LongPage(gap = 14) {
+        item { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { CollectionTop(m, costs, all, sort) } }
+        if (shown.isEmpty() && all.isNotEmpty()) item { T("Nessun gioco trovato. Controlla il nome o cancella la ricerca.") }
+        items(shown, key = { it.id }) { SleevedRow(m, it, costs) { open = it.id } }
+    }
+    all.firstOrNull { it.id == open }?.let { SleevedSheet(it, costs) { open = null } }
+}
+
+@Composable
+private fun CollectionTop(m: AppModel, costs: Boolean, all: List<SleevedGame>, sort: CollectionSort) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Title("Collezione")
         T("I giochi che hai già imbustato", color = C.muted)
     }
-    if (all.isEmpty()) return@Page T("Ancora nessuno. Quando in Giochi segni un gioco come imbustato, lo ritrovi qui.")
+    if (all.isEmpty()) return T("Ancora nessuno. Quando in Giochi segni un gioco come imbustato, lo ritrovi qui.")
     if (costs) {
-        val without = all.count { !it.cost.complete }
-        CostCard("Prezzo pagato", games(all.size) + if (without == 0) "" else ", $without senza prezzo", if (without == all.size && all.all { it.cost.known == 0 }) null else all.sumOf { it.cost.total })
+        // Di quelli messi in collezione senza sleeves non c'è niente da sommare.
+        val sleeved = all.filter { !it.bare }
+        val without = sleeved.count { !it.cost.complete }
+        if (sleeved.isNotEmpty()) CostCard("Prezzo pagato", games(sleeved.size) + if (without == 0) "" else ", $without senza prezzo", if (sleeved.all { it.cost.known == 0 }) null else sleeved.sumOf { it.cost.total })
     }
     TextInput(m.collectionQuery, { m.collectionQuery = it }, "Cerca nella collezione", placeholder = "Cerca un gioco", search = true)
-    // Senza calcolatore l'ordine per prezzo non c'è: se era scelto, si torna alla data.
-    val sort = if (!costs && m.collectionSort.key == CollectionKey.PRICE) CollectionSort() else m.collectionSort
     Row(Modifier.background(C.track, RoundedCornerShape(8.dp)).padding(3.dp)) {
         CollectionKey.entries.filter { costs || it != CollectionKey.PRICE }.forEach { key ->
             val on = sort.key == key
             Segment(key.label + if (on) (if (sort.ascending) " ↑" else " ↓") else "", on) { m.collectionSort = sort.tap(key) }
         }
     }
-    val shown = all.named(m.collectionQuery).sort(sort)
-    if (shown.isEmpty()) T("Nessun gioco trovato. Controlla il nome o cancella la ricerca.")
-    shown.forEach { g ->
-        key(g.id) {
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
-                    .clickable(onClickLabel = "Vedi i dettagli", role = Role.Button) { open = g.id }.padding(16.dp, 13.dp),
-                Arrangement.spacedBy(2.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T(g.name, Modifier.weight(1f), size = 18, weight = 700)
-                    if (costs) {
-                        if (g.cost.known == 0) T("senza prezzo", size = 15, color = C.muted)
-                        else T(costText(g.cost), size = 18, weight = 700, color = C.felt)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    T(sleeves(g.count), Modifier.weight(1f), size = 15, color = C.muted)
-                    T(date(g.at), size = 15, color = C.muted)
-                }
+}
+
+@Composable
+private fun SleevedRow(m: AppModel, g: SleevedGame, costs: Boolean, open: () -> Unit) =
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
+            .then(if (g.bare) Modifier else Modifier.clickable(onClickLabel = "Vedi i dettagli", role = Role.Button) { open() }).padding(16.dp, 13.dp),
+        Arrangement.spacedBy(2.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(g.name, Modifier.weight(1f), size = 18, weight = 700)
+            if (costs && !g.bare) {
+                if (g.cost.known == 0) T("senza prezzo", size = 15, color = C.muted)
+                else T(costText(g.cost), size = 18, weight = 700, color = C.felt)
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            T(if (g.bare) "Sleeves non indicate" else sleeves(g.count), Modifier.weight(1f), size = 15, color = C.muted)
+            T(if (g.bare) "Da BGG, ${date(g.at)}" else date(g.at), size = 15, color = C.muted)
+        }
+        if (g.bare) Btn(
+            "Rimetti da imbustare", { m.uncollect(g) }, Modifier.padding(top = 8.dp).semantics { contentDescription = "Rimetti ${g.name} tra i giochi da imbustare" },
+            44.dp, Color.White, C.felt, C.felt, size = 15,
+        )
     }
-    all.firstOrNull { it.id == open }?.let { SleevedSheet(it, costs) { open = null } }
-}
 
 @Composable
 private fun SleevedSheet(g: SleevedGame, costs: Boolean, close: () -> Unit) = Sheet(g.name, close) {

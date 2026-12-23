@@ -28,6 +28,7 @@ import it.imbusta.app.Message
 import it.imbusta.app.Screen
 import it.imbusta.app.data.*
 import it.imbusta.app.it
+import it.imbusta.app.starting
 import kotlinx.coroutines.delay
 
 /** Le azioni che richiedono il sistema Android. */
@@ -36,6 +37,8 @@ class SystemActions(
     val import: () -> Unit,
     /** Sceglie il file delle opzioni che manca all'importazione in corso. */
     val addOptions: () -> Unit,
+    /** Sceglie il file della collezione di BoardGameGeek. */
+    val importBgg: () -> Unit,
     val notify: (Boolean) -> Unit,
     /** Chiede il permesso per gli avvisi accesi da un'importazione. */
     val notifyAfterImport: () -> Unit,
@@ -55,12 +58,16 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                 val holder = rememberSaveableStateHolder()
                 holder.SaveableStateProvider(screen.key()) {
                     when (screen) {
-                        Screen.Setup -> Setup(m, actions.import)
+                        Screen.Setup -> Setup(m, actions)
+                        is Screen.Bgg -> BggStart(m, screen.first, actions)
+                        is Screen.BggChoice -> BggChoose(m, screen.first, actions)
+                        Screen.Counts -> Counts(m)
                         Screen.Dashboard -> Dashboard(m)
                         Screen.Stock -> Stock(m)
                         is Screen.Format -> FormatDetail(m, screen.id)
                         Screen.Games -> Games(m)
-                        is Screen.Edit -> EditGame(m, screen.simulate)
+                        // In fila un gioco dopo l'altro, ognuno riparte dall'alto.
+                        is Screen.Edit -> key(m.draft.id) { EditGame(m, screen.simulate, screen.queue) }
                         is Screen.FormatForm -> FormatForm(m, screen.id)
                         Screen.Limits -> Limits(m)
                         Screen.Prices -> Prices(m)
@@ -76,24 +83,30 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                     if (screen !is Screen.Edit && (screen as? Screen.FormatForm)?.from !is Screen.Edit) holder.removeState("edit")
                     if ((screen as? Screen.Edit)?.simulate != true) holder.removeState("simulate")
                     if (screen != Screen.Prices) holder.removeState(Screen.Prices.key())
+                    if (screen != Screen.Counts) holder.removeState(Screen.Counts.key())
+                    if (screen !is Screen.BggChoice) holder.removeState("bgg-choice")
                     if (screen != Screen.Limits) holder.removeState(Screen.Limits.key())
                 }
                 m.message?.let {
-                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (screen is Screen.Edit && m.data.costs) 128.dp else if (screen is Screen.Edit || screen is Screen.FormatForm || screen == Screen.Setup) 73.dp else 0.dp))
+                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (screen is Screen.Edit && m.data.costs) 128.dp else if (screen is Screen.Edit || screen is Screen.FormatForm || screen == Screen.Setup || screen == Screen.Counts || screen is Screen.Bgg) 73.dp else 0.dp))
                 }
             }
             when {
                 WindowInsets.isImeVisible -> {}
-                screen == Screen.Setup -> Spacer(Modifier.navigationBarsPadding())
-                else -> NavBar(screen, m::go)
+                screen.starting -> Spacer(Modifier.navigationBarsPadding())
+                else -> NavBar(screen) {
+                    m.showBare = false
+                    m.go(it)
+                }
             }
         }
         if (exporting) ExportSheet(m.data, { exporting = false }, actions.export)
-        m.pendingImport?.let { ImportSheet(m, it, screen == Screen.Setup, actions) }
+        // Al primo avvio il file si vede nella pagina.
+        if (!screen.starting) m.pendingImport?.let { ImportSheet(m, it, actions) }
     }
 }
 
-private fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "${n.it()} $many"
+internal fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "${n.it()} $many"
 
 /** "17 formati (1 tuo), 2 marche e 3 giochi" */
 private fun contents(formats: List<SleeveFormat>, brands: Collection<Brand>, games: Int, more: String? = null): String {
@@ -150,12 +163,35 @@ private fun ExportSheet(data: AppData, close: () -> Unit, export: (FileKind, Set
     }
 }
 
+/** In una tabella scritta a mano un formato nuovo può essere un errore di battitura: si vede prima di importare. */
+internal fun newFormats(read: Imported): String? {
+    val new = read.created.map { it.name }
+    return when {
+        read.games != null || new.isEmpty() -> null
+        new.size == 1 -> "Aggiungo un formato nuovo: ${new[0]}"
+        else -> "Aggiungo ${new.size} formati nuovi: ${new.dropLast(1).joinToString(", ")} e ${new.last()}"
+    }
+}
+
 @Composable
-private fun ImportSheet(m: AppModel, incoming: Incoming, first: Boolean, actions: SystemActions) {
+internal fun AddOptions(onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).dashed(C.felt, 10.dp, 1.5.dp)
+        .clickable(role = Role.Button, onClick = onClick).padding(16.dp, 14.dp),
+    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        T("Aggiungi il file delle opzioni", weight = 700, color = C.felt)
+        T("Senza, restano le opzioni di questo cellulare", size = 15, color = C.muted)
+    }
+    Icon(Icons.PLUS, C.felt)
+}
+
+@Composable
+private fun ImportSheet(m: AppModel, incoming: Incoming, actions: SystemActions) {
     val read = incoming.data
     val full = read?.games != null
     val options = incoming.options
-    val replaces = full && !first
+    val replaces = full
     TransferSheet("Importa i dati", if (replaces) "Sostituisci e importa" else "Importa", m::cancelImport, {
         if (m.confirmImport()) actions.notifyAfterImport()
     }) {
@@ -169,13 +205,7 @@ private fun ImportSheet(m: AppModel, incoming: Incoming, first: Boolean, actions
                     if (read.baseThreshold != null) "le soglie" else sleeved(read.collection),
                 ),
                 incoming.files[Part.DATA].orEmpty(), more = {
-                    // In una tabella scritta a mano può essere un errore di battitura: si vede prima di importare.
-                    val new = read.created.map { it.name }
-                    if (!full && new.isNotEmpty()) T(
-                        if (new.size == 1) "Aggiungo un formato nuovo: ${new[0]}"
-                        else "Aggiungo ${new.size} formati nuovi: ${new.dropLast(1).joinToString(", ")} e ${new.last()}",
-                        size = 15, weight = 600, color = C.lowText,
-                    )
+                    newFormats(read)?.let { T(it, size = 15, weight = 600, color = C.lowText) }
                 }, trailing = done,
             )
             if (options != null) {
@@ -188,21 +218,10 @@ private fun ImportSheet(m: AppModel, incoming: Incoming, first: Boolean, actions
                     )
                 }, trailing = done)
             }
-            if (incoming.lacksOptions) Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).dashed(C.felt, 10.dp, 1.5.dp)
-                    .clickable(role = Role.Button, onClick = actions.addOptions).padding(16.dp, 14.dp),
-                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    T("Aggiungi il file delle opzioni", weight = 700, color = C.felt)
-                    T("Senza, restano le opzioni di questo cellulare", size = 15, color = C.muted)
-                }
-                Icon(Icons.PLUS, C.felt)
-            }
+            if (incoming.lacksOptions) AddOptions(actions.addOptions)
             m.importProblem?.let { T(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, size = 15, weight = 600, color = C.missing) }
         }
         val warning = when {
-            first -> null
             read == null -> "Cambierà solo le opzioni. Magazzino e giochi restano come sono."
             !full -> "Aggiornerà solo le quantità di questi formati. Giochi e soglie restano come sono."
             options != null -> "Sostituirà formati, quantità, giochi e opzioni presenti su questo cellulare."
@@ -210,7 +229,7 @@ private fun ImportSheet(m: AppModel, incoming: Incoming, first: Boolean, actions
             else -> "Sostituirà formati, quantità e giochi presenti su questo cellulare."
         }
         if (replaces && read?.collection != null) T("Anche la collezione diventa quella del file.", color = C.muted)
-        if (warning != null) T(warning, weight = 600, color = if (replaces) C.missing else C.muted)
+        T(warning, weight = 600, color = if (replaces) C.missing else C.muted)
     }
 }
 
@@ -249,6 +268,8 @@ private fun Screen.key() = when (this) {
     is Screen.Format -> "format-$id"
     is Screen.Edit -> if (simulate) "simulate" else "edit"
     is Screen.FormatForm -> "format-form"
+    is Screen.Bgg -> "bgg"
+    is Screen.BggChoice -> "bgg-choice"
     else -> this::class.java.name
 }
 
@@ -275,7 +296,8 @@ private fun NavBar(screen: Screen, go: (Screen) -> Unit) = Column(Modifier.backg
         is Screen.Format -> Screen.Stock
         is Screen.Edit -> Screen.Games
         is Screen.FormatForm -> if (screen.from is Screen.Edit) Screen.Games else Screen.Stock
-        Screen.Limits, Screen.Prices -> Screen.Settings
+        Screen.Limits, Screen.Prices, is Screen.Bgg, is Screen.BggChoice -> Screen.Settings
+        Screen.Counts -> Screen.Dashboard
         else -> screen
     }
     Row(Modifier.navigationBarsPadding()) {

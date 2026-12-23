@@ -10,6 +10,9 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -66,10 +69,20 @@ internal fun Page(gap: Int = 16, top: Int = 28, content: @Composable ColumnScope
     verticalArrangement = Arrangement.spacedBy(gap.dp), content = content,
 )
 
+/** Come [Page], per gli elenchi che possono avere centinaia di righe: si disegnano solo quelle che si vedono. */
 @Composable
-internal fun BackTitle(text: String, back: () -> Unit, actions: @Composable () -> Unit = {}) = Row(verticalAlignment = Alignment.CenterVertically) {
+internal fun LongPage(gap: Int = 16, top: Int = 28, content: LazyListScope.() -> Unit) = LazyColumn(
+    Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = top.dp, bottom = 96.dp),
+    verticalArrangement = Arrangement.spacedBy(gap.dp), content = content,
+)
+
+@Composable
+internal fun BackTitle(text: String, back: () -> Unit, note: String? = null, actions: @Composable () -> Unit = {}) = Row(verticalAlignment = Alignment.CenterVertically) {
     IconButton(Icons.BACK, "Indietro", back, Modifier.offset(x = (-12).dp))
-    T(text, Modifier.weight(1f).offset(x = (-8).dp).semantics { heading() }, size = 26, weight = 800, width = 85)
+    Column(Modifier.weight(1f).offset(x = (-8).dp)) {
+        T(text, Modifier.semantics { heading() }, size = 26, weight = 800, width = 85)
+        if (note != null) T(note, size = 15, weight = 600, color = C.muted)
+    }
     actions()
 }
 
@@ -110,12 +123,12 @@ private fun TitleWithInfo(text: String, m: AppModel, color: Color, action: @Comp
         action()
         IconButton(Icons.INFO, "Cosa significano i colori", { open = true }, Modifier.offset(x = 10.dp), color = if (color == Color.White) color else C.felt)
     }
-    if (open) LegendSheet(m.data.formats.any { it.brands.isNotEmpty() }) { open = false }
+    if (open) LegendSheet(m.data.formats.any { it.brands.isNotEmpty() }, m.data.greyUnused) { open = false }
 }
 
 /** Le carte della legenda sono disegnate con le stesse regole di quelle vere. */
 @Composable
-private fun LegendSheet(brands: Boolean, close: () -> Unit) = Sheet("Cosa significano i colori", close) {
+private fun LegendSheet(brands: Boolean, grey: Boolean, close: () -> Unit) = Sheet("Cosa significano i colori", close) {
     fun card(stock: Int, reserved: Int = 0) = FormatStatus(SleeveFormat("", 1.0, 1.0, stock = stock), reserved, 100)
     val cards = buildList {
         add(Triple(card(300), "Bianca", "Le sleeves libere bastano."))
@@ -125,6 +138,7 @@ private fun LegendSheet(brands: Boolean, close: () -> Unit) = Sheet("Cosa signif
             val partly = FormatStatus(SleeveFormat("", 1.0, 1.0, brands = two), 0, 100, two.map { Lot(it, it.stock, 0) })
             add(Triple(partly, "Bordo rosso tratteggiato", "Una marca è finita o non basta per i giochi, ma ne hai altre."))
         }
+        if (grey) add(Triple(card(0).copy(unused = true), "Grigia", "Mai avuta e nessun gioco la usa: niente da comprare."))
         add(Triple(card(0), "Rossa, bordo bianco tratteggiato", "Non hai più sleeves libere" + if (brands) ", di nessuna marca." else "."))
         add(Triple(card(0, 36), "Rossa, numero negativo", "Ti mancano sleeves per i giochi" + if (brands) " e nessuna marca ne ha di libere." else "."))
     }
@@ -175,15 +189,19 @@ fun Dashboard(m: AppModel) {
     // Una marca può essere finita anche in un formato sopra la soglia.
     val under = low.all { it.level != Level.OK }
     val packs = all.sumOf { it.packsToBuy }
+    val bare = m.data.games.filter { it.bare }
+    val fresh = m.data.fresh
+    if (m.showBare) return BareGames(m, bare)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Column(
             Modifier.fillMaxWidth().background(C.felt).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             TitleWithInfo("Imbusta", m, Color.White)
+            Sections(m, bare.size)
             CardGrid(all, m::openFormat)
-            Rule(Color.White.copy(alpha = .3f))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!fresh) Rule(Color.White.copy(alpha = .3f))
+            if (!fresh) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(
                     Triple(all.sumOf { it.free }, "libere", Color.White),
                     Triple(all.sumOf { it.reserved }, "riservate", C.yellowText),
@@ -197,7 +215,12 @@ fun Dashboard(m: AppModel) {
             }
         }
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            if (fresh) Card(padding = PaddingValues(16.dp)) {
+                T("Quante sleeves hai in casa?", size = 20, weight = 700, width = 90)
+                T("Scrivile una volta sola: da lì in poi il conto lo tiene Imbusta.", Modifier.padding(top = 4.dp, bottom = 14.dp), color = C.muted)
+                Btn("Scrivi le sleeves che hai", { m.go(Screen.Counts) }, Modifier.fillMaxWidth())
+            }
+            else FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 val title = when (low.size) {
                     0 -> "Niente da ricomprare"
                     1 -> if (under) "Un formato sotto soglia" else "Un formato da controllare"
@@ -206,7 +229,7 @@ fun Dashboard(m: AppModel) {
                 T(title, Modifier.semantics { heading() }, size = 20, weight = 700, width = 90)
                 if (packs > 0) T("$packs pack da comprare", Modifier.align(Alignment.CenterVertically), size = 15, weight = 700, color = C.missing)
             }
-            Card {
+            if (!fresh) Card {
                 if (low.isEmpty()) T("Ogni formato è sopra la sua soglia.", Modifier.padding(vertical = 18.dp))
                 low.forEachIndexed { i, s ->
                     if (i > 0) Rule()
@@ -223,6 +246,41 @@ fun Dashboard(m: AppModel) {
                         BigNumber(s, 32)
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Le due sezioni della dashboard: le sleeves, e i giochi di cui non si sa ancora quali usano. */
+@Composable
+private fun Sections(m: AppModel, bare: Int) = Row(Modifier.background(Color.White.copy(alpha = .16f), RoundedCornerShape(8.dp)).padding(3.dp)) {
+    listOf(false to "Sleeves", true to "Da completare" + if (bare == 0) "" else " (${bare.it()})").forEach { (value, label) ->
+        Segment(label, m.showBare == value, off = Color.White) { m.showBare = value }
+    }
+}
+
+/** La sezione "Da completare": possono essere centinaia, quindi si disegnano solo quelli che si vedono. */
+@Composable
+private fun BareGames(m: AppModel, bare: List<Game>) = LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    item {
+        Column(
+            Modifier.fillMaxWidth().background(C.felt).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            TitleWithInfo("Imbusta", m, Color.White)
+            Sections(m, bare.size)
+        }
+        T(
+            if (bare.isEmpty()) "Tutti i giochi da imbustare hanno le loro sleeves." else "Da imbustare, ma non hai ancora scritto quali sleeves usano.",
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp),
+        )
+    }
+    items(bare, key = { it.id }) { g ->
+        Card(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp), PaddingValues(16.dp, 14.dp)) {
+            T(g.name, Modifier.padding(bottom = 10.dp), size = 18, weight = 700)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Btn("Aggiungi sleeves", { m.completeGame(g) }, Modifier.weight(1f).semantics { contentDescription = "Aggiungi sleeves a ${g.name}" }, 48.dp, size = 16)
+                Btn("In collezione", { m.collect(g) }, Modifier.weight(1f).semantics { contentDescription = "Metti ${g.name} in collezione" }, 48.dp, Color.White, C.felt, C.felt, size = 16)
             }
         }
     }
@@ -326,11 +384,11 @@ private enum class Mode(val label: String, val quantity: String) {
 }
 
 @Composable
-fun RowScope.Segment(text: String, on: Boolean, weight: Float = 1f, onClick: () -> Unit) = Box(
+fun RowScope.Segment(text: String, on: Boolean, weight: Float = 1f, off: Color = C.muted, onClick: () -> Unit) = Box(
     Modifier.weight(weight).heightIn(min = 44.dp).clip(RoundedCornerShape(6.dp))
         .background(if (on) Color.White else Color.Transparent).selectable(on, role = Role.Tab, onClick = onClick),
     Alignment.Center,
-) { Text(text, style = type(15.dp.fixedSp(), 700, color = if (on) C.felt else C.muted), maxLines = 1, softWrap = false) }
+) { Text(text, style = type(15.dp.fixedSp(), 700, color = if (on) C.felt else off), maxLines = 1, softWrap = false) }
 
 @Composable
 fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
@@ -371,7 +429,7 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
             else if (short.isEmpty()) T("Nessuna marca ha sleeves libere.", color = Color.White)
             else short.forEach { T("${it.label}: ne mancano ${(-it.free).it()}, ${it.packsToBuy} pack da ${it.pack}", color = Color.White) }
         }
-    } else (s.brandNote ?: "Sleeves finite".takeIf { s.free == 0 })?.let { T(it, weight = 700, color = C.missing) }
+    } else (s.brandNote ?: "Sleeves finite".takeIf { s.free == 0 && !s.unused })?.let { T(it, weight = 700, color = C.missing) }
     var brandId by rememberSaveable { mutableStateOf<String?>(null) }
     val lot = s.lots.firstOrNull { it.id == brandId } ?: s.lots.first()
     var sheet by rememberSaveable { mutableStateOf(BrandSheet.NONE) }
@@ -629,7 +687,19 @@ private fun Step(sign: String, label: String, onClick: () -> Unit) = Box(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Games(m: AppModel) = Page(gap = 14, top = 22) {
+fun Games(m: AppModel) {
+    val all = m.data.gameStatus()
+    val shown = all.search(m.gameQuery, m.data.formats).using(m.gameFormats).sort(m.sort)
+    LongPage(gap = 14, top = 22) {
+        item { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { GamesTop(m, all, shown) } }
+        items(shown, key = { it.game.id }) { GameRow(m, it) }
+        if (m.data.history.isNotEmpty()) item { SwipeHistory(m) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GamesTop(m: AppModel, all: List<GameStatus>, shown: List<GameStatus>) {
     FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
         // Con il calcolatore c'è un bottone in più: il titolo corto lascia posto a tutti.
         Title(if (m.data.costs) "Giochi" else "Da imbustare", Modifier.align(Alignment.CenterVertically))
@@ -638,7 +708,6 @@ fun Games(m: AppModel) = Page(gap = 14, top = 22) {
             Btn("Aggiungi gioco", m::newGame, height = 46.dp, background = C.yellow, color = C.ink, size = 16)
         }
     }
-    val all = m.data.gameStatus()
     if (all.isEmpty()) {
         T("Nessun gioco in attesa. Aggiungine uno per riservare le sue sleeves.")
     } else {
@@ -678,22 +747,25 @@ fun Games(m: AppModel) = Page(gap = 14, top = 22) {
             SwipeHint("Elimina", "non le scala", Icons.TRASH, C.missing, left = true)
             SwipeHint("Imbustato", "scala le sleeves", Icons.SLEEVE, C.felt, left = false)
         }
-        val shown = all.search(m.gameQuery, m.data.formats).using(m.gameFormats).sort(m.sort)
         if (shown.isEmpty()) T(if (active > 0) "Nessun gioco trovato. Togli un filtro o cancella la ricerca." else "Nessun gioco trovato. Controlla il nome o cancella la ricerca.")
         else if (m.data.costs) {
-            val costs = shown.map { m.data.costLines(it.game).cost() }
+            // Di quelli da completare il costo non si sa ancora.
+            val costs = shown.filter { !it.game.bare }.map { m.data.costLines(it.game).cost() }
             val without = costs.count { !it.complete }
-            CostCard("Costo per imbustarli", games(shown.size) + if (without == 0) "" else if (without == 1) ", a 1 manca un prezzo" else ", a $without manca un prezzo", if (costs.all { it.known == 0 }) null else costs.sumOf { it.total })
+            if (costs.isNotEmpty()) CostCard("Costo per imbustarli", games(costs.size) + if (without == 0) "" else if (without == 1) ", a 1 manca un prezzo" else ", a $without manca un prezzo", if (costs.all { it.known == 0 }) null else costs.sumOf { it.total })
         }
-        shown.forEach { key(it.game.id) { GameRow(m, it) } }
     }
-    if (m.data.history.isNotEmpty()) Column(Modifier.padding(top = 6.dp)) {
+}
+
+@Composable
+private fun SwipeHistory(m: AppModel) =
+    Column(Modifier.padding(top = 6.dp)) {
         Heading("Ultimi swipe")
         m.data.history.forEach { h ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     T(h.game.name, weight = 700)
-                    T(if (h.used) "Imbustato, −${h.game.total.it()} sleeves" else "Eliminato", size = 15, color = C.muted)
+                    T(if (h.used && h.game.bare) "Imbustato, sleeves non indicate" else if (h.used) "Imbustato, −${h.game.total.it()} sleeves" else "Eliminato", size = 15, color = C.muted)
                 }
                 Btn(
                     "Annulla", { m.undoSwipe(h) }, Modifier.semantics { contentDescription = "Annulla lo swipe di ${h.game.name}" },
@@ -703,7 +775,6 @@ fun Games(m: AppModel) = Page(gap = 14, top = 22) {
             Rule(C.rule)
         }
     }
-}
 
 /** Una scheda in miniatura a metà dello swipe: si sposta da quel lato e scopre colore e icona, come quelle vere. */
 @Composable
@@ -812,7 +883,7 @@ private fun GameRow(m: AppModel, g: GameStatus) {
         ) {
             Row(Modifier.padding(bottom = 6.dp), Arrangement.spacedBy(10.dp)) {
                 T(game.name, Modifier.weight(1f), size = 18, weight = 700)
-                if (m.data.costs) m.data.costLines(game).cost().let { T(costText(it), size = 18, weight = 700, color = if (it.known > 0) C.felt else C.missing) }
+                if (m.data.costs && !game.bare) m.data.costLines(game).cost().let { T(costText(it), size = 18, weight = 700, color = if (it.known > 0) C.felt else C.missing) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 m.data.formats.forEach { f ->
@@ -826,8 +897,8 @@ private fun GameRow(m: AppModel, g: GameStatus) {
                 }
                 Row(Modifier.padding(top = 3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     T(
-                        if (g.missing > 0) "Ne mancano ${g.missing.it()}, compra ${g.packsToBuy} pack" else "Sleeves pronte",
-                        Modifier.weight(1f), size = 15, weight = 600, color = if (g.missing > 0) C.missing else C.felt,
+                        if (game.bare) "Sleeves da indicare" else if (g.missing > 0) "Ne mancano ${g.missing.it()}, compra ${g.packsToBuy} pack" else "Sleeves pronte",
+                        Modifier.weight(1f), size = 15, weight = 600, color = if (game.bare) C.lowText else if (g.missing > 0) C.missing else C.felt,
                     )
                     T("Inserito ${day(game.addedAt)}", size = 14, color = C.muted)
                 }
@@ -837,7 +908,7 @@ private fun GameRow(m: AppModel, g: GameStatus) {
 }
 
 @Composable
-fun EditGame(m: AppModel, simulate: Boolean = false) = Column(Modifier.fillMaxSize()) {
+fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = emptyList()) = Column(Modifier.fillMaxSize()) {
     val d = m.draft
     val all = m.data.status()
     val saved = m.data.games.firstOrNull { it.id == d.id }
@@ -852,10 +923,10 @@ fun EditGame(m: AppModel, simulate: Boolean = false) = Column(Modifier.fillMaxSi
 
     Box(Modifier.weight(1f)) {
         Page(gap = 18, top = 16) {
-            BackTitle(if (simulate) "Simulazione" else if (saved == null) "Nuovo gioco" else "Modifica gioco", { m.back() }) {
+            BackTitle(if (simulate) "Simulazione" else if (saved == null) "Nuovo gioco" else "Modifica gioco", { m.back() }, note = if (queue.isEmpty()) null else "${queue.indexOf(d.id) + 1} di ${queue.size}") {
                 // Stesse icone dello swipe.
                 if (saved != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionIcon(Icons.SLEEVE, "Imbustato: scala ${d.total.it()} sleeves", C.felt, { m.useDraft() })
+                    ActionIcon(Icons.SLEEVE, if (d.needs.isEmpty()) "Imbustato: metti in collezione" else "Imbustato: scala ${d.total.it()} sleeves", C.felt, { m.useDraft() })
                     ActionIcon(Icons.TRASH, "Elimina il gioco", C.missing) { m.swipe(saved, used = false) }
                 }
             }
@@ -878,6 +949,11 @@ fun EditGame(m: AppModel, simulate: Boolean = false) = Column(Modifier.fillMaxSi
                         focus = f.id
                     }
                 }
+            }
+            if (d.needs.isEmpty() && saved != null) Card(padding = PaddingValues(16.dp, 14.dp)) {
+                T("È già imbustato?", weight = 700)
+                T("Va in collezione e le sleeves in casa non cambiano.", Modifier.padding(bottom = 10.dp), size = 15, color = C.muted)
+                Btn("Metti in collezione", m::collectDraft, Modifier.fillMaxWidth(), 48.dp, Color.White, C.felt, C.felt, size = 16)
             }
             if (d.needs.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Heading("Quante ne servono?", size = 17)
@@ -946,13 +1022,16 @@ fun EditGame(m: AppModel, simulate: Boolean = false) = Column(Modifier.fillMaxSi
     else Row(Modifier.padding(20.dp, 10.dp), Arrangement.spacedBy(8.dp)) {
         if (saved == null) Btn("Scala subito", { m.useDraft() }, Modifier.weight(1f), background = Color.White, color = C.felt, outline = C.felt)
         val total = d.total
+        val skipping = queue.isNotEmpty() && total == 0
         val label = when {
+            skipping -> if (m.lastInQueue) "Finisci" else "Salta al prossimo"
+            queue.isNotEmpty() -> if (m.lastInQueue) "Salva e finisci" else "Salva e vai al prossimo"
             saved != null -> "Salva modifiche"
             total == 0 -> "Riserva sleeves"
             total == 1 -> "Riserva 1 sleeve"
             else -> "Riserva ${total.it()} sleeves"
         }
-        Btn(label, { m.saveDraft() }, Modifier.weight(1.5f))
+        Btn(label, { if (skipping) m.skipDraft() else m.saveDraft() }, Modifier.weight(1.5f))
     }
 }
 
@@ -1166,6 +1245,7 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
             }
         }
     }
+    UnusedCard(m)
     CostOption(m)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Heading("Formati")
@@ -1183,12 +1263,42 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Heading("BoardGameGeek")
+        Card { Transfer(Icons.IMPORT, "Aggiungi i tuoi giochi", "Dal file CSV della tua collezione BGG", onClick = { m.openBgg(first = false) }) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Heading("Cambio cellulare")
         Card {
             val last = m.data.lastExport
             Transfer(Icons.EXPORT, "Esporta i dati", if (last == null) "Formati, marche, giochi e opzioni" else "Ultima esportazione: ${day(last)}", onClick = askExport)
             Rule()
             Transfer(Icons.IMPORT, "Importa i dati", "Da file CSV o Excel", onClick = askImport)
+        }
+    }
+}
+
+/** Come mostrare i formati mai avuti e che nessun gioco usa. */
+@Composable
+private fun UnusedCard(m: AppModel) = Card(padding = PaddingValues(16.dp, 14.dp)) {
+    T("Formati mai usati", weight = 700)
+    T("Quelli che non hai mai avuto e che nessun gioco usa. Come li mostro?", Modifier.padding(bottom = 12.dp), size = 15, color = C.muted)
+    Row(Modifier.height(IntrinsicSize.Min).selectableGroup(), Arrangement.spacedBy(8.dp)) {
+        listOf(true to "Grigi", false to "Rossi").forEach { (grey, title) ->
+            val on = m.data.greyUnused == grey
+            val shape = RoundedCornerShape(10.dp)
+            val s = FormatStatus(SleeveFormat("", 1.0, 1.0), 0, 100, buyAtZero = m.data.buyAtZero, unused = grey)
+            Column(
+                Modifier.weight(1f).fillMaxHeight().clip(shape).background(if (on) C.ground else Color.White).border(2.dp, if (on) C.felt else C.rule, shape)
+                    .selectable(on, role = Role.RadioButton) { m.setGreyUnused(grey) }.padding(6.dp, 14.dp),
+                Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.clearAndSetSemantics {}) {
+                    LegendCard(s)
+                    if (s.packsToBuy > 0) BuyBadge(s.packsToBuy, Modifier.align(Alignment.TopEnd).offset(8.dp, (-8).dp))
+                }
+                T(title, weight = 700)
+                T(if (s.packsToBuy > 0) "1 pack da comprare" else "Niente da comprare", size = 14, color = C.muted, align = TextAlign.Center)
+            }
         }
     }
 }
@@ -1322,37 +1432,5 @@ private fun Transfer(icon: String, title: String, note: String, enabled: Boolean
     Column {
         T(title, weight = 700, color = if (enabled) C.ink else C.muted)
         T(note, size = 15, color = C.muted)
-    }
-}
-
-/** Primo avvio: si scrivono le sleeves in casa, oppure si importa il file del vecchio cellulare. */
-@Composable
-fun Setup(m: AppModel, askImport: () -> Unit) = Column(Modifier.fillMaxSize()) {
-    val counts = rememberSaveable(saver = androidx.compose.runtime.saveable.mapSaver(
-        save = { it.toMap() },
-        restore = { saved -> mutableStateMapOf<String, Int>().apply { saved.forEach { (k, v) -> put(k, v as Int) } } },
-    )) { mutableStateMapOf<String, Int>() }
-    Box(Modifier.weight(1f)) {
-        Page {
-            Title("Imbusta")
-            T("Scrivi quante sleeves hai in casa per ogni formato. Quelli che non hai lasciali vuoti: potrai correggerli dal magazzino.")
-            Card {
-                m.data.formats.forEachIndexed { i, f ->
-                    if (i > 0) Rule()
-                    Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        T(f.name, Modifier.weight(1f), weight = 700)
-                        NumberInput(
-                            counts[f.id], { n -> if (n == null) counts.remove(f.id) else counts[f.id] = n },
-                            "Sleeves ${f.name} in casa", MAX_STOCK, Modifier.width(96.dp), height = 48.dp,
-                        )
-                    }
-                }
-            }
-        }
-    }
-    Rule(C.rule)
-    Row(Modifier.padding(20.dp, 10.dp), Arrangement.spacedBy(8.dp)) {
-        Btn("Importa i dati", askImport, Modifier.weight(1f), background = Color.White, color = C.felt, outline = C.felt)
-        Btn("Inizia", { m.finishSetup(counts.toMap()) }, Modifier.weight(1f))
     }
 }
