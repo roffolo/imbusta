@@ -99,6 +99,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var bgg by mutableStateOf<BggFile?>(null)
         private set
     var bggPlaces by mutableStateOf(emptyMap<String, BggPlace>())
+    /** Giochi che sembravano già in Imbusta ma sono altri: l'ha detto chi usa l'app. */
+    var bggDifferent by mutableStateOf(emptySet<String>())
     var bggQuery by mutableStateOf("")
     var bggProblem by mutableStateOf<String?>(null)
         private set
@@ -553,8 +555,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** I dati a cui si aggiungono i giochi: al primo avvio anche quelli del file scelto al passo 1. */
     private val base get() = (if (screen.starting) pendingImport?.applyTo(data) else null) ?: data
 
-    /** I giochi del file che si possono aggiungere. */
-    fun bggGames() = bgg?.let { base.missingFrom(it) }.orEmpty()
+    /** I giochi del file che ci sono già, quindi da non aggiungere. */
+    fun bggKnown() = bgg?.let { base.matches(it) }.orEmpty() - bggDifferent
 
     fun readBgg(uri: Uri, name: String) {
         viewModelScope.launch {
@@ -562,6 +564,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) { runCatching { Bgg.decode(bytes(uri), name) } }.onSuccess {
                 bgg = it
                 bggPlaces = emptyMap()
+                bggDifferent = emptySet()
                 bggQuery = ""
                 bggProblem = null
                 go(Screen.BggChoice(first))
@@ -582,7 +585,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val first = screen.starting
         val before = data
         val places = if (screen is Screen.BggChoice) bggPlaces else emptyMap()
-        val list = bggGames()
+        val known = bggKnown()
+        val list = bgg?.games.orEmpty().filter { it.id !in known }
         val count = list.count { it.id in places }
         val incoming = pendingImport.takeIf { first }
         val ask = incoming?.options?.notify == true && !LowStockNotifier.allowed(getApplication())

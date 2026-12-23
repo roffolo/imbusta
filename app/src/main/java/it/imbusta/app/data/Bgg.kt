@@ -48,10 +48,13 @@ object Bgg {
 private fun nameKey(name: String) = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).lowercase()
     .filter(Char::isLetterOrDigit).ifEmpty { name.trim() }
 
-/** I giochi del file che in Imbusta non ci sono ancora, né da imbustare né in collezione. Vale anche il titolo originale. */
-fun AppData.missingFrom(file: BggFile): List<BggGame> {
-    val known = (games.map { it.name } + collection.map { it.name }).map(::nameKey).toSet()
-    return file.games.filter { nameKey(it.name) !in known && nameKey(it.original) !in known }
+/** Il gioco di Imbusta che sembra lo stesso di uno del file, e dove si trova. */
+data class BggMatch(val name: String, val place: BggPlace)
+
+/** I giochi del file che in Imbusta sembrano esserci già (id BGG -> gioco), anche con il titolo originale. */
+fun AppData.matches(file: BggFile): Map<String, BggMatch> {
+    val known = (collection.map { BggMatch(it.name, BggPlace.COLLECTION) } + games.map { BggMatch(it.name, BggPlace.GAMES) }).associateBy { nameKey(it.name) }
+    return file.games.mapNotNull { g -> (known[nameKey(g.name)] ?: known[nameKey(g.original)])?.let { g.id to it } }.toMap()
 }
 
 /** Aggiunge i giochi scelti, senza sleeves e senza scalare nulla. */

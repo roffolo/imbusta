@@ -18,6 +18,7 @@ val BGG = """
 """.trimIndent()
 
 class BggTest {
+    private fun AppData.missingFrom(file: BggFile) = matches(file).let { known -> file.games.filter { it.id !in known } }
     private val file = Bgg.decode(BGG.encodeToByteArray(), "collection.csv")
     private fun AppData.of(id: String) = status().first { it.id == id }
 
@@ -58,6 +59,7 @@ class BggTest {
             games = listOf(Game("a", "l isola perduta citta", mapOf("70x70" to 5), 1)),
             collection = listOf(SleevedGame("b", "CASTLES", 1, emptyList())),
         )
+        assertEquals(mapOf("1" to BggMatch("l isola perduta citta", BggPlace.GAMES), "2" to BggMatch("CASTLES", BggPlace.COLLECTION)), data.matches(file))
         assertEquals(listOf("Fari"), data.missingFrom(file).map { it.name })
     }
 

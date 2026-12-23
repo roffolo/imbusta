@@ -189,17 +189,19 @@ fun BggChoose(m: AppModel, first: Boolean, actions: SystemActions) = BoxWithCons
     // Con lo schermo stretto o il testo grande i due bottoni vanno sotto il nome.
     val wide = maxWidth / LocalDensity.current.fontScale >= 340.dp
     val file = m.bgg
-    val all = remember(file, m.data, m.pendingImport) { m.bggGames() }
+    val listed = file?.games.orEmpty()
+    val known = remember(file, m.data, m.pendingImport, m.bggDifferent) { m.bggKnown() }
+    val all = listed.filter { it.id !in known }
     val left = all.count { it.id !in m.bggPlaces }
-    val shown = all.filter { it.name.contains(m.bggQuery.trim(), ignoreCase = true) }
+    val shown = listed.filter { it.name.contains(m.bggQuery.trim(), ignoreCase = true) }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f).statusBarsPadding(), contentPadding = PaddingValues(20.dp, if (first) 28.dp else 16.dp)) {
             item {
                 Column(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
                     if (first) Title("Quali aggiungo?") else BackTitle("Quali aggiungo?", { m.back() })
-                    T(foundText(file, all.size), color = C.muted)
+                    T(foundText(file, known.size), color = C.muted)
+                    TextInput(m.bggQuery, { m.bggQuery = it }, "Cerca un gioco", placeholder = "Cerca un gioco", search = true)
                     if (all.isNotEmpty()) {
-                        TextInput(m.bggQuery, { m.bggQuery = it }, "Cerca un gioco", placeholder = "Cerca un gioco", search = true)
                         if (left == 0) LinkBtn("Togli tutte le scelte", C.felt) { m.bggPlaces = emptyMap() }
                         else Card(padding = PaddingValues(14.dp, 12.dp)) {
                             T(
@@ -219,18 +221,27 @@ fun BggChoose(m: AppModel, first: Boolean, actions: SystemActions) = BoxWithCons
                     }
                 }
             }
-            if (shown.isEmpty() && all.isNotEmpty()) item { T("Nessun gioco trovato.") }
+            if (shown.isEmpty()) item { T("Nessun gioco trovato.") }
             items(shown, key = { it.id }) { g ->
                 Rule(C.rule)
+                val match = known[g.id]
                 val name = @Composable { modifier: Modifier ->
                     Column(modifier) {
                         T(g.name, size = 16, weight = 700)
                         val note = listOfNotNull(g.year?.toString(), "espansione".takeIf { g.expansion }).joinToString(", ")
                         if (note.isNotEmpty()) T(note, size = 14, color = C.muted)
+                        if (match != null) {
+                            val where = if (match.place == BggPlace.COLLECTION) "in collezione" else "da imbustare"
+                            T("Già $where" + if (match.name == g.name) "" else " come «${match.name}»", size = 14, weight = 600, color = C.felt)
+                        }
                     }
                 }
                 val buttons = @Composable { modifier: Modifier ->
-                    Row(modifier, Arrangement.spacedBy(6.dp)) {
+                    // Riconosciuto per sbaglio: dicendolo si può scegliere come gli altri.
+                    if (match != null) Btn(
+                        "È un altro", { m.bggDifferent += g.id }, modifier.semantics { contentDescription = "${g.name}: è un altro gioco" },
+                        44.dp, Color.White, C.felt, C.felt, size = 14,
+                    ) else Row(modifier, Arrangement.spacedBy(6.dp)) {
                         BggPlace.entries.forEach { place ->
                             PlaceButton(g, place, m.bggPlaces[g.id] == place, if (wide) Modifier.width(92.dp) else Modifier.weight(1f)) {
                                 m.bggPlaces = if (it) m.bggPlaces + (g.id to place) else m.bggPlaces - g.id
@@ -263,16 +274,15 @@ fun BggChoose(m: AppModel, first: Boolean, actions: SystemActions) = BoxWithCons
     }
 }
 
-private fun foundText(file: BggFile?, fresh: Int): String {
+private fun foundText(file: BggFile?, known: Int): String {
     val total = file?.games?.size ?: 0
-    val known = total - fresh
     return listOfNotNull(
         "${games(total)} nel file.",
         when {
             known == 0 -> null
-            fresh == 0 -> "Li hai già tutti in Imbusta."
-            known == 1 -> "1 lo hai già in Imbusta e non cambia."
-            else -> "${known.it()} li hai già in Imbusta e non cambiano."
+            known == total -> "Sembra che tu li abbia già tutti: se uno è un altro gioco, dimmelo."
+            known == 1 -> "1 sembra già in Imbusta e non cambia: se è un altro gioco, dimmelo."
+            else -> "${known.it()} sembrano già in Imbusta e non cambiano: se uno è un altro gioco, dimmelo."
         },
         "Quelli che su BGG non sono segnati come tuoi restano fuori.".takeIf { (file?.others ?: 0) > 0 },
     ).joinToString(" ")

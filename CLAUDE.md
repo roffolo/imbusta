@@ -65,8 +65,9 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 - Un gioco senza sleeves (`Game.bare`, `needs` vuoto) arriva da BoardGameGeek: non riserva nulla, sta in Giochi come "Sleeves da
   indicare" e in dashboard sotto "Da completare". Un gioco nuovo scritto a mano deve invece avere le sue sleeves.
 - "Metti in collezione" (`collectGame`) non scala niente e lascia `SleevedGame.lines` vuoto; solo questi si possono rimettere da imbustare.
-- File BGG (`Bgg.kt`): solo le righe con `own` = 1, espansioni comprese. Un gioco già in Imbusta non si propone e non cambia: si confronta
-  il nome, anche originale, senza accenti né punteggiatura (`missingFrom`). Chi non viene scelto resta fuori: niente "Ignora".
+- File BGG (`Bgg.kt`): solo le righe con `own` = 1, espansioni comprese. Un gioco già in Imbusta non cambia e resta in elenco come "Già in
+  collezione" o "Già da imbustare": si confronta il nome, anche originale, senza accenti né punteggiatura (`matches`). Se il
+  riconoscimento è sbagliato, "È un altro" lo rende sceglibile. Chi non viene scelto resta fuori: niente "Ignora".
 - Formato mai usato (`FormatStatus.unused`): mai avuto sleeves (`SleeveFormat.owned`, che segna `markOwned`), non in un gioco già
   imbustato, e nessun gioco lo usa. Con `greyUnused` è grigio e non c'è niente da comprare. Acceso alle nuove installazioni, spento a chi
   aveva già l'app. Un formato avuto e finito è sempre rosso; in una tabella scritta a mano uno 0 vuol dire finito.

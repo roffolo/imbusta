@@ -124,13 +124,28 @@ class StartTest : ScreenTest() {
         shot("124-bgg-da-impostazioni")
         pickBgg()
         waitFor { shown("Quali aggiungo?") }
-        assertTrue(shown("1 lo hai già in Imbusta e non cambia.", substring = true) && !shown("Wingspan"))
+        assertTrue(shown("1 sembra già in Imbusta", substring = true) && shown("Già da imbustare"))
         ui.onNodeWithContentDescription("Metti tutti quelli che restano: Da imbustare").performClick()
         shot("125-scelta-da-impostazioni")
         tap("Aggiungi 3 giochi")
         saved { it.games.size == 7 }
         tap("Annulla")
         saved { it.games.size == 4 }
+    }
+
+    @Test fun riconosciutoPerSbaglio() {
+        start(sample().addFromBgg(listOf(BggGame("x", "torri di carta")), mapOf("x" to BggPlace.COLLECTION), 1_000))
+        tab("Impostazioni"); tap("Aggiungi i tuoi giochi")
+        pickBgg()
+        waitFor { shown("Già in collezione come «torri di carta»") }
+        shot("128-gia-presenti")
+        ui.onNodeWithContentDescription("Metti tutti quelli che restano: Da imbustare").performClick()
+        assertTrue("quelli già presenti non si scelgono in blocco", shown("Aggiungi 2 giochi"))
+        ui.onNodeWithContentDescription("Torri di Carta: è un altro gioco").performClick()
+        choose("Torri di Carta", "In collezione")
+        shot("129-e-un-altro")
+        tap("Aggiungi 3 giochi")
+        assertEquals(listOf("torri di carta", "Torri di Carta"), saved { it.collection.size == 2 }.collection.map { it.name })
     }
 
     @Test fun formatiMaiUsatiNelleImpostazioni() {
