@@ -147,6 +147,7 @@ object Transfer {
     private const val BRAND = "Marca"
     private const val PACK_SIZE = "Sleeves per pack"
     private const val PRICE = "Prezzo pack"
+    private const val LATE = "Prezzo aggiunto dopo"
 
     private const val ROW_FORMAT = "Magazzino"
     private const val ROW_GAME = "Gioco"
@@ -174,7 +175,7 @@ object Transfer {
             FileKind.CSV -> tables.mapValues { Csv.write(it.value) }
             FileKind.EXCEL -> if (tables.isEmpty()) emptyMap() else mapOf(
                 tables.keys.first() to Xlsx.write(tables.map { (part, rows) ->
-                    Xlsx.Sheet(part.label, if (part == Part.DATA) listOf(18, 34, 24, 10, 22, 24, 16, 14) else listOf(28, 24, 18), rows)
+                    Xlsx.Sheet(part.label, if (part == Part.DATA) listOf(18, 34, 24, 10, 22, 24, 16, 14, 22) else listOf(28, 24, 18), rows)
                 }),
             )
         }
@@ -183,11 +184,12 @@ object Transfer {
     private fun dataRows(data: AppData, zone: ZoneId) = buildList<List<Any?>> {
         val priced = data.costs || data.collection.isNotEmpty() || data.games.any { it.prices.isNotEmpty() } ||
             data.formats.any { f -> f.price != null || f.brands.any { it.price != null } }
+        val late = data.collection.any { g -> g.lines.any { it.late } }
         val detailed = priced || data.formats.any { it.brands.isNotEmpty() || it.pack != PACK }
         fun time(at: Long) = stamp.format(Instant.ofEpochMilli(at).atZone(zone))
-        fun row(vararg cells: Any?, brand: String? = null, pack: Int? = null, price: Int? = null) =
-            add(cells.toList() + (if (detailed) listOf(brand, pack) else emptyList()) + if (priced) listOf(price?.let(::decimals)) else emptyList())
-        add(listOf(TYPE, NAME, FORMAT, COUNT, ADDED) + (if (detailed) listOf(BRAND, PACK_SIZE) else emptyList()) + if (priced) listOf(PRICE) else emptyList())
+        fun row(vararg cells: Any?, brand: String? = null, pack: Int? = null, price: Int? = null, added: Boolean = false) =
+            add(cells.toList() + (if (detailed) listOf(brand, pack) else emptyList()) + if (priced) listOf(price?.let(::decimals)) + (if (late) listOf(if (added) "Sì" else null) else emptyList()) else emptyList())
+        add(listOf(TYPE, NAME, FORMAT, COUNT, ADDED) + (if (detailed) listOf(BRAND, PACK_SIZE) else emptyList()) + if (priced) listOfNotNull(PRICE, LATE.takeIf { late }) else emptyList())
         data.formats.forEach { f ->
             row(ROW_FORMAT, null, sizeText(f), f.stock, null, pack = f.pack, price = f.price)
             f.brands.forEach { row(ROW_FORMAT, null, sizeText(f), it.stock, null, brand = it.name, pack = it.pack, price = it.price) }
@@ -202,7 +204,7 @@ object Transfer {
             }
         }
         data.collection.forEach { g ->
-            g.lines.forEach { row(ROW_SLEEVED, g.name, it.format.replace(" × ", " x "), it.count, time(g.at), brand = it.brand, pack = it.pack, price = it.price) }
+            g.lines.forEach { row(ROW_SLEEVED, g.name, it.format.replace(" × ", " x "), it.count, time(g.at), brand = it.brand, pack = it.pack, price = it.price, added = it.late) }
         }
     }
 
@@ -331,6 +333,7 @@ object Transfer {
             val brand = column(header, BRAND)
             val packSize = column(header, PACK_SIZE, "Pack")
             val price = column(header, PRICE, "Prezzo")
+            val late = column(header, LATE)
 
             val stock = LinkedHashMap<String, Int>()
             val limits = LinkedHashMap<String, Int?>()
@@ -421,7 +424,7 @@ object Transfer {
                         if (title.isEmpty()) fail("manca il nome del gioco.")
                         // Il formato può non esistere più: qui serve solo il suo nome.
                         val format = parse(cell(size))?.name ?: fail(if (cell(size).isEmpty()) "manca il formato." else "\"${cell(size).take(30)}\" non è un formato valido.")
-                        val row = CostLine(format, cell(brand).take(MAX_BRAND_NAME).trim().ifEmpty { null }, int(count, 1..MAX_NEED, "il numero di sleeves"), price(), pack() ?: PACK)
+                        val row = CostLine(format, cell(brand).take(MAX_BRAND_NAME).trim().ifEmpty { null }, int(count, 1..MAX_NEED, "il numero di sleeves"), price(), pack() ?: PACK, late = cell(late).lowercase() in setOf("sì", "si"))
                         val key = title to cell(added)
                         val last = collection.lastOrNull()
                         if (last != null && key == sleevedKey && last.lines.none { it.format == format }) {

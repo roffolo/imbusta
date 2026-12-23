@@ -288,7 +288,7 @@ private fun SleevedSheet(g: SleevedGame, costs: Boolean, close: () -> Unit) = Sh
             Row(Modifier.padding(vertical = 11.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     T(line.name, weight = 700)
-                    if (costs) T(line.price?.let { "${line.count.it()} × ${single(it, line.pack)}" } ?: "${sleeves(line.count)}, senza prezzo", size = 15, color = C.muted)
+                    if (costs) T(line.price?.let { "${line.count.it()} × ${single(it, line.pack)}" + if (line.late) ", prezzo aggiunto dopo" else "" } ?: "${sleeves(line.count)}, senza prezzo", size = 15, color = C.muted)
                 }
                 if (!costs) T(line.count.it(), weight = 700) else line.cost?.let { T(euro(it), size = 18, weight = 700) }
             }
@@ -298,8 +298,11 @@ private fun SleevedSheet(g: SleevedGame, costs: Boolean, close: () -> Unit) = Sh
     if (costs) {
         if (g.cost.known > 0) Total("Prezzo pagato", if (g.cost.complete) null else "Manca qualche prezzo", g.cost.total)
         T(
-            if (g.cost.complete) "È il prezzo dei pack del giorno in cui l'hai imbustato: non cambia più."
-            else "Quando l'hai imbustato non tutti i prezzi erano scritti.", size = 15, color = C.muted,
+            when {
+                !g.cost.complete -> "Quando l'hai imbustato non tutti i prezzi erano scritti. Scrivili in Prezzi dei pack e li aggiungo qui."
+                g.lines.any { it.late } -> "Quando l'hai imbustato non tutti i prezzi erano scritti: quelli aggiunti dopo possono essere diversi da quanto hai pagato."
+                else -> "È il prezzo dei pack del giorno in cui l'hai imbustato: non cambia più."
+            }, size = 15, color = C.muted,
         )
     }
     Btn("Chiudi", close, Modifier.fillMaxWidth(), height = 54.dp)

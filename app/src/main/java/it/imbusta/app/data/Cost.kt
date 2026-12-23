@@ -16,6 +16,8 @@ data class CostLine(
     val count: Int,
     val price: Int? = null,
     val pack: Int = PACK,
+    /** Il prezzo mancava quando il gioco è stato imbustato, ed è stato aggiunto dopo. */
+    val late: Boolean = false,
 ) {
     val name get() = format + if (brand == null) "" else ", $brand"
 
@@ -117,6 +119,22 @@ fun AppData.savePriced(game: Game, update: Boolean): AppData {
 }
 
 // --- collezione ---
+
+/**
+ * Dà un prezzo alle righe della collezione che non ce l'hanno, se ora quel formato e quella marca ne hanno uno.
+ * I prezzi già presenti non si toccano.
+ */
+fun AppData.completeCollection(): AppData {
+    if (collection.all { it.cost.complete }) return this
+    fun CostLine.completed(): CostLine {
+        if (price != null) return this
+        val format = formats.firstOrNull { it.name == this.format } ?: return this
+        val id = if (brand == null) null else (format.brands.firstOrNull { it.name.equals(brand, ignoreCase = true) } ?: return this).id
+        // Il prezzo di oggi è quello del pack di oggi, che può avere un'altra misura.
+        return format.priceOf(id)?.let { copy(price = it, pack = format.packOf(id), late = true) } ?: this
+    }
+    return copy(collection = collection.map { g -> g.copy(lines = g.lines.map { it.completed() }) })
+}
 
 enum class CollectionKey(val label: String, val firstAscending: Boolean) {
     DATE("Data", false), NAME("Nome", true), PRICE("Prezzo", false)

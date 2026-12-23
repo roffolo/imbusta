@@ -88,7 +88,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     init {
         val saved = store.load()
-        if (saved == null) screen = Screen.Setup else data = saved
+        if (saved == null) screen = Screen.Setup else data = saved.completeCollection()
         // Fuori da viewModelScope: chiudendo l'app l'ultimo salvataggio deve comunque finire.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             for (next in saves) {
@@ -109,6 +109,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val before = data
         // Creando, modificando o importando un formato l'ordine può cambiare: si rimette a posto qui, per tutte le schermate.
         val next = changed.copy(formats = changed.formats.bySize())
+            // In "Prezzi dei pack" si salva a ogni cifra: la collezione aspetta che si esca, con il prezzo intero.
+            .let { if (screen == Screen.Prices) it else it.completeCollection() }
         data = next
         store.latest = next
         // Un formato può sparire: filtri e gioco in corso non devono più nominarlo.
@@ -122,7 +124,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // --- navigazione ---
 
     fun go(next: Screen) {
+        val priced = screen == Screen.Prices
         screen = next
+        if (priced) update(data, notify = false)
         message = null
         priceQuestion = null
     }
@@ -344,10 +348,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (question.use) useDraft(update) else saveDraft(update)
     }
 
-    /** Rimette i prezzi che il salvataggio di [game] può avere cambiato. */
+    /** Rimette i prezzi, anche della collezione, che il salvataggio di [game] può avere cambiato. */
     private fun restorePrices(game: Game): (AppData) -> AppData {
         val old = data.formats.filter { it.id in game.prices }.map { Triple(it.id, game.brandIn(it), it.priceOf(game.brandIn(it))) }
-        return { d -> old.fold(d) { all, (id, brand, price) -> all.setPrice(id, brand, price) } }
+        val collection = data.collection
+        return { d -> old.fold(d.copy(collection = collection)) { all, (id, brand, price) -> all.setPrice(id, brand, price) } }
     }
 
     private fun updatedText(update: Boolean?) = if (update != true) "" else if ((priceQuestion?.changes?.size ?: 0) > 1) ". Prezzi aggiornati" else ". Prezzo aggiornato"

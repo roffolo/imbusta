@@ -80,6 +80,22 @@ class CostTest {
         assertTrue(before.removeGame("g4", used = false, swipeId = "s1").collection.isEmpty())
     }
 
+    @Test fun ilPrezzoCheMancavaSiAggiungeDopo() {
+        val d = priced().setPrice("63_5x88", "may", null).removeGame("g4", used = true, swipeId = "s1").removeGame("g2", used = true, swipeId = "s2")
+        assertEquals("senza prezzi nuovi non cambia nulla", d, d.completeCollection())
+        // Un'altra marca dello stesso formato, e le sleeves senza marca, non c'entrano.
+        assertEquals(d.collection, d.setPrice("63_5x88", "gam", 1).setPrice("63_5x88", null, 2).completeCollection().collection)
+        val done = d.setPrice("63_5x88", "may", 400).setPrice("45x68", null, 900).completeCollection()
+        assertEquals(listOf(CostLine("45 × 68", null, 110, 300), CostLine("63,5 × 88", "Mayday", 36, 400, late = true)), done.collection[0].lines)
+        assertNull(done.collection[1].lines[0].price)
+        val later = done.setPrice("63_5x88", "may", 999).completeCollection()
+        assertEquals("aggiunto una volta, non cambia più", done.collection, later.collection)
+        // Il prezzo è quello del pack di oggi.
+        val half = d.editFormat("57_5x89", 57.5, 89.0, "", 50).setPrice("57_5x89", null, 200).completeCollection()
+        assertEquals(848, half.collection[1].cost.total)
+        FileKind.entries.forEach { assertEquals(done.collection.map { g -> g.lines }, move(done, it, AppData()).collection.map { g -> g.lines }) }
+    }
+
     @Test fun marcaEliminataOFormatoEliminatoTolgonoIlPrezzoDelGioco() {
         val d = priced().let { it.savePriced(it.game("g4").copy(prices = mapOf("63_5x88" to 400, "45x68" to 250)), update = false) }
         assertEquals(mapOf("45x68" to 250), d.removeBrand("63_5x88", "may", keep = false).game("g4").prices)

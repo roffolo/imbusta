@@ -159,6 +159,47 @@ class CostScreenTest : ScreenTest() {
         ui.onNodeWithText("Terraforming Mars").assertDoesNotExist()
     }
 
+    @Test fun ilPrezzoScrittoDopoArrivaInCollezione() {
+        start(collection())
+        tab("Impostazioni"); tap("Prezzi dei pack")
+        // Una cifra alla volta: in collezione deve arrivare il prezzo intero, non il primo "3".
+        listOf("3", "3,", "3,5").forEach {
+            field("Prezzo di un pack 57,5 × 89").performScrollTo().performTextReplacement(it)
+            ui.waitForIdle()
+        }
+        saved { d -> d.formats.first { it.id == "57_5x89" }.price == 350 }
+        assertNull(store.read()!!.collection[1].lines[0].price)
+        tab("Collezione")
+        saved { it.collection[1].cost.total == 742 }
+        ui.onNodeWithText("3 giochi").assertExists()
+        tap("Wingspan")
+        ui.onNodeWithText("212 × 0,035\u00A0€, prezzo aggiunto dopo").assertExists()
+        shot("105-prezzo-aggiunto-dopo")
+    }
+
+    @Test fun iPrezziGiaScrittiArrivanoInCollezioneAprendoLApp() {
+        start(collection().setPrice("57_5x89", null, 300))
+        tab("Collezione")
+        ui.onNodeWithText("6,36\u00A0€").assertExists()
+    }
+
+    /** Annullando il salvataggio di un gioco torna indietro anche la collezione. */
+    @Test fun annullandoIlGiocoIlPrezzoEsceDallaCollezione() {
+        start(priced().setPrice("45x68", null, null).removeGame("g3", true, "s1"))
+        tab("Giochi"); tap("Simula")
+        ui.onNodeWithContentDescription("45 × 68,", substring = true).performClick()
+        field("Sleeves 45 × 68 necessarie").performTextInput("10")
+        change("45 × 68")
+        field("Quanto lo paghi?").performTextInput("5")
+        tap("Usa questo prezzo"); tap("Crea un gioco con queste sleeves")
+        assertNull(store.read()!!.collection[0].lines[0].price)
+        field("Nome del gioco").performTextInput("Azul")
+        tap("Riserva 10 sleeves")
+        saved { it.collection[0].cost.total == 780 }
+        ui.onAllNodesWithText("Annulla").onLast().performClick()
+        saved { it.collection[0].lines[0].price == null && it.formats[2].price == null }
+    }
+
     @Test fun collezioneSenzaCalcolatore() {
         start(collection().copy(costs = false))
         tab("Collezione")
