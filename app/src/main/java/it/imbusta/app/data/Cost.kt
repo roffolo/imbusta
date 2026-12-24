@@ -32,8 +32,10 @@ data class SleevedGame(
     val id: String,
     val name: String,
     val at: Long,
+    /** Vuoto = messo in collezione da BoardGameGeek, senza dire quali sleeves usa. */
     val lines: List<CostLine>,
 ) {
+    val bare get() = lines.isEmpty()
     val count get() = lines.sumOf { it.count }
     val cost get() = lines.cost()
 }

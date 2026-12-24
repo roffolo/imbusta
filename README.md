@@ -51,6 +51,13 @@ Serve Android 8.0 o successivo.
 
 Per aggiornare, installa la versione nuova sopra quella che hai: i dati restano.
 
+Dalla prossima versione, "Ricomincia da capo" in Impostazioni cancella tutti i dati e ripete il primo avvio: prima esporta una copia.
+
+## Aggiungere i giochi da BoardGameGeek
+
+Dalla prossima versione, al primo avvio o da Impostazioni si può scegliere il CSV esportato dalla propria collezione BGG. Per ogni
+gioco posseduto si decide se va in collezione o tra quelli da imbustare; quelli non scelti restano fuori, quelli già presenti non cambiano.
+
 ## Importare un magazzino
 
 Basta una tabella CSV o Excel con formato e quantità:
@@ -62,7 +69,8 @@ Formato;Sleeves
 63,5 x 88 Perfect Size;60
 ```
 
-Una tabella così aggiorna solo le quantità dei formati elencati. Un file esportato dall'app
+Una tabella così aggiorna solo le quantità dei formati elencati. Dalla prossima versione, un formato che
+Imbusta non conosce viene aggiunto. Un file esportato dall'app
 sostituisce invece quantità, giochi e soglie:
 
 ```csv

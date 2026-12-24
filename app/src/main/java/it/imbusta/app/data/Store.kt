@@ -11,8 +11,11 @@ class Store(private val dir: File) {
     /** Se l'app si riapre prima che la scrittura sia finita, valgono questi e non quelli su disco. */
     @Volatile var latest: AppData? = null
 
+    /** Si è ricominciato da capo: ciò che è ancora su disco sta per sparire e non conta più. */
+    @Volatile var erased = false
+
     /** null = primo avvio. */
-    fun load(): AppData? = latest ?: read()
+    fun load(): AppData? = latest ?: if (erased) null else read()
 
     @Synchronized
     fun read(): AppData? {
@@ -28,6 +31,13 @@ class Store(private val dir: File) {
             File(dir, "imbusta-illeggibile.json").writeText(text)
             null
         }
+    }
+
+    /** Toglie tutto dal telefono, anche un vecchio file illeggibile messo da parte. */
+    @Synchronized
+    fun erase() {
+        file.delete()
+        File(dir, "imbusta-illeggibile.json").delete()
     }
 
     @Synchronized

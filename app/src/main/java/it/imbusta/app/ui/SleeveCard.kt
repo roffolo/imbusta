@@ -52,13 +52,22 @@ fun DrawScope.hatch(top: Float) = clipRect(top = top) {
     }
 }
 
+@Composable
+fun Meeple(size: Dp) = Canvas(Modifier.size(size)) {
+    scale(this.size.width / 24f, Offset.Zero) {
+        drawPath(meeple, Color.White, style = Fill)
+        drawPath(meeple, C.ink, style = Stroke(1.4f, join = StrokeJoin.Round))
+    }
+}
+
 /** La finestra illustrata: verde = libere, a strisce = riservate, solo contorno = niente in casa. */
 @Composable
 private fun Art(s: FormatStatus, meepleSize: Dp, line: Dp, radius: Dp, modifier: Modifier) {
-    val bare = s.stock <= 0
+    val bare = s.stock <= 0 && !s.unused
     val shape = RoundedCornerShape(radius)
     Canvas(modifier.clip(shape).border(line, C.ink, shape)) {
         when {
+            s.unused -> drawRect(C.track)
             !bare -> {
                 drawRect(C.free)
                 if (s.reservedShare > 0) hatch(size.height * (1 - s.reservedShare))
@@ -118,7 +127,7 @@ fun SleeveCard(s: FormatStatus, width: Dp, modifier: Modifier = Modifier, big: B
     val k = width / 63.dp
     val radius = if (big) 12.dp else 7.dp
     val shape = RoundedCornerShape(radius)
-    val fg = if (s.free < 1) Color.White else C.ink
+    val fg = if (s.free < 1 && !s.unused) Color.White else C.ink
     Box(modifier) {
         Column(
             Modifier.size(width, width * 88 / 63).shadow(3.dp, shape).background(s.background(), shape)
@@ -173,7 +182,7 @@ fun SizePreview(size: Pair<Double, Double>?) = Canvas(Modifier.size(132.dp, 164.
 @Composable
 fun MiniCard(s: FormatStatus) = Box {
     val shape = RoundedCornerShape(5.dp)
-    val dark = s.free < 1
+    val dark = s.free < 1 && !s.unused
     Box(
         Modifier.size(38.dp, 53.dp).background(if (dark) s.background() else Color.White, shape)
             .then(if (s.dash() != null) Modifier.dashed(s.dash(), 5.dp, if (s.partlyOut) 2.dp else 1.dp) else Modifier.border(1.dp, if (dark) C.missing else C.border, shape))
@@ -194,6 +203,6 @@ fun LegendCard(s: FormatStatus) {
     ) {
         Art(s, 18.dp, 1.dp, 3.dp, Modifier.fillMaxWidth().weight(1f))
         val sp = 16.dp.fixedSp()
-        Text(s.free.it(), style = type(sp, 800, 75, if (s.free < 1) Color.White else C.ink, TextAlign.Center).copy(lineHeight = sp * 1.1f), maxLines = 1, softWrap = false)
+        Text(s.free.it(), style = type(sp, 800, 75, if (s.free < 1 && !s.unused) Color.White else C.ink, TextAlign.Center).copy(lineHeight = sp * 1.1f), maxLines = 1, softWrap = false)
     }
 }

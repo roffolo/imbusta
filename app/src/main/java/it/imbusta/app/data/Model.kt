@@ -46,6 +46,8 @@ data class SleeveFormat(
     val pack: Int = PACK,
     /** Prezzo di un pack senza marca, in centesimi. */
     val price: Int? = null,
+    /** Ne ha avute in casa, almeno una volta: se ora è a zero sono finite, non mai comprate. */
+    val owned: Boolean = false,
 ) {
     /** "63,5×88" */
     val short: String get() = "${mm(width)}×${mm(height)}"
@@ -62,6 +64,7 @@ fun mm(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString().r
 data class Game(
     val id: String,
     val name: String,
+    /** Vuoto = arriva da BoardGameGeek e le sue sleeves sono ancora da indicare. */
     val needs: Map<String, Int>,
     val addedAt: Long,
     /** Marca scelta per formato (id formato -> id marca); chi non c'è usa le sleeves senza marca. */
@@ -73,6 +76,9 @@ data class Game(
     fun brandIn(format: SleeveFormat): String? = brands[format.id]?.takeIf { id -> format.brands.any { it.id == id } }
 
     val total: Int get() = needs.values.sum()
+
+    /** Le sleeves sono da indicare. */
+    val bare: Boolean get() = needs.isEmpty()
 }
 
 /** Uno swipe fatto, con quanto serve per annullarlo. */
@@ -99,6 +105,8 @@ data class AppData(
     val costs: Boolean = false,
     /** I giochi già imbustati, tutti. */
     val collection: List<SleevedGame> = emptyList(),
+    /** I formati mai usati sono grigi e non c'è niente da comprare. Spento per chi aveva già l'app, acceso al primo avvio. */
+    val greyUnused: Boolean = false,
 ) {
     companion object {
         const val VERSION = 1

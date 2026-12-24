@@ -17,14 +17,28 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
 
+/** Le schermate del primo avvio, senza barra in basso. */
+val Screen.starting get() = this == Screen.Setup || this == Screen.Bgg(first = true) || this == Screen.BggChoice(first = true)
+
 sealed interface Screen {
+    /** Primo avvio, passo 1: il file del magazzino. Non si salva niente finché non si apre l'app. */
     data object Setup : Screen
+    /** Il file di BoardGameGeek: passo 2 del primo avvio se [first], altrimenti da Impostazioni. */
+    data class Bgg(val first: Boolean) : Screen
+    /** Quali giochi del file aggiungere, e dove. */
+    data class BggChoice(val first: Boolean) : Screen
+    /** Le sleeves in casa, formato per formato. */
+    data object Counts : Screen
     data object Dashboard : Screen
     data object Stock : Screen
     data class Format(val id: String, val from: Screen) : Screen
     data object Games : Screen
     /** Con [simulate] si calcola solo il costo: niente nome e niente da salvare. */
-    data class Edit(val from: Screen, val simulate: Boolean = false) : Screen
+    data class Edit(
+        val from: Screen, val simulate: Boolean = false,
+        /** I giochi da completare uno dopo l'altro (id), quando si parte dalla dashboard. */
+        val queue: List<String> = emptyList(),
+    ) : Screen
     /** I giochi già imbustati. */
     data object Collection : Screen
     data object Settings : Screen
@@ -58,7 +72,11 @@ data class Message(val text: String, val undo: ((AppData) -> AppData)? = null, v
 
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val store = (app as ImbustaApplication).store
-    private val saves = Channel<AppData>(Channel.CONFLATED)
+    /** null = cancella tutto. Conta solo l'ultimo: un salvataggio in attesa non può tornare dopo una cancellazione. */
+    private val saves = Channel<AppData?>(Channel.CONFLATED)
+
+    /** Cambia ricominciando da capo: chi aveva iniziato prima non deve più scrivere. */
+    private var round = 0
 
     var data by mutableStateOf(AppData())
         private set
@@ -85,7 +103,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** I dati di quando si è aperta "Prezzi dei pack". */
     private var beforePrices: AppData? = null
 
-    /** Dati letti da un file, in attesa di conferma. */
+    /** La dashboard mostra i giochi da completare invece delle sleeves. */
+    var showBare by mutableStateOf(false)
+
+    /** Il file di BoardGameGeek che si sta guardando. */
+    var bgg by mutableStateOf<BggFile?>(null)
+        private set
+    var bggPlaces by mutableStateOf(emptyMap<String, BggPlace>())
+    /** Giochi che sembravano già in Imbusta ma sono altri: l'ha detto chi usa l'app. */
+    var bggDifferent by mutableStateOf(emptySet<String>())
+    var bggQuery by mutableStateOf("")
+    var bggProblem by mutableStateOf<String?>(null)
+        private set
+
+    /** Dati letti da un file, in attesa di conferma. Al primo avvio restano qui fino all'ultimo passo. */
     var pendingImport by mutableStateOf<Incoming?>(null)
         private set
 
@@ -95,12 +126,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     init {
         val saved = store.load()
-        if (saved == null) screen = Screen.Setup else data = saved.completeCollection()
+        if (saved == null) {
+            screen = Screen.Setup
+            data = AppData(greyUnused = true)
+        } else data = saved.completeCollection()
         // Fuori da viewModelScope: chiudendo l'app l'ultimo salvataggio deve comunque finire.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             for (next in saves) {
                 try {
-                    store.save(next)
+                    if (next == null) store.erase() else store.save(next)
                 } catch (_: IOException) {
                     withContext(Dispatchers.Main) { message = Message("Salvataggio non riuscito: libera spazio sul telefono") }
                 }
@@ -115,11 +149,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private fun update(changed: AppData, notify: Boolean = true) {
         val before = data
         // Creando, modificando o importando un formato l'ordine può cambiare: si rimette a posto qui, per tutte le schermate.
-        val next = changed.copy(formats = changed.formats.bySize())
+        val next = changed.copy(formats = changed.formats.bySize()).markOwned()
             // In "Prezzi dei pack" si salva a ogni cifra: la collezione aspetta che si esca, con il prezzo intero.
             .let { if (screen == Screen.Prices) it else it.completeCollection() }
         data = next
         store.latest = next
+        store.erased = false
         // Un formato può sparire: filtri e gioco in corso non devono più nominarlo.
         val ids = next.formats.map { it.id }.toSet()
         if (!ids.containsAll(gameFormats)) gameFormats = gameFormats intersect ids
@@ -166,6 +201,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Screen.Format -> s.from
             is Screen.Edit -> s.from
             is Screen.FormatForm -> s.from
+            is Screen.Bgg -> if (s.first) Screen.Setup else Screen.Settings
+            is Screen.BggChoice -> Screen.Bgg(s.first)
             Screen.Limits, Screen.Prices -> Screen.Settings
             Screen.Dashboard, Screen.Setup -> return false
             else -> Screen.Dashboard
@@ -193,9 +230,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // --- sleeves ---
 
-    fun finishSetup(values: Map<String, Int>) {
+    fun saveCounts(values: Map<String, Int>) {
+        val before = data
         update(data.setStock(values), notify = false)
         go(Screen.Dashboard)
+        if (values.isNotEmpty()) message = Message("Sleeves salvate", undo = { d -> d.copy(formats = before.formats) })
     }
 
     private fun format(id: String) = data.formats.first { it.id == id }
@@ -203,9 +242,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun changeStock(id: String, brand: String?, next: AppData, text: String) {
         val old = brand(id, brand)?.stock ?: format(id).stock
+        val owned = format(id).owned
         val of = brand(id, brand)?.let { " ${it.name}" } ?: ""
         update(next)
-        message = Message(text + of, undo = { it.setStock(id, old, brand) })
+        message = Message(text + of, undo = { it.setStock(id, old, brand).setOwned(id, owned) })
     }
 
     fun load(id: String, packs: Int, brand: String? = null) {
@@ -299,7 +339,22 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // --- giochi ---
 
     /** Dalla scheda di un gioco si torna da dove la si era aperta. */
-    private fun leaveGame() = go((screen as? Screen.Edit)?.from ?: Screen.Games)
+    private fun leaveGame() {
+        val edit = screen as? Screen.Edit
+        val next = nextBare()
+        if (next == null) go(edit?.from ?: Screen.Games) else {
+            openDraft(next)
+            go(screen)
+        }
+    }
+
+    /** Il prossimo gioco da completare, se si sta seguendo la fila. */
+    private fun nextBare(): Game? {
+        val queue = (screen as? Screen.Edit)?.queue ?: return null
+        return queue.drop(queue.indexOf(draft.id) + 1).firstNotNullOfOrNull { id -> data.games.firstOrNull { it.id == id && it.bare } }
+    }
+
+    val lastInQueue get() = nextBare() == null
 
     fun newGame() {
         draft = Draft()
@@ -307,12 +362,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun editGame(game: Game) {
+        openDraft(game)
+        go(Screen.Edit(screen))
+    }
+
+    /** Dalla dashboard: un gioco dopo l'altro, finché ce n'è da completare. */
+    fun completeGame(game: Game) {
+        openDraft(game)
+        go(Screen.Edit(screen, queue = data.games.filter { it.bare }.map { it.id }))
+    }
+
+    /** Passa oltre senza scegliere le sleeves; un nome corretto resta. */
+    fun skipDraft() {
+        val game = data.games.firstOrNull { it.id == draft.id } ?: return leaveGame()
+        val name = draft.name.trim()
+        if (name.isNotEmpty() && name != game.name) update(data.saveGame(game.copy(name = name)))
+        leaveGame()
+    }
+
+    private fun openDraft(game: Game) {
         val used = data.formats.filter { it.id in game.needs }
         draft = Draft(
             game.id, game.name, game.needs, used.associate { it.id to game.brandIn(it) },
             used.mapNotNull { f -> game.prices[f.id]?.let { (f.id to game.brandIn(f)) to it } }.toMap(),
         )
-        go(Screen.Edit(screen))
     }
 
     fun simulate() {
@@ -340,7 +413,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun draftProblem(): String? = when {
         draft.name.isBlank() -> "Scrivi il nome del gioco"
-        draft.total == 0 -> "Scegli un formato e scrivi quante sleeves servono"
+        // Un gioco già in elenco può restare senza sleeves indicate.
+        draft.total == 0 && (draft.needs.isNotEmpty() || data.games.none { it.id == draft.id }) -> "Scegli un formato e scrivi quante sleeves servono"
         else -> null
     }
 
@@ -409,6 +483,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun useDraft(updatePrices: Boolean? = null) {
         draftProblem()?.let { return say(it) }
         val game = draftGame()
+        if (game.bare) return collectDraft()
         if (updatePrices == null && asksPrices(game, use = true)) return
         val prices = restorePrices(game)
         val more = updatedText(updatePrices)
@@ -430,9 +505,33 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         update(data.removeGame(game.id, used, id))
         if (screen is Screen.Edit) leaveGame()
         message = Message(
-            if (used) usedText(game, id) else "${game.name} eliminato, sleeves di nuovo libere",
+            when {
+                used && game.bare -> "${game.name} è in collezione"
+                used -> usedText(game, id)
+                game.bare -> "${game.name} eliminato"
+                else -> "${game.name} eliminato, sleeves di nuovo libere"
+            },
             undo = { it.undoSwipe(id) },
         )
+    }
+
+    /** È già imbustato: va in collezione e le sleeves in casa non cambiano. */
+    fun collect(game: Game, name: String = game.name) {
+        val id = UUID.randomUUID().toString()
+        update(data.collectGame(game.id, name, id), notify = false)
+        if (screen is Screen.Edit) leaveGame()
+        message = Message("$name è in collezione", undo = { it.undoCollect(id, game) })
+    }
+
+    fun collectDraft() {
+        val game = data.games.firstOrNull { it.id == draft.id } ?: return
+        collect(game, draft.name.trim().ifEmpty { game.name })
+    }
+
+    fun uncollect(game: SleevedGame) {
+        val before = data
+        update(data.uncollect(game.id), notify = false)
+        message = Message("${game.name} è da imbustare", undo = { d -> d.copy(games = before.games, collection = before.collection, history = before.history) })
     }
 
     private fun usedText(game: Game, swipe: String): String {
@@ -453,11 +552,41 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun setCosts(on: Boolean) = update(data.copy(costs = on), notify = false)
     fun setPrice(id: String, brand: String?, price: Int?) = update(data.setPrice(id, brand, price), notify = false)
     fun setBuyAtZero(on: Boolean) = update(data.copy(buyAtZero = on), notify = false)
+    fun setGreyUnused(on: Boolean) = update(data.copy(greyUnused = on), notify = false)
     fun setNotify(on: Boolean) = update(data.copy(notify = on), notify = false)
+
+    /** Cancella tutto e torna al primo avvio, come appena installata. Non si può annullare. */
+    fun startOver() {
+        round++
+        data = AppData(greyUnused = true)
+        store.latest = null
+        store.erased = true
+        saves.trySend(null)
+        LowStockNotifier.clear(getApplication())
+        draft = Draft()
+        stockQuery = ""
+        stockFilters = emptySet()
+        gameQuery = ""
+        gameFormats = emptySet()
+        sort = Sort()
+        collectionQuery = ""
+        collectionSort = CollectionSort()
+        collectionFixes = emptyList()
+        beforePrices = null
+        showBare = false
+        bgg = null
+        bggPlaces = emptyMap()
+        bggDifferent = emptySet()
+        bggQuery = ""
+        bggProblem = null
+        cancelImport()
+        go(Screen.Setup)
+    }
 
     /** [create] prepara il documento in cui scrivere, dato il nome del file. */
     fun export(kind: FileKind, parts: Set<Part>, create: (String) -> Uri?) {
         val snapshot = data
+        val started = round
         viewModelScope.launch {
             val resolver = getApplication<Application>().contentResolver
             val files = withContext(Dispatchers.IO) {
@@ -477,7 +606,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     0
                 }
             }
-            if (files > 0 && Part.DATA in parts) update(data.copy(lastExport = System.currentTimeMillis()), notify = false)
+            if (files > 0 && Part.DATA in parts && round == started) update(data.copy(lastExport = System.currentTimeMillis()), notify = false)
             say(
                 when (files) {
                     0 -> "Esportazione non riuscita: scegli un'altra cartella"
@@ -488,16 +617,68 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // --- BoardGameGeek ---
+
+    /** I dati a cui si aggiungono i giochi: al primo avvio anche quelli del file scelto al passo 1. */
+    private val base get() = (if (screen.starting) pendingImport?.applyTo(data) else null) ?: data
+
+    /** I giochi del file che ci sono già, quindi da non aggiungere. */
+    fun bggKnown() = bgg?.let { base.matches(it) }.orEmpty() - bggDifferent
+
+    fun readBgg(uri: Uri, name: String) {
+        viewModelScope.launch {
+            val first = screen.starting
+            withContext(Dispatchers.IO) { runCatching { Bgg.decode(bytes(uri), name) } }.onSuccess {
+                bgg = it
+                bggPlaces = emptyMap()
+                bggDifferent = emptySet()
+                bggQuery = ""
+                bggProblem = null
+                go(Screen.BggChoice(first))
+            }.onFailure { bggProblem = why(it) }
+        }
+    }
+
+    fun openBgg(first: Boolean) {
+        bggProblem = null
+        go(Screen.Bgg(first))
+    }
+
+    /**
+     * Aggiunge i giochi scelti. Al primo avvio è qui che si salva tutto e si apre l'app, anche senza giochi.
+     * true se bisogna chiedere il permesso per gli avvisi, come in [confirmImport].
+     */
+    fun finishBgg(): Boolean {
+        val first = screen.starting
+        val before = data
+        val places = if (screen is Screen.BggChoice) bggPlaces else emptyMap()
+        val known = bggKnown()
+        val list = bgg?.games.orEmpty().filter { it.id !in known }
+        val count = list.count { it.id in places }
+        val incoming = pendingImport.takeIf { first }
+        val ask = incoming?.options?.notify == true && !LowStockNotifier.allowed(getApplication())
+        val next = base.addFromBgg(list, places)
+        if (first) cancelImport()
+        if (first || count > 0) update(if (ask) next.copy(notify = false) else next, notify = false)
+        if (first) collectionFixes = emptyList() // i prezzi vengono dal file, non da una correzione
+        bgg = null
+        bggPlaces = emptyMap()
+        go(if (first) Screen.Dashboard else Screen.Settings)
+        if (!first && count > 0) message = Message(if (count == 1) "1 gioco aggiunto" else "${count.it()} giochi aggiunti", undo = { _ -> before })
+        return ask
+    }
+
+    private fun bytes(uri: Uri): ByteArray {
+        val input = getApplication<Application>().contentResolver.openInputStream(uri) ?: throw TransferException("Non riesco ad aprire il file.")
+        return input.use { it.readAtMost(MAX_FILE) } ?: throw TransferException("Il file è troppo grande.")
+    }
+
     private suspend fun read(files: List<Pair<Uri, String>>): Result<Incoming> {
         val formats = data.formats
         return withContext(Dispatchers.IO) {
             runCatching {
                 files.map { (uri, name) ->
-                    val input = getApplication<Application>().contentResolver.openInputStream(uri)
-                        ?: throw TransferException("Non riesco ad aprire il file.")
-                    val bytes = input.use { it.readAtMost(MAX_FILE) }
-                        ?: throw TransferException("Il file è troppo grande.")
-                    Transfer.decode(bytes, formats).named(name)
+                    Transfer.decode(bytes(uri), formats).named(name)
                 }.reduce(Incoming::plus)
             }
         }
@@ -534,13 +715,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val incoming = pendingImport ?: return false
         cancelImport()
         val before = data
-        val firstRun = screen == Screen.Setup
         val next = incoming.applyTo(before)
         val ask = incoming.options?.notify == true && !LowStockNotifier.allowed(getApplication())
         update(if (ask) next.copy(notify = false) else next, notify = false)
         collectionFixes = emptyList() // i prezzi vengono dal file, non da una correzione
-        if (firstRun) go(Screen.Dashboard)
-        message = Message("Dati importati", undo = if (firstRun) null else { _ -> before })
+        message = Message("Dati importati", undo = { _ -> before })
         return ask
     }
 

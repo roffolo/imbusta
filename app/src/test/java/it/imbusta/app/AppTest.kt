@@ -22,17 +22,6 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "it-w390dp-h844dp-xhdpi")
 class AppTest : ScreenTest() {
-    @Test fun primoAvvio() {
-        start(null)
-        shot("01-primo-avvio")
-        field("Sleeves 41 × 63 in casa").performTextInput("85")
-        tap("Inizia")
-        ui.onNodeWithText("Sleeves finite", substring = true).assertDoesNotExist()
-        val d = saved { it.formats[0].stock == 85 }
-        assertEquals(0, d.formats[1].stock)
-        shot("02-dashboard-quasi-vuota")
-    }
-
     @Test fun dashboardEMagazzino() {
         start(sample())
         ui.onNodeWithText("2.093").assertIsDisplayed()
@@ -398,7 +387,7 @@ class AppTest : ScreenTest() {
         File(app.filesDir, "imbusta.json").writeText("rotto")
         store.latest = null
         start(null)
-        ui.onNodeWithText("Inizia").assertExists()
+        ui.onNodeWithText("Passo 1 di 2").assertExists()
         assertEquals("rotto", File(app.filesDir, "imbusta-illeggibile.json").readText())
     }
 

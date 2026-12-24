@@ -20,7 +20,7 @@ fun sample(): AppData {
             Game("g3", "Ticket to Ride Europa", mapOf("45x68" to 156), dec1 + 13 * day),
             Game("g4", "Le case della follia", mapOf("45x68" to 110, "63_5x88" to 36), dec1 + 19 * day),
         ),
-    ).setStock(stock).setThreshold("70x120", 50).copy(customThresholds = true)
+    ).setStock(stock).setThreshold("70x120", 50).copy(customThresholds = true).markOwned()
 }
 
 /** Come [sample], con il 63,5 × 88 diviso in due marche. */

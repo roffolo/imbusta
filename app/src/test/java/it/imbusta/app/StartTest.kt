@@ -1,0 +1,267 @@
+package it.imbusta.app
+
+import android.net.Uri
+import androidx.compose.ui.test.*
+import it.imbusta.app.data.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Primo avvio, giochi da BoardGameGeek, giochi da completare. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "it-w390dp-h844dp-xhdpi")
+class StartTest : ScreenTest() {
+    private fun file(name: String, text: String) = Uri.fromFile(File(app.cacheDir, name).apply { writeText(text) }) to name
+    private fun pick(name: String, text: String) = file(name, text).let { f -> scenario!!.onActivity { it.model.readImport(listOf(f)) } }
+    private fun pickBgg(name: String = "collection.csv", text: String = BGG) = file(name, text).let { (uri, n) -> scenario!!.onActivity { it.model.readBgg(uri, n) } }
+    private fun choose(game: String, place: String) = ui.onNodeWithContentDescription("$game: $place").performClick()
+
+    private fun bare() = sample().addFromBgg(Bgg.decode(BGG.encodeToByteArray(), "").games, mapOf("11" to BggPlace.GAMES, "12" to BggPlace.GAMES, "13" to BggPlace.GAMES), 1_800_000_000_000)
+
+    @Test fun primoAvvioCompleto() {
+        start(null)
+        shot("110-passo-1")
+        pick("mie.csv", "Formato;Sleeves\n45 x 68;120\n60 x 90;80\n59 x 86;0\n")
+        waitFor { shown("Aggiungo un formato nuovo: 60 × 90") }
+        shot("111-passo-1-file")
+        tap("Importa e continua")
+        assertNull("non si salva niente prima della fine", store.read())
+        shot("112-passo-2")
+        pickBgg("spese.csv", "Data;Importo\n1;2")
+        waitFor { shown("manca la colonna objectname", substring = true) }
+        shot("113-passo-2-errore")
+        pickBgg()
+        waitFor { shown("Quali aggiungo?") }
+        choose("Torri di Carta", "In collezione")
+        choose("Mercanti d'Acqua", "Da imbustare")
+        choose("Wingspan", "Da imbustare")
+        choose("Wingspan", "Da imbustare")
+        assertTrue(shown("1 in collezione, 1 da imbustare"))
+        shot("114-scelta")
+        tap("Apri Imbusta")
+        val d = saved { it.games.size == 1 }
+        assertEquals(listOf("Torri di Carta"), d.collection.map { it.name })
+        assertEquals(19, d.formats.size)
+        assertTrue(d.greyUnused)
+        assertTrue("il file dice che sono finite", shown("Niente da ricomprare").not() && shown("2 formati sotto soglia"))
+        shot("115-dashboard")
+        tap("Da completare (1)")
+        shot("116-da-completare")
+    }
+
+    @Test fun primoAvvioSaltandoTutto() {
+        start(null)
+        tap("Non ho un file")
+        tap("Salta")
+        saved { it.games.isEmpty() }
+        assertTrue(shown("Quante sleeves hai in casa?"))
+        shot("117-dashboard-vuota")
+        tap("Scrivi le sleeves che hai")
+        field("Sleeves 41 × 63 in casa").performTextInput("85")
+        shot("118-sleeves-in-casa")
+        tap("Salva")
+        assertEquals(0, saved { it.formats[0].stock == 85 }.formats[1].stock)
+        assertTrue(shown("Un formato sotto soglia"))
+        assertFalse(shown("Quante sleeves hai in casa?"))
+    }
+
+    @Test fun indietroAlPrimoAvvioNonPerdeIlFile() {
+        start(null)
+        pick("mie.csv", "45 x 68;120")
+        waitFor { shown("Importa e continua") }
+        tap("Importa e continua")
+        scenario!!.onActivity { assertTrue(it.model.back()) }
+        ui.waitForIdle()
+        assertTrue(shown("mie.csv"))
+        tap("Togli"); tap("Non ho un file"); tap("Salta")
+        assertEquals(0, saved { true }.formats.sumOf { it.stock })
+    }
+
+    @Test fun completaUnoDopoLAltro() {
+        start(bare())
+        tap("Da completare (3)")
+        ui.onNodeWithContentDescription("Aggiungi sleeves a Torri di Carta").performClick()
+        assertTrue(shown("1 di 3") && shown("Salta al prossimo"))
+        shot("120-completa")
+        ui.onNodeWithContentDescription("50 × 75, 110 libere, aggiungi").performClick()
+        field("Sleeves 50 × 75 necessarie").performTextInput("60")
+        tap("Salva e vai al prossimo")
+        saved { d -> d.games.first { it.name == "Torri di Carta" }.total == 60 }
+        assertTrue(shown("2 di 3"))
+        shot("121-completa-prossimo")
+        tap("Metti in collezione")
+        val d = saved { it.collection.size == 1 }
+        assertEquals("non scala nulla", sample().formats.sumOf { it.stock }, d.formats.sumOf { it.stock })
+        assertTrue(shown("3 di 3") && shown("Finisci"))
+        tap("Finisci")
+        assertTrue(shown("Da completare (1)"))
+        assertTrue(saved { true }.games.any { it.name == "Mercanti d'Acqua" && it.bare })
+    }
+
+    @Test fun giochiECollezioneSenzaSleeves() {
+        start(bare().copy(costs = true))
+        tab("Giochi")
+        seek("Sleeves da indicare")
+        shot("122-giochi-da-indicare")
+        seek("Torri di Carta")
+        ui.onNodeWithText("Torri di Carta").performTouchInput { swipeRight(startX = 10f, endX = 500f) }
+        saved { it.collection.size == 1 }
+        tab("Collezione")
+        assertTrue(shown("Sleeves non indicate"))
+        shot("123-collezione-bgg")
+        tap("Rimetti da imbustare")
+        saved { it.collection.isEmpty() && it.games.count { g -> g.name == "Torri di Carta" } == 1 }
+    }
+
+    @Test fun daImpostazioniSoloINuovi() {
+        start(sample())
+        tab("Impostazioni"); tap("Importa la collezione da BGG")
+        shot("124-bgg-da-impostazioni")
+        pickBgg()
+        waitFor { shown("Quali aggiungo?") }
+        assertTrue(shown("1 sembra già in Imbusta", substring = true) && shown("Già da imbustare"))
+        ui.onNodeWithContentDescription("Metti tutti quelli che restano: Da imbustare").performClick()
+        shot("125-scelta-da-impostazioni")
+        tap("Aggiungi 3 giochi")
+        saved { it.games.size == 7 }
+        tap("Annulla")
+        saved { it.games.size == 4 }
+    }
+
+    @Test fun riconosciutoPerSbaglio() {
+        start(sample().addFromBgg(listOf(BggGame("x", "torri di carta")), mapOf("x" to BggPlace.COLLECTION), 1_000))
+        tab("Impostazioni"); tap("Importa la collezione da BGG")
+        pickBgg()
+        waitFor { shown("Già in collezione come «torri di carta»") }
+        shot("128-gia-presenti")
+        ui.onNodeWithContentDescription("Metti tutti quelli che restano: Da imbustare").performClick()
+        assertTrue("quelli già presenti non si scelgono in blocco", shown("Aggiungi 2 giochi"))
+        ui.onNodeWithContentDescription("Torri di Carta: è un altro gioco").performClick()
+        choose("Torri di Carta", "In collezione")
+        shot("129-e-un-altro")
+        tap("Aggiungi 3 giochi")
+        assertEquals(listOf("torri di carta", "Torri di Carta"), saved { it.collection.size == 2 }.collection.map { it.name })
+    }
+
+    @Test fun ricominciaDaCapo() {
+        val before = sample().copy(costs = true, baseThreshold = 70)
+        start(before)
+        tab("Impostazioni")
+        ui.onNodeWithText("Ricomincia da capo").performScrollTo()
+        shot("140-i-tuoi-dati")
+        tap("Ricomincia da capo")
+        assertTrue(shown("Non si può annullare.") && shown("Non hai ancora esportato una copia."))
+        shot("141-ricomincia")
+        tap("Annulla")
+        ui.waitForIdle()
+        assertEquals("annullando non cambia niente", before, store.read())
+
+        tap("Ricomincia da capo"); tap("Prima esporta una copia")
+        assertTrue(shown("Salva 2 file"))
+        tap("Annulla")
+        assertTrue("dopo l'esportazione si torna alla domanda", shown("Ricominciare da capo?"))
+        val copy = File.createTempFile("copia", ".csv")
+        scenario!!.onActivity { it.model.export(FileKind.CSV, setOf(Part.DATA)) { Uri.fromFile(copy) } }
+        waitFor { shown("File esportato") }
+        saved { it.lastExport != null }
+
+        tap("Cancella tutto e ricomincia")
+        waitFor { store.read() == null }
+        assertTrue(shown("Passo 1 di 2") && !shown("Dashboard"))
+        assertNull("riaprendo l'app si riparte dal primo avvio", store.load())
+        scenario!!.recreate()
+        assertTrue(shown("Passo 1 di 2"))
+
+        // La copia riporta tutto, comprese le quantità.
+        scenario!!.onActivity { it.model.readImport(listOf(Uri.fromFile(copy) to "copia.csv")) }
+        waitFor { shown("Importa e continua") }
+        tap("Importa e continua"); tap("Salta")
+        val d = saved { true }
+        assertEquals(before.games.map { it.name }, d.games.map { it.name })
+        assertEquals(before.formats.sumOf { it.stock }, d.formats.sumOf { it.stock })
+        assertEquals("le opzioni tornano quelle di una nuova installazione", listOf(100, false, true), listOf(d.baseThreshold, d.costs, d.greyUnused))
+    }
+
+    @Test fun unSalvataggioInAttesaNonTornaDopoLaCancellazione() {
+        start(sample())
+        scenario!!.onActivity {
+            it.model.setBase(33)
+            it.model.export(FileKind.CSV, setOf(Part.DATA)) { Uri.fromFile(File.createTempFile("copia", ".csv")) }
+            it.model.startOver()
+        }
+        waitFor { shown("File esportato") }
+        waitFor { store.read() == null }
+        assertNull(store.load())
+    }
+
+    @Test fun formatiMaiUsatiNelleImpostazioni() {
+        start(AppData().setStock(mapOf("45x68" to 300)))
+        assertTrue(shown("17 formati sotto soglia"))
+        tab("Impostazioni")
+        ui.onNodeWithText("Grigi").performScrollTo()
+        shot("126-mai-usati")
+        tap("Grigi")
+        saved { it.greyUnused }
+        tab("Dashboard")
+        assertTrue(shown("Niente da ricomprare"))
+        ui.onNodeWithContentDescription("Cosa significano i colori").performClick()
+        shot("127-legenda-grigia")
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun ricominciaSuSchermoPiccolo() {
+        start(sample())
+        tab("Impostazioni"); tap("Ricomincia da capo")
+        shot("142-piccolo-ricomincia")
+        ui.onNodeWithText("Cancella tutto e ricomincia").performScrollTo()
+        shot("143-piccolo-ricomincia-fondo")
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun schermoPiccolo() {
+        start(null)
+        shot("130-piccolo-passo-1")
+        tap("Non ho un file")
+        shot("131-piccolo-passo-2")
+        pickBgg()
+        waitFor { shown("Quali aggiungo?") }
+        shot("132-piccolo-scelta")
+        ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Torri di Carta: Ponti: In collezione"))
+        shot("133-piccolo-scelta-righe")
+        ui.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
+        ui.onNodeWithContentDescription("Metti tutti quelli che restano: Da imbustare").performScrollTo().performClick()
+        tap("Apri Imbusta")
+        saved { it.games.size == 4 }
+        shot("134-piccolo-dashboard")
+        tap("Da completare (4)")
+        shot("135-piccolo-da-completare")
+    }
+
+    /** Un gioco in collezione con un prezzo aggiunto dopo, diverso da quello di oggi. */
+    private fun late() = priced().copy(collection = listOf(SleevedGame("a", "Torri di Carta", 1_000, listOf(CostLine("45 × 68", null, 100, 3000, late = true)))))
+
+    @Test fun unFileConPrezziAggiuntiDopoNonChiedeNiente() {
+        val copy = Transfer.encode(late(), FileKind.CSV, setOf(Part.DATA)).values.single().decodeToString()
+        start(null)
+        pick("copia.csv", copy)
+        waitFor { shown("Importa e continua") }
+        tap("Importa e continua"); tap("Salta")
+        val d = saved { it.collection.size == 1 }
+        ui.waitForIdle()
+        assertFalse(shown("Correggo anche la Collezione?"))
+        assertEquals(late().collection[0].lines, d.collection[0].lines)
+    }
+
+    @Test fun ricominciareToglieAncheLaDomandaSuiPrezzi() {
+        start(late())
+        scenario!!.onActivity { it.model.setPrice("45x68", null, 450) }
+        waitFor { shown("Correggo anche la Collezione?") }
+        scenario!!.onActivity { it.model.startOver() }
+        waitFor { shown("Passo 1 di 2") }
+        assertFalse(shown("Correggo anche la Collezione?"))
+        waitFor { store.read() == null }
+    }
+}

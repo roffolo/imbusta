@@ -15,6 +15,9 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   corrisponde alla 1.4 pubblicata.
 - Ramo `calcolatore`, nato da `marche`: costo dei giochi, simulazione e collezione (1.4.9), swipe invertiti (1.4.10), prezzi mancanti
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
+- Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
+  formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -37,7 +40,8 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   `app/src/test/resources/esportazione-1.4.4.csv` è un file vero di allora, non rigenerarlo.
 - Importando un'esportazione, un formato vuoto che il file non elenca sparisce perché era stato eliminato. Quelli di
   `laterFormats` no, a meno che il file li segni come "Eliminato": le versioni prima non li avevano.
-- Una tabella scritta a mano (senza colonna Tipo) aggiorna solo le quantità e non crea formati.
+- Una tabella scritta a mano (senza colonna Tipo) aggiorna solo le quantità e crea da sola i formati che non conosce:
+  il riepilogo li elenca prima di importare.
 - Avvisi importati come accesi ma senza permesso di Android: restano spenti e si chiede il permesso.
 - Ogni formato ha la misura del suo pack (`SleeveFormat.pack`, 100 se non si cambia) e ogni marca la sua
   (`Brand.pack`). Per i conti usa `packOf` o `Lot.pack`, non la costante `PACK`.
@@ -60,6 +64,15 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 - Una marca ha nome e misura del pack, niente spessore: chi ne ha due lo scrive nel nome.
 - Eliminando una marca i suoi giochi passano alle sleeves senza marca; lo stock ci passa o si perde, a
   scelta. Si chiede solo se la marca ha sleeves o giochi.
+- Un gioco senza sleeves (`Game.bare`, `needs` vuoto) arriva da BoardGameGeek: non riserva nulla, sta in Giochi come "Sleeves da
+  indicare" e in dashboard sotto "Da completare". Un gioco nuovo scritto a mano deve invece avere le sue sleeves.
+- "Metti in collezione" (`collectGame`) non scala niente e lascia `SleevedGame.lines` vuoto; solo questi si possono rimettere da imbustare.
+- File BGG (`Bgg.kt`): solo le righe con `own` = 1, espansioni comprese. Un gioco già in Imbusta non cambia e resta in elenco come "Già in
+  collezione" o "Già da imbustare": si confronta il nome, anche originale, senza accenti né punteggiatura (`matches`). Se il
+  riconoscimento è sbagliato, "È un altro" lo rende sceglibile. Chi non viene scelto resta fuori: niente "Ignora".
+- Formato mai usato (`FormatStatus.unused`): mai avuto sleeves (`SleeveFormat.owned`, che segna `markOwned`), non in un gioco già
+  imbustato, e nessun gioco lo usa. Con `greyUnused` è grigio e non c'è niente da comprare. Acceso alle nuove installazioni, spento a chi
+  aveva già l'app. Un formato avuto e finito è sempre rosso; in una tabella scritta a mano uno 0 vuol dire finito.
 - Limiti: `MAX_STOCK` 10.000, `MAX_NEED` 1.000, `MAX_PACKS` 50.
 
 ## Codice
@@ -71,6 +84,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 | `data/Model.kt` | dati e formati |
 | `data/Logic.kt` | tutte le regole, come funzioni pure su `AppData`; ricerca, filtri, ordinamento |
 | `data/Cost.kt` | prezzi, costi, domanda sui prezzi cambiati, collezione |
+| `data/Bgg.kt` | file della collezione di BoardGameGeek |
 | `data/Store.kt`, `Backup.kt` | salvataggio atomico in `imbusta.json`, solo interno |
 | `data/Transfer.kt` | esporta e importa CSV ed Excel, con errori per riga |
 | `data/Xlsx.kt` | lettura e scrittura minima di .xlsx, senza librerie |
@@ -78,6 +92,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 | `ui/Kit.kt` | colori (`C`), testo, icone, bottoni, campi |
 | `ui/SleeveCard.kt` | la carta da gioco di un formato |
 | `ui/Screens.kt` | schermate |
+| `ui/Start.kt` | primo avvio, scelta dei giochi BGG, sleeves in casa |
 | `ui/Costs.kt` | prezzi, costo nelle schede, collezione |
 | `ui/App.kt` | struttura, barra in basso, fogli di esporta e importa |
 
@@ -117,7 +132,12 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - Collezione: si guarda e basta. Le righe sono una copia (nomi, pack e prezzo del giorno) e non cambiano se poi
   cambiano prezzi o formati. Solo un prezzo che mancava si aggiunge dopo, quando lo si scrive (`completeCollection`,
   `CostLine.late`), e la scheda lo dice. Se poi quel prezzo cambia, l'app chiede se correggere anche quei giochi
-  (`collectionFixes`); i prezzi salvati il giorno stesso non si toccano mai. Annullando lo swipe il gioco ne esce.
+  (`collectionFixes`); i prezzi salvati il giorno stesso non si toccano mai. Importando un file, anche al primo avvio, non si chiede niente. Annullando lo swipe il gioco ne esce.
+- Primo avvio: passo 1 il file del magazzino, passo 2 quello di BGG, tutti e due saltabili. Non si salva niente finché non si apre l'app.
+- In fondo a Impostazioni: "I tuoi dati" (importa da BGG, importa ed esporta) e, a parte, "Ricomincia da capo" (`startOver`), che cancella tutto e
+  torna al primo avvio. Prima dice cosa si perde e propone di esportare. Non si annulla.
+- Dashboard in due sezioni, "Sleeves" (aperta di default) e "Da completare". Da lì i giochi si completano uno dopo l'altro (`Edit.queue`).
+- Giochi, Collezione e scelta BGG sono elenchi lunghi: usa `LongPage`, che disegna solo ciò che si vede.
 - Esporta e importa: solo CSV ed Excel, il JSON è stato tolto. Si sceglie se includere
   magazzino e giochi, opzioni o entrambi; importando si possono selezionare i due file insieme.
 
@@ -130,7 +150,7 @@ l'interfaccia, chiedi se aggiornare anche i mockup.
 ./gradlew testDebugUnitTest
 ```
 
-- `LogicTest`: regole. `TransferTest`: file. `CostTest`: costi e collezione. `AppTest` e `CostScreenTest`: schermate e gesti con Compose su Robolectric.
+- `LogicTest`: regole. `TransferTest`: file. `CostTest`: costi e collezione. `BggTest`: file BGG e formati mai usati. `AppTest`, `CostScreenTest` e `StartTest`: schermate e gesti con Compose su Robolectric.
 - Gli attrezzi comuni sono in `ScreenTest`, che salva le schermate in `app/build/schermate/`: guardale dopo ogni modifica visiva, comprese
   quelle "piccolo" (360 dp, testo al 150%). Sfondo nero dietro i fogli dal basso: è normale nei test.
 - `docs/` contiene le schermate del README: aggiornale se l'interfaccia cambia molto.

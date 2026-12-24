@@ -22,6 +22,9 @@ object LowStockNotifier {
         ) == PackageManager.PERMISSION_GRANTED) &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
+    /** Gli avvisi già mostrati parlano di sleeves che non ci sono più. */
+    fun clear(context: Context) = NotificationManagerCompat.from(context).cancelAll()
+
     fun show(context: Context, status: FormatStatus) {
         if (!allowed(context)) return
         val manager = context.getSystemService(NotificationManager::class.java)
