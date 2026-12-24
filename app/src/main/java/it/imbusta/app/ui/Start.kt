@@ -235,28 +235,40 @@ fun BggChoose(m: AppModel, first: Boolean, actions: SystemActions) = BoxWithCons
     val wide = maxWidth / LocalDensity.current.fontScale >= 340.dp
     val file = m.bgg
     val listed = file?.games.orEmpty()
-    val known = remember(file, m.data, m.pendingImport, m.bggDifferent) { m.bggKnown() }
+    val matched = remember(file, m.data, m.pendingImport) { m.bggMatches() }
+    val groups = remember(matched) { m.bggGroups(matched.keys) }
+    val known = matched - m.bggDifferent
+    // La prima volta è tutto nuovo: non c'è niente da dividere.
+    val divided = groups.keys.any { it != BggGroup.NEW }
+    var group by rememberSaveable { mutableStateOf(BggGroup.NEW) }
+    val fresh = groups[BggGroup.NEW].orEmpty()
+    val searching = m.bggQuery.isNotBlank()
     val all = listed.filter { it.id !in known }
-    val left = all.count { it.id !in m.bggPlaces }
-    val shown = plain(m.bggQuery.trim()).let { q -> listed.filter { plain(it.name).contains(q) } }
+    val left = fresh.count { it.id !in m.bggPlaces }
+    val shown = if (!searching) groups[group].orEmpty() else plain(m.bggQuery.trim()).let { q -> listed.filter { plain(it.name).contains(q) } }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f).statusBarsPadding(), contentPadding = PaddingValues(20.dp, if (first) 28.dp else 16.dp)) {
             item {
                 Column(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
                     BackTitle("Quali aggiungo?", { m.back() })
-                    T(foundText(file, known.size), color = C.muted)
-                    TextInput(m.bggQuery, { m.bggQuery = it }, "Cerca un gioco", placeholder = "Cerca un gioco", search = true)
-                    if (all.isNotEmpty()) {
+                    TextInput(m.bggQuery, { m.bggQuery = it }, "Cerca un gioco", placeholder = if (divided) "Cerca in tutto il file" else "Cerca un gioco", search = true)
+                    if (divided && !searching) Row(
+                        Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(C.track, RoundedCornerShape(8.dp)).padding(3.dp).selectableGroup(),
+                    ) {
+                        BggGroup.entries.filter { it == BggGroup.NEW || it in groups }.forEach { g -> GroupTab(g, groups[g].orEmpty().size, g == group) { group = g } }
+                    }
+                    T(if (searching) "Risultati in tutto il file." else noteOf(group, file, fresh.size, divided), size = if (divided) 15 else 17, color = C.muted)
+                    if (group == BggGroup.NEW && !searching && fresh.isNotEmpty()) {
                         if (left == 0) LinkBtn("Togli tutte le scelte", C.felt) { m.bggPlaces = emptyMap() }
                         else Card(padding = PaddingValues(14.dp, 12.dp)) {
                             T(
-                                if (left == 1) "Metti quello che resta:" else if (left == all.size) "Metti tutti insieme:" else "Metti i ${left.it()} che restano:",
+                                if (left == 1) "Metti quello che resta:" else if (left == fresh.size) "Metti tutti insieme:" else "Metti i ${left.it()} che restano:",
                                 Modifier.padding(bottom = 8.dp), size = 15, weight = 600,
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 BggPlace.entries.forEach { place ->
                                     Btn(
-                                        place.label, { m.bggPlaces = all.associate { it.id to place } + m.bggPlaces },
+                                        place.label, { m.bggPlaces = fresh.associate { it.id to place } + m.bggPlaces },
                                         Modifier.weight(1f).semantics { contentDescription = "Metti tutti quelli che restano: ${place.label}" },
                                         44.dp, Color.White, C.felt, C.felt, size = 15,
                                     )
@@ -266,7 +278,13 @@ fun BggChoose(m: AppModel, first: Boolean, actions: SystemActions) = BoxWithCons
                     }
                 }
             }
-            if (shown.isEmpty()) item { T("Nessun gioco trovato.") }
+            if (shown.isEmpty()) item {
+                if (searching) T("Nessun gioco trovato.")
+                else Card(padding = PaddingValues(16.dp, 16.dp)) {
+                    T("Nessun gioco nuovo", weight = 700)
+                    T(if (BggGroup.LEFT in groups) "Quelli del file li hai già in Imbusta o li hai lasciati fuori. Li ritrovi qui sopra." else "Quelli del file li hai già in Imbusta. Li ritrovi qui sopra.", size = 15, color = C.muted)
+                }
+            }
             items(shown, key = { it.id }) { g ->
                 Rule(C.rule)
                 val match = known[g.id]
@@ -306,10 +324,10 @@ fun BggChoose(m: AppModel, first: Boolean, actions: SystemActions) = BoxWithCons
         Rule(C.rule)
         Column(Modifier.padding(20.dp, 10.dp), Arrangement.spacedBy(8.dp)) {
             val chosen = all.count { it.id in m.bggPlaces }
-            if (all.isNotEmpty()) Column {
+            if (chosen > 0 || !divided) Column {
                 val collected = all.count { m.bggPlaces[it.id] == BggPlace.COLLECTION }
                 T("${collected.it()} in collezione, ${(chosen - collected).it()} da imbustare", size = 15, weight = 700)
-                T("I giochi non scelti non verranno aggiunti", size = 15, color = C.muted)
+                T("I giochi non scelti restano fuori", size = 15, color = C.muted)
             }
             Btn(
                 if (first) { if (m.startSteps == 3) "Continua" else "Apri Imbusta" } else if (chosen == 0) "Chiudi" else "Aggiungi ${games(chosen)}",
@@ -319,18 +337,26 @@ fun BggChoose(m: AppModel, first: Boolean, actions: SystemActions) = BoxWithCons
     }
 }
 
-private fun foundText(file: BggFile?, known: Int): String {
-    val total = file?.games?.size ?: 0
-    return listOfNotNull(
-        "${games(total)} nel file.",
-        when {
-            known == 0 -> null
-            known == total -> "Sembra che tu li abbia già tutti: se uno è un altro gioco, dimmelo."
-            known == 1 -> "1 sembra già in Imbusta e non cambia: se è un altro gioco, dimmelo."
-            else -> "${known.it()} sembrano già in Imbusta e non cambiano: se uno è un altro gioco, dimmelo."
-        },
-        "Quelli che su BGG non sono segnati come tuoi restano fuori.".takeIf { (file?.others ?: 0) > 0 },
-    ).joinToString(" ")
+/** Un gruppo di giochi del file, con quanti sono. */
+@Composable
+private fun RowScope.GroupTab(group: BggGroup, count: Int, on: Boolean, pick: () -> Unit) = Column(
+    Modifier.weight(1f).fillMaxHeight().heightIn(min = 54.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Color.White else Color.Transparent)
+        .selectable(on, role = Role.Tab, onClick = pick).padding(2.dp, 4.dp),
+    Arrangement.Center, Alignment.CenterHorizontally,
+) {
+    val color = if (on) C.felt else C.muted
+    T(count.it(), size = 19, weight = 800, color = color)
+    T(group.label, size = 14, weight = 600, width = 90, align = TextAlign.Center, color = color)
+}
+
+private fun noteOf(group: BggGroup, file: BggFile?, fresh: Int, divided: Boolean): String = when (group) {
+    BggGroup.LEFT -> "Non li hai scelti le altre volte. Se cambi idea, li aggiungi da qui."
+    BggGroup.KNOWN -> "Non cambiano. Se uno è un altro gioco, dimmelo."
+    BggGroup.NEW -> games(file?.games?.size ?: 0) + " nel file" + when {
+        !divided || fresh == 0 -> "."
+        fresh == 1 -> ", 1 non l'hai ancora visto."
+        else -> ", ${fresh.it()} non li hai ancora visti."
+    } + if ((file?.others ?: 0) > 0) " Quelli che su BGG non sono segnati come tuoi restano fuori." else ""
 }
 
 /** Un secondo tocco toglie la scelta. */

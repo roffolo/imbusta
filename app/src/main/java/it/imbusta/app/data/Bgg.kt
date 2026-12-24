@@ -102,3 +102,16 @@ fun AppData.addFromBgg(list: List<BggGame>, places: Map<String, BggPlace>, now: 
         collection = collection + chosen(BggPlace.COLLECTION).map { SleevedGame(UUID.randomUUID().toString(), it.name, now, emptyList(), it.code) },
     )
 }
+
+/** Da che parte sta un gioco del file, rispetto a ciò che Imbusta conosce. */
+enum class BggGroup(val label: String) { NEW("Nuovi"), LEFT("Lasciati fuori"), KNOWN("Già in Imbusta") }
+
+/** I giochi del file divisi in gruppi, nell'ordine del file. [matched] = quelli riconosciuti da [matches], anche se per sbaglio. */
+fun AppData.groupBgg(file: BggFile, matched: Set<String>): Map<BggGroup, List<BggGame>> =
+    file.games.groupBy { if (it.id in matched) BggGroup.KNOWN else if (it.id in leftOut) BggGroup.LEFT else BggGroup.NEW }
+
+/** Ricorda i giochi di [list] che non si sono scelti. Se non se ne è scelto nessuno non cambia niente: si è solo guardato. */
+fun AppData.leaveOut(list: List<BggGame>, places: Map<String, BggPlace>): AppData {
+    val (chosen, left) = list.map { it.id }.partition { it in places }
+    return if (chosen.isEmpty()) this else copy(leftOut = leftOut + left - chosen.toSet())
+}

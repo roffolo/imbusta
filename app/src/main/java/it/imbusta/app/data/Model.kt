@@ -116,6 +116,8 @@ data class AppData(
     val costs: Boolean = false,
     /** Si è già scelto se calcolare i costi. false = acceso da un aggiornamento: in Giochi si chiede il prezzo di un pack. */
     val costsAsked: Boolean = true,
+    /** I giochi di BoardGameGeek (id del file) che importando non si sono scelti: la volta dopo non sono più nuovi. */
+    val leftOut: Set<String> = emptySet(),
     /** I giochi già imbustati, tutti. */
     val collection: List<SleevedGame> = emptyList(),
     /** I formati mai usati sono grigi e non c'è niente da comprare. Spento per chi aveva già l'app, acceso al primo avvio. */

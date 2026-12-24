@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25), costo fisso in fondo ai giochi e prezzo generale dei pack (1.4.26), scelta di dove vale un prezzo cambiato in un gioco e giochi della collezione da correggere o togliere (1.4.27), costi chiesti al primo avvio e accesi per chi ha già l'app (1.4.28). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25), costo fisso in fondo ai giochi e prezzo generale dei pack (1.4.26), scelta di dove vale un prezzo cambiato in un gioco e giochi della collezione da correggere o togliere (1.4.27), costi chiesti al primo avvio e accesi per chi ha già l'app (1.4.28), importazione da BGG divisa in nuovi, lasciati fuori e già in Imbusta (1.4.29). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -76,6 +76,8 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   chi non ce l'ha si riconosce dal nome, anche originale, senza accenti né punteggiatura, e a fine importazione lo prende (`linkBgg`).
   Copiando un gioco porta sempre con sé `bgg`; nel file esportato è la colonna facoltativa "Codice BGG". Se il
   riconoscimento è sbagliato, "È un altro" lo rende sceglibile. Chi non viene scelto resta fuori: niente "Ignora".
+- La scelta BGG si apre sui giochi nuovi (`groupBgg`). Quelli non scelti si ricordano (`AppData.leftOut`) e la volta dopo stanno in "Lasciati
+  fuori"; chiudendo senza scegliere restano nuovi. La prima volta l'elenco è intero. La ricerca guarda in tutto il file. `leftOut` non si esporta.
 - Formato mai usato (`FormatStatus.unused`): mai avuto sleeves (`SleeveFormat.owned`, che segna `markOwned`), non in un gioco già
   imbustato, e nessun gioco lo usa. Con `greyUnused` è grigio e non c'è niente da comprare. Acceso alle nuove installazioni, spento a chi
   aveva già l'app. Un formato avuto e finito è sempre rosso; in una tabella scritta a mano uno 0 vuol dire finito.

@@ -219,9 +219,12 @@ class StartTest : ScreenTest() {
         shot("124-bgg-da-impostazioni")
         pickBgg()
         waitFor { shown("Quali aggiungo?") }
-        assertTrue(shown("1 sembra già in Imbusta", substring = true) && shown("Già da imbustare"))
+        assertTrue(shown("4 giochi nel file, 3 non li hai ancora visti.", substring = true))
+        assertFalse("quello che c'è già sta nel suo gruppo", shown("Wingspan"))
         ui.onNodeWithContentDescription("Metti tutti quelli che restano: Da imbustare").performClick()
         shot("125-scelta-da-impostazioni")
+        tap("Già in Imbusta")
+        assertTrue(shown("Wingspan") && shown("Già da imbustare") && !shown("Mercanti d'Acqua"))
         tap("Aggiungi 3 giochi")
         saved { it.games.size == 7 }
         tap("Annulla")
@@ -232,10 +235,12 @@ class StartTest : ScreenTest() {
         start(sample().addFromBgg(listOf(BggGame("x", "torri di carta")), mapOf("x" to BggPlace.COLLECTION), 1_000))
         tab("Impostazioni"); tap("Importa la collezione da BGG")
         pickBgg()
-        waitFor { shown("Già in collezione come «torri di carta»") }
-        shot("128-gia-presenti")
+        waitFor { shown("Quali aggiungo?") }
         ui.onNodeWithContentDescription("Metti tutti quelli che restano: Da imbustare").performClick()
         assertTrue("quelli già presenti non si scelgono in blocco", shown("Aggiungi 2 giochi"))
+        tap("Già in Imbusta")
+        assertTrue(shown("Già in collezione come «torri di carta»"))
+        shot("128-gia-presenti")
         ui.onNodeWithContentDescription("Torri di Carta: è un altro gioco").performClick()
         choose("Torri di Carta", "In collezione")
         shot("129-e-un-altro")
@@ -262,7 +267,9 @@ class StartTest : ScreenTest() {
         shot("153-diecimila-giochi")
         tab("Impostazioni"); tap("Importa la collezione da BGG")
         pickBgg()
-        waitFor { shown("Già da imbustare come «Uccelli»") }
+        waitFor { shown("Quali aggiungo?") }
+        tap("Già in Imbusta")
+        assertTrue(shown("Già da imbustare come «Uccelli»"))
     }
 
     @Test fun ricominciaDaCapo() {
@@ -522,5 +529,57 @@ class StartTest : ScreenTest() {
         shot("285-piccolo-avviso")
         tap("Non mi serve")
         saved { !it.costs }
+    }
+
+    // --- solo i giochi nuovi ---
+
+    private fun importBgg(text: String = BGG) {
+        tab("Impostazioni"); tap("Importa la collezione da BGG")
+        pickBgg(text = text)
+        waitFor { shown("Quali aggiungo?") }
+        ui.waitForIdle()
+    }
+
+    @Test fun allaSecondaImportazioneSoloINuovi() {
+        val two = BGG.lines().filterNot { "Wingspan" in it || "Mercanti" in it }.joinToString("\n")
+        start(AppData())
+        importBgg(two)
+        assertFalse("la prima volta non c'è niente da dividere", shown("Nuovi"))
+        choose("Torri di Carta", "In collezione")
+        tap("Aggiungi 1 gioco")
+        assertEquals(setOf("12"), saved { it.collection.size == 1 }.leftOut)
+
+        importBgg()
+        assertTrue(shown("4 giochi nel file, 2 non li hai ancora visti.", substring = true))
+        assertTrue(shown("Wingspan") && shown("Mercanti d'Acqua") && !shown("Torri di Carta") && !shown("Torri di Carta: Ponti"))
+        shot("290-bgg-nuovi")
+        tap("Lasciati fuori")
+        assertTrue(shown("Torri di Carta: Ponti") && !shown("Wingspan"))
+        shot("291-bgg-lasciati-fuori")
+        field("Cerca un gioco").performTextInput("torri")
+        assertTrue("la ricerca guarda ovunque", shown("Torri di Carta") && shown("Torri di Carta: Ponti") && !shown("Nuovi"))
+        shot("292-bgg-cerca")
+        field("Cerca un gioco").performTextClearance()
+        tap("Chiudi")
+        assertEquals("chiudendo restano nuovi", setOf("12"), saved { true }.leftOut)
+
+        importBgg()
+        choose("Wingspan", "Da imbustare")
+        tap("Lasciati fuori")
+        choose("Torri di Carta: Ponti", "Da imbustare")
+        tap("Aggiungi 2 giochi")
+        assertEquals(setOf("13"), saved { it.games.size == 2 }.leftOut)
+
+        importBgg()
+        assertTrue(shown("Nessun gioco nuovo") && shown("Chiudi"))
+        shot("293-bgg-niente-di-nuovo")
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun gruppiSuSchermoPiccolo() {
+        start(sample().copy(leftOut = setOf("12")))
+        importBgg()
+        shot("294-piccolo-bgg-gruppi")
+        tap("Già in Imbusta")
+        assertTrue(shown("Wingspan"))
     }
 }

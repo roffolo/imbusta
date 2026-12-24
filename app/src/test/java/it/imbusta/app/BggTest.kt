@@ -193,4 +193,18 @@ class BggTest {
         assertEquals(before.collection, after.completeCollection().collection)
         assertTrue(after.collectionFixes(before).isEmpty())
     }
+
+    @Test fun giochiDivisiInGruppi() {
+        val file = Bgg.decode(BGG.encodeToByteArray(), "")
+        fun AppData.groups() = groupBgg(file, matches(file).keys).mapValues { (_, l) -> l.map { it.id } }
+        assertEquals(mapOf(BggGroup.NEW to listOf("11", "12", "13", "14")), AppData().groups())
+        val places = mapOf("11" to BggPlace.COLLECTION)
+        val d = AppData().addFromBgg(file.games, places, 1_000).leaveOut(file.games, places)
+        assertEquals(mapOf(BggGroup.KNOWN to listOf("11"), BggGroup.LEFT to listOf("12", "13", "14")), d.groups())
+        assertEquals("senza scelte si è solo guardato", d, d.leaveOut(file.games, emptyMap()))
+        assertEquals(setOf("13", "14"), d.leaveOut(file.games, mapOf("12" to BggPlace.GAMES)).leftOut - "11")
+        assertEquals("uno aggiunto a mano conta come presente", BggGroup.KNOWN,
+            d.saveGame(Game("a", "Wingspan", mapOf("45x68" to 10), 0)).groupBgg(file, d.saveGame(Game("a", "Wingspan", mapOf("45x68" to 10), 0)).matches(file).keys).entries.first { e -> e.value.any { it.id == "14" } }.key)
+        assertEquals(d, Backup.decode(Backup.encode(d)))
+    }
 }

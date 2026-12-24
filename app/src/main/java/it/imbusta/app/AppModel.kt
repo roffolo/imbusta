@@ -859,8 +859,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** I dati a cui si aggiungono i giochi: al primo avvio anche quelli del file scelto al passo 1. */
     private val base get() = (if (screen.starting) pendingImport?.applyTo(data) else null) ?: data
 
-    /** I giochi del file che ci sono già, quindi da non aggiungere. */
-    fun bggKnown() = bgg?.let { base.matches(it) }.orEmpty() - bggDifferent
+    /** I giochi del file che sembrano esserci già. */
+    fun bggMatches() = bgg?.let { base.matches(it) }.orEmpty()
+
+    /** Quelli che ci sono davvero, quindi da non aggiungere. */
+    private fun bggKnown() = bggMatches() - bggDifferent
+
+    fun bggGroups(matched: Set<String>) = bgg?.let { base.groupBgg(it, matched) }.orEmpty()
 
     fun readBgg(uri: Uri, name: String) {
         viewModelScope.launch {
@@ -912,7 +917,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val ask = incoming?.options?.notify == true && !LowStockNotifier.allowed(getApplication())
         // Chi c'è già non cambia, ma prende il codice: da ora si riconosce anche se cambia nome.
         val linked = bgg?.takeIf { choosing }?.let { base.linkBgg(it, bggDifferent) } ?: base
-        val next = linked.addFromBgg(list, places).let {
+        val next = linked.addFromBgg(list, places).leaveOut(list.filter { it.id !in bggDifferent || it.id in places }, places).let {
             if (asked == null) it else it.copy(costs = startCosts, basePrice = startPrice.takeIf { startCosts } ?: it.basePrice)
         }
         if (first) cancelImport()
