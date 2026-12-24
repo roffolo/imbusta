@@ -76,9 +76,26 @@ class StartTest : ScreenTest() {
         pick("mie.csv", "45 x 68;120")
         waitFor { shown("Importa e continua") }
         tap("Importa e continua")
-        scenario!!.onActivity { assertTrue(it.model.back()) }
+        icon("Torna al passo 1")
         ui.waitForIdle()
-        assertTrue(shown("mie.csv"))
+        assertTrue(shown("mie.csv") && shown("Passo 1 di 2"))
+        assertTrue("al primo passo non c'è dove tornare", ui.onAllNodesWithContentDescription("Torna al passo 0").fetchSemanticsNodes().isEmpty())
+        tap("Importa e continua")
+        pickBgg()
+        waitFor { shown("Quali aggiungo?") }
+        choose("Torri di Carta", "In collezione")
+        icon("Indietro")
+        ui.waitForIdle()
+        assertTrue(shown("Passo 2 di 2"))
+        pickBgg()
+        waitFor { shown("Quali aggiungo?") }
+        assertTrue("lo stesso file tiene le scelte", shown("1 in collezione, 0 da imbustare"))
+        icon("Indietro")
+        pickBgg(text = BGG.lines().filterNot { "Wingspan" in it }.joinToString("\n"))
+        waitFor { shown("0 in collezione, 0 da imbustare") }
+        icon("Indietro")
+        ui.waitForIdle()
+        icon("Torna al passo 1")
         tap("Togli"); tap("Non ho un file"); tap("Salta")
         assertEquals(0, saved { true }.formats.sumOf { it.stock })
     }

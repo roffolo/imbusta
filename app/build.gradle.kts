@@ -20,8 +20,8 @@ android {
         applicationId = "it.imbusta.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 27
-        versionName = "1.4.22"
+        versionCode = 28
+        versionName = "1.4.23"
         // Il Play Store può rifiutare un link per le donazioni: -Pdonazioni=false lo toglie.
         buildConfigField("boolean", "DONATIONS", "${findProperty("donazioni") != "false"}")
     }

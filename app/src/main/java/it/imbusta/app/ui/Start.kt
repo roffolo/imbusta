@@ -28,12 +28,13 @@ import it.imbusta.app.data.*
 
 /** La testata verde dei due passi, con le carte a ventaglio. */
 @Composable
-private fun StartHeader(step: Int) = Column(
+private fun StartHeader(step: Int, back: (() -> Unit)?) = Column(
     Modifier.fillMaxWidth().background(C.felt).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 24.dp),
     Arrangement.spacedBy(22.dp),
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Title("Imbusta", Modifier.weight(1f), color = Color.White)
+    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (back != null) IconButton(Icons.BACK, "Torna al passo ${step - 1}", back, Modifier.offset(x = (-12).dp), color = Color.White)
+        Title("Imbusta", Modifier.weight(1f).offset(x = if (back != null) (-8).dp else 0.dp), color = Color.White)
         T("Passo $step di 2", size = 15, weight = 600, color = Color.White)
     }
     Row(Modifier.fillMaxWidth().height(138.dp).clearAndSetSemantics {}, Arrangement.Center) {
@@ -53,9 +54,9 @@ private fun StartHeader(step: Int) = Column(
 
 /** Una pagina del primo avvio: scorre tutto, tranne i bottoni in fondo. */
 @Composable
-private fun StartPage(step: Int, buttons: @Composable RowScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
+private fun StartPage(step: Int, buttons: @Composable RowScope.() -> Unit, back: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-        StartHeader(step)
+        StartHeader(step, back)
         Column(Modifier.padding(20.dp, 28.dp), Arrangement.spacedBy(16.dp), content = content)
     }
     Buttons(buttons)
@@ -163,7 +164,7 @@ fun BggStart(m: AppModel, first: Boolean, actions: SystemActions) {
     if (first) StartPage(2, {
         Second("Salta") { if (m.finishBgg()) actions.notifyAfterImport() }
         choose(Modifier.weight(1.4f))
-    }, content)
+    }, { m.back() }, content)
     else Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             Page(top = 16) {
@@ -190,7 +191,7 @@ fun BggChoose(m: AppModel, first: Boolean, actions: SystemActions) = BoxWithCons
         LazyColumn(Modifier.weight(1f).statusBarsPadding(), contentPadding = PaddingValues(20.dp, if (first) 28.dp else 16.dp)) {
             item {
                 Column(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
-                    if (first) Title("Quali aggiungo?") else BackTitle("Quali aggiungo?", { m.back() })
+                    BackTitle("Quali aggiungo?", { m.back() })
                     T(foundText(file, known.size), color = C.muted)
                     TextInput(m.bggQuery, { m.bggQuery = it }, "Cerca un gioco", placeholder = "Cerca un gioco", search = true)
                     if (all.isNotEmpty()) {

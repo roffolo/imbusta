@@ -769,9 +769,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val first = screen.starting
             withContext(Dispatchers.IO) { runCatching { Bgg.decode(bytes(uri), name) } }.onSuccess {
+                // Tornando indietro e riaprendo lo stesso file, le scelte già fatte restano.
+                if (it != bgg) {
+                    bggPlaces = emptyMap()
+                    bggDifferent = emptySet()
+                }
                 bgg = it
-                bggPlaces = emptyMap()
-                bggDifferent = emptySet()
                 bggQuery = ""
                 bggProblem = null
                 go(Screen.BggChoice(first))
