@@ -67,13 +67,8 @@ class MainActivity : ComponentActivity() {
             import = { launchPicker { importer.launch(arrayOf("*/*")) } },
             addOptions = { launchPicker { optionsImporter.launch(arrayOf("*/*")) } },
             importBgg = { launchPicker { bggImporter.launch(arrayOf("*/*")) } },
-            openBggSite = {
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://boardgamegeek.com")))
-                } catch (_: ActivityNotFoundException) {
-                    model.say("Su questo telefono manca un browser")
-                }
-            },
+            openBggSite = { browse("https://boardgamegeek.com") },
+            openKofi = { browse("https://ko-fi.com/roffolo") },
             notify = ::setNotify,
             notifyAfterImport = {
                 if (Build.VERSION.SDK_INT >= 33) importPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else model.importedWithoutNotify()
@@ -100,6 +95,12 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         if (!isChangingConfigurations) model.keepSession()
         super.onStop()
+    }
+
+    private fun browse(url: String) = try {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (_: ActivityNotFoundException) {
+        model.say("Su questo telefono manca un browser")
     }
 
     private fun setNotify(on: Boolean): Unit = when {

@@ -687,6 +687,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun setPrice(id: String, brand: String?, price: Int?) = update(data.setPrice(id, brand, price), notify = false)
     fun setBuyAtZero(on: Boolean) = update(data.copy(buyAtZero = on), notify = false)
     fun setGreyUnused(on: Boolean) = update(data.copy(greyUnused = on), notify = false)
+    fun closeMilestone() = update(data.closeMilestone(), notify = false)
     fun setNotify(on: Boolean) = update(data.copy(notify = on), notify = false)
 
     /** Cancella tutto e torna al primo avvio, come appena installata. Non si può annullare. */

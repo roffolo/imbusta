@@ -5,6 +5,8 @@ formato per formato, le riserva ai giochi ancora da imbustare e dice quanti pack
 
 Funziona senza rete e senza account.
 
+[![Imbusta è gratis. Ti è utile? Offrimi un pack su Ko-fi](docs/ko-fi.png)](https://ko-fi.com/roffolo)
+
 **[Scarica Imbusta 1.4 (APK)](https://github.com/roffolo/imbusta/raw/main/apk/Imbusta-1.4.apk)**
 
 | Dashboard | Magazzino | Giochi | Modifica gioco |
@@ -142,6 +144,8 @@ APK firmato, in `app/build/outputs/apk/release/`:
 ```bash
 ./gradlew assembleRelease
 ```
+
+Aggiungi `-Pdonazioni=false` per toglierne i banner delle donazioni.
 
 Per firmare servono, nella cartella principale, la chiave e un file `keystore.properties` con
 `storeFile`, `storePassword`, `keyAlias` e `keyPassword`. Entrambi sono esclusi dal repository.

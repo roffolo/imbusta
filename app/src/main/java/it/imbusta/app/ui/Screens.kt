@@ -1274,7 +1274,7 @@ private fun RowScope.Tile(label: String, note: String, noteColor: Color, on: Boo
 }
 
 @Composable
-fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotify: (Boolean) -> Unit, askStartOver: () -> Unit) = Page(gap = 18) {
+fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotify: (Boolean) -> Unit, openKofi: () -> Unit, askStartOver: () -> Unit) = Page(gap = 18) {
     Title("Impostazioni")
     T("Un formato va in dashboard quando le sleeves libere scendono sotto la sua soglia.", size = 15, color = C.muted)
     LimitCard(m)
@@ -1326,6 +1326,7 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
             Transfer(Icons.EXPORT, "Esporta i dati", if (last == null) "Per una copia o per cambiare cellulare" else "Ultima esportazione: ${day(last)}", onClick = askExport)
         }
     }
+    SupportBanner(openKofi)
     Card { Transfer(Icons.RESTORE, "Ricomincia da capo", "Cancella tutti i dati e rifà il primo avvio", danger = true, onClick = askStartOver) }
 }
 

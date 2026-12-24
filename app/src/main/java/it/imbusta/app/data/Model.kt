@@ -109,6 +109,8 @@ data class AppData(
     val collection: List<SleevedGame> = emptyList(),
     /** I formati mai usati sono grigi e non c'è niente da comprare. Spento per chi aveva già l'app, acceso al primo avvio. */
     val greyUnused: Boolean = false,
+    /** L'ultimo traguardo di giochi imbustati per cui si è già proposta la donazione, 0 = nessuno. */
+    val thanked: Int = 0,
 ) {
     companion object {
         const val VERSION = 1

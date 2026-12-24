@@ -41,6 +41,8 @@ class SystemActions(
     val importBgg: () -> Unit,
     /** Apre boardgamegeek.com nel browser. */
     val openBggSite: () -> Unit,
+    /** Apre la pagina delle donazioni nel browser. */
+    val openKofi: () -> Unit,
     val notify: (Boolean) -> Unit,
     /** Chiede il permesso per gli avvisi accesi da un'importazione. */
     val notifyAfterImport: () -> Unit,
@@ -75,8 +77,8 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                         is Screen.FormatForm -> FormatForm(m, screen.id)
                         Screen.Limits -> Limits(m)
                         Screen.Prices -> Prices(m)
-                        Screen.Collection -> Collection(m)
-                        Screen.Settings -> Settings(m, { exporting = true }, actions.import, actions.notify) {
+                        Screen.Collection -> Collection(m, actions.openKofi)
+                        Screen.Settings -> Settings(m, { exporting = true }, actions.import, actions.notify, actions.openKofi) {
                             m.message?.let(m::dismiss)
                             startingOver = true
                         }

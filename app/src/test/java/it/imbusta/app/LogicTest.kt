@@ -40,6 +40,20 @@ class LogicTest {
         assertNull(AppData(games = listOf(Game("a", "???", emptyMap(), 1))).twin("!!!"))
     }
 
+    private fun sleeved(n: Int, bare: Int = 0) = List(n + bare) { SleevedGame("c$it", "Gioco $it", 1L + it, if (it < n) listOf(CostLine("45 × 68", null, 40)) else emptyList()) }
+
+    @Test fun traguardi() {
+        assertEquals(listOf(0, 10, 10, 25, 50, 50, 100, 100, 200, 300), listOf(9, 10, 24, 25, 50, 99, 100, 199, 200, 350).map(::milestoneFor))
+        assertNull("i giochi da BGG non contano", AppData(collection = sleeved(9, bare = 200)).milestone())
+        val ten = AppData(collection = sleeved(12))
+        assertEquals(Milestone(10, 12), ten.milestone())
+        val closed = ten.closeMilestone()
+        assertNull(closed.milestone())
+        assertNull("tornare sotto e risalire non lo riporta", closed.copy(collection = sleeved(9)).closeMilestone().copy(collection = sleeved(10)).milestone())
+        assertEquals(Milestone(25, 25), closed.copy(collection = sleeved(25)).milestone())
+        assertEquals(closed, Backup.decode(Backup.encode(closed)))
+    }
+
     @Test fun unaParteDelleSleevesPassaAllaMarca() {
         val before = sample().setPrice("63_5x88", null, 350)
         val after = before.addBrand("63_5x88", Brand("b", "Mayday"), takeLoose = true, part = 120)

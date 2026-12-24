@@ -131,7 +131,9 @@ data class Imported(
             customThresholds = custom ?: (data.customThresholds || thresholds.values.any { it != null }),
         )
         // Gli swipe annullabili si riferiscono ai giochi di prima: con giochi nuovi non valgono più.
-        return if (games == null) next else next.copy(games = games, history = emptyList())
+        // Una collezione che arriva da un altro telefono non è un traguardo raggiunto adesso.
+        val calm = if (collection == null) next else next.closeMilestone()
+        return if (games == null) calm else calm.copy(games = games, history = emptyList())
     }
 
     /** I formati vuoti che un'esportazione non contiene erano stati eliminati: spariscono anche qui. */

@@ -400,3 +400,23 @@ fun List<GameStatus>.sort(sort: Sort): List<GameStatus> {
     }
     return if (sort.ascending) ordered else ordered.reversed()
 }
+
+// --- traguardi ---
+
+/** [step] è il traguardo raggiunto, [count] quanti sono adesso i giochi imbustati. */
+data class Milestone(val step: Int, val count: Int)
+
+/** 10, 25, 50, 100 e poi ogni 100; 0 = nessuno. */
+fun milestoneFor(count: Int): Int = if (count >= 100) count / 100 * 100 else listOf(50, 25, 10).firstOrNull { count >= it } ?: 0
+
+/** Contano solo i giochi con le sleeves indicate: importare la collezione da BGG non è un traguardo. */
+private fun AppData.sleevedCount() = collection.count { !it.bare }
+
+/** Il traguardo da festeggiare, null se non ce n'è uno nuovo. */
+fun AppData.milestone(): Milestone? {
+    val count = sleevedCount()
+    return milestoneFor(count).takeIf { it > thanked }?.let { Milestone(it, count) }
+}
+
+/** Non lo mostra più fino al prossimo; annullare uno swipe e rifarlo non lo riporta. */
+fun AppData.closeMilestone(): AppData = copy(thanked = maxOf(thanked, milestoneFor(sleevedCount())))

@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -98,6 +98,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 | `ui/Screens.kt` | schermate |
 | `ui/Start.kt` | primo avvio, scelta dei giochi BGG, sleeves in casa |
 | `ui/Guide.kt` | guida per esportare da BoardGameGeek, con le figure animate |
+| `ui/Support.kt` | banner delle donazioni |
 | `ui/Costs.kt` | prezzi, costo nelle schede, collezione |
 | `ui/App.kt` | struttura, barra in basso, fogli di esporta e importa |
 
@@ -147,6 +148,9 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
   riprende da lì. Si legge una volta sola. Lasciando un gioco modificato si chiede sempre (`AppModel.leave`), tranne nella simulazione.
 - "Guida passo passo" (`Screen.BggGuide`), dal primo avvio e da Impostazioni: ricalca il sito da telefono di dicembre 2026. Le figure sono
   disegni, mai schermate vere (nomi utente e giochi di qualcuno); con le animazioni di Android spente mostrano l'ultimo momento.
+- Donazioni (`ui/Support.kt`, ko-fi.com/roffolo): banner in Impostazioni e, in Collezione, a 10, 25, 50, 100 giochi imbustati e poi ogni 100
+  (`milestone`). Ogni traguardo si vede una volta sola (`AppData.thanked`); i giochi senza sleeves, come quelli da BGG, non contano e una
+  collezione importata non ne fa comparire. Per il Play Store, che può rifiutare il link: `-Pdonazioni=false`. Nel README c'è `docs/ko-fi.png`.
 - Le ricerche di testo usano `plain`: niente maiuscole né accenti.
 - In fondo a Impostazioni: "I tuoi dati" (importa da BGG, importa ed esporta) e, a parte, "Ricomincia da capo" (`startOver`), che cancella tutto e
   torna al primo avvio. Prima dice cosa si perde e propone di esportare. Non si annulla.

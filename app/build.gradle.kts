@@ -20,8 +20,10 @@ android {
         applicationId = "it.imbusta.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "1.4.19"
+        versionCode = 25
+        versionName = "1.4.20"
+        // Il Play Store può rifiutare un link per le donazioni: -Pdonazioni=false lo toglie.
+        buildConfigField("boolean", "DONATIONS", "${findProperty("donazioni") != "false"}")
     }
     signingConfigs {
         if (!signing.isEmpty) create("release") {
@@ -36,7 +38,10 @@ android {
             signingConfig = signingConfigs.findByName("release")
         }
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

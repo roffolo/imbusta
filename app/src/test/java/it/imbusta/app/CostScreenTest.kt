@@ -207,6 +207,42 @@ class CostScreenTest : ScreenTest() {
         return priced().removeGame("g4", true, "s1", at - 9 * day).removeGame("g2", true, "s2", at - 3 * day).removeGame("g1", true, "s3", at)
     }
 
+    private fun many(n: Int) = priced().copy(collection = List(n) { SleevedGame("c$it", "Gioco numero ${it + 1}", 1_797_600_000_000L - it * 86_400_000L, listOf(CostLine("45 × 68", null, 100 + it, 300))) })
+
+    @Test fun nessunTraguardoSottoIDieci() {
+        start(many(9))
+        tab("Collezione")
+        assertFalse(shown("9 giochi imbustati") || shown("Offri su Ko-fi"))
+    }
+
+    @Test fun traguardoSiChiude() {
+        start(many(10))
+        tab("Collezione")
+        assertTrue(shown("10 giochi imbustati"))
+        shot("200-traguardo")
+        tap("Chiudi")
+        saved { it.thanked == 10 }
+        ui.waitForIdle()
+        assertFalse(shown("10 giochi imbustati"))
+    }
+
+    @Test fun traguardoSuccessivoApreKofi() {
+        start(many(26).copy(thanked = 10))
+        tab("Collezione"); shot("201-traguardo-26")
+        tap("Offri su Ko-fi")
+        assertEquals("https://ko-fi.com/roffolo", org.robolectric.Shadows.shadowOf(app).nextStartedActivity.dataString)
+        saved { it.thanked == 25 }
+        ui.waitForIdle()
+        assertFalse(shown("26 giochi imbustati"))
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun donazioniConSchermoPiccolo() {
+        start(many(100))
+        tab("Collezione"); shot("202-piccolo-traguardo")
+        tab("Impostazioni")
+        ui.onNodeWithText("Offri un pack su Ko-fi").performScrollTo(); shot("203-piccolo-banner")
+    }
+
     @Test fun collezione() {
         start(collection())
         tab("Collezione")

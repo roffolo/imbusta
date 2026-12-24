@@ -282,7 +282,7 @@ internal fun CollectionFixSheet(m: AppModel, fixes: List<CollectionFix>) {
 
 /** I giochi già imbustati: si guardano e basta. */
 @Composable
-internal fun Collection(m: AppModel) {
+internal fun Collection(m: AppModel, openKofi: () -> Unit) {
     val costs = m.data.costs
     val all = m.data.collection
     var open by rememberSaveable { mutableStateOf<String?>(null) }
@@ -290,7 +290,7 @@ internal fun Collection(m: AppModel) {
     val sort = if (!costs && m.collectionSort.key == CollectionKey.PRICE) CollectionSort() else m.collectionSort
     val shown = remember(all, m.collectionQuery, sort) { all.named(m.collectionQuery).sort(sort) }
     LongPage(gap = 14) {
-        item { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { CollectionTop(m, costs, all, sort) } }
+        item { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { CollectionTop(m, costs, all, sort, openKofi) } }
         if (shown.isEmpty() && all.isNotEmpty()) item { T("Nessun gioco trovato. Controlla il nome o cancella la ricerca.") }
         items(shown, key = { it.id }) { SleevedRow(m, it, costs) { open = it.id } }
     }
@@ -299,7 +299,7 @@ internal fun Collection(m: AppModel) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CollectionTop(m: AppModel, costs: Boolean, all: List<SleevedGame>, sort: CollectionSort) {
+private fun CollectionTop(m: AppModel, costs: Boolean, all: List<SleevedGame>, sort: CollectionSort, openKofi: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
             Title("Collezione", Modifier.align(Alignment.CenterVertically))
@@ -308,6 +308,7 @@ private fun CollectionTop(m: AppModel, costs: Boolean, all: List<SleevedGame>, s
         T("I giochi che hai già imbustato", color = C.muted)
     }
     if (all.isEmpty()) return T("Ancora nessuno. Quando in Giochi segni un gioco come imbustato, lo ritrovi qui. Quelli che avevi già imbustato li aggiungi tu.")
+    MilestoneBanner(m, openKofi)
     if (costs) {
         // Di quelli messi in collezione senza sleeves non c'è niente da sommare.
         val sleeved = all.filter { !it.bare }
