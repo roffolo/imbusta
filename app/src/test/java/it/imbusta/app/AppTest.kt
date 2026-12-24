@@ -44,6 +44,7 @@ class AppTest : ScreenTest() {
         assertTrue("resta anche riaprendo", shown("Più richieste"))
         tap("Più richieste"); ui.onNodeWithText("Chiudi").performClick()
         ui.waitForIdle()
+        scenario!!.onActivity { it.model.setSwipe(false) }
         tab("Giochi"); tap("Ticket to Ride Europa")
         icon("Imbustato: scala 156 sleeves")
         saved { it.collection.size == 1 }
@@ -131,6 +132,8 @@ class AppTest : ScreenTest() {
         tab("Giochi")
         ui.onNodeWithText("Le case della follia").performScrollTo().performClick()
         shot("09-modifica-gioco")
+        assertFalse("con lo swipe acceso niente bottoni", shown("Imbustato", substring = true) || shown("Elimina"))
+        ui.onNodeWithContentDescription("Elimina il gioco").assertDoesNotExist()
         field("Sleeves 45 × 68 necessarie").performTextReplacement("50")
         ui.onNodeWithContentDescription("Togli 63,5 × 88").performClick()
         tap("Salva modifiche")
@@ -301,7 +304,7 @@ class AppTest : ScreenTest() {
     }
 
     @Test fun dalFormatoAlGiocoERitorno() {
-        start(sample())
+        start(sample().copy(swipe = false))
         tab("Magazzino"); tap("45 × 68"); tap("Ticket to Ride Europa")
         ui.onNodeWithText("Modifica gioco").assertIsDisplayed()
         field("Sleeves 45 × 68 necessarie").performTextReplacement("100")
@@ -486,7 +489,7 @@ class AppTest : ScreenTest() {
     }
 
     @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun schermoPiccoloETestoGrande() {
-        val zeros = sample().setStock(mapOf("59x86" to 0, "70x70" to -40, "80x120" to 1250, "56x87" to -1250))
+        val zeros = sample().copy(swipe = false).setStock(mapOf("59x86" to 0, "70x70" to -40, "80x120" to 1250, "56x87" to -1250))
         start(zeros)
         shot("17-piccolo-dashboard")
         tab("Giochi"); shot("18-piccolo-giochi")

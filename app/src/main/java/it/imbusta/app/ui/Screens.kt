@@ -1040,8 +1040,8 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
     Box(Modifier.weight(1f)) {
         Page(gap = 18, top = 16) {
             BackTitle(if (simulate) "Simulazione" else if (owned) "Aggiungi alla collezione" else if (saved == null) "Nuovo gioco" else "Modifica gioco", { m.back() }, note = if (queue.isEmpty()) null else "${queue.indexOf(d.id) + 1} di ${queue.size}")
-            // Le stesse due cose dello swipe, con le stesse icone.
-            if (saved != null) BoxWithConstraints {
+            // Le stesse due cose dello swipe, con le stesse icone: solo per chi lo tiene spento.
+            if (saved != null && !m.data.swipe) BoxWithConstraints {
                 val used = @Composable { modifier: Modifier ->
                     val bare = d.needs.isEmpty()
                     val count = if (d.total == 1) "1 sleeve" else "${d.total.it()} sleeves"

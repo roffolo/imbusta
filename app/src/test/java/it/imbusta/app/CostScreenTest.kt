@@ -169,7 +169,7 @@ class CostScreenTest : ScreenTest() {
     }
 
     @Test fun imbustatoDalGiocoConIlSuoPrezzoFinisceInCollezione() {
-        start(priced())
+        start(priced().copy(swipe = false))
         tab("Collezione")
         ui.onNodeWithText("Ancora nessuno", substring = true).assertExists()
         tab("Giochi"); tap("Terraforming Mars")
