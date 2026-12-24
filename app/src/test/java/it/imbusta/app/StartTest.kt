@@ -148,6 +148,28 @@ class StartTest : ScreenTest() {
         assertEquals(listOf("torri di carta", "Torri di Carta"), saved { it.collection.size == 2 }.collection.map { it.name })
     }
 
+    @Test fun rinominatoDopoLImportazioneSiRiconosceAncora() {
+        start(sample())
+        tab("Impostazioni"); tap("Importa la collezione da BGG")
+        pickBgg()
+        waitFor { shown("Quali aggiungo?") }
+        // Nessuna scelta: Wingspan prende comunque il suo codice.
+        tap("Chiudi")
+        val linked = saved { d -> d.games.any { it.bgg == "14" } }
+        assertEquals("Wingspan", linked.games.single { it.bgg != null }.name)
+        tab("Giochi")
+        ui.onNodeWithText("Wingspan").performClick()
+        ui.onNodeWithContentDescription("Nome del gioco").performTextReplacement("Uccelli")
+        ui.onNodeWithContentDescription("Sleeves 57,5 × 89 necessarie").performTextReplacement("10000")
+        shot("152-diecimila")
+        tap("Salva modifiche")
+        assertEquals(10_000, saved { d -> d.games.any { it.name == "Uccelli" && it.bgg == "14" } }.games.first { it.bgg == "14" }.total)
+        shot("153-diecimila-giochi")
+        tab("Impostazioni"); tap("Importa la collezione da BGG")
+        pickBgg()
+        waitFor { shown("Già da imbustare come «Uccelli»") }
+    }
+
     @Test fun ricominciaDaCapo() {
         val before = sample().copy(costs = true, baseThreshold = 70)
         start(before)

@@ -34,6 +34,8 @@ data class SleevedGame(
     val at: Long,
     /** Vuoto = messo in collezione da BoardGameGeek, senza dire quali sleeves usa. */
     val lines: List<CostLine>,
+    /** Come [Game.bgg]. */
+    val bgg: String? = null,
 ) {
     val bare get() = lines.isEmpty()
     val count get() = lines.sumOf { it.count }
@@ -45,7 +47,7 @@ data class Cost(val total: Int, val known: Int, val lines: Int) {
     val complete get() = known == lines
 }
 
-fun List<CostLine>.cost() = Cost(sumOf { it.cost ?: 0 }, count { it.price != null }, size)
+fun List<CostLine>.cost() = Cost(sumOf { (it.cost ?: 0).toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), count { it.price != null }, size)
 
 /** 1234 -> "12,34 €", con lo spazio che non va a capo. */
 fun euro(cents: Int) = "${decimals(cents)}\u00A0€".let { if (cents < 100_000) it else it.replace(Regex("""\B(?=(\d{3})+,)"""), ".") }

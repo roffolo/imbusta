@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /** Sleeves in un pack, se non si dice altro. */
 const val PACK = 100
 const val MAX_STOCK = 10_000
-const val MAX_NEED = 1_000
+const val MAX_NEED = 10_000
 const val MAX_PACKS = 50
 const val MAX_HISTORY = 5
 const val MAX_PACK_SIZE = 1_000
@@ -71,6 +71,8 @@ data class Game(
     val brands: Map<String, String> = emptyMap(),
     /** Prezzi di un pack validi solo per questo gioco (id formato -> centesimi), per la marca scelta. */
     val prices: Map<String, Int> = emptyMap(),
+    /** Codice di BoardGameGeek, null = sconosciuto: lo riconosce anche se cambia nome. */
+    val bgg: String? = null,
 ) {
     /** La marca usata per questo formato, null = senza marca. */
     fun brandIn(format: SleeveFormat): String? = brands[format.id]?.takeIf { id -> format.brands.any { it.id == id } }

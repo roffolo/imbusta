@@ -942,7 +942,7 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
                     val on = f.id in d.needs
                     val n = d.needs[f.id] ?: 0
                     Tile(
-                        m.data.formats.labelOf(f), if (n > 0) "usa ${n.it()}" else free.it(), if (free < 1) C.missing else C.muted, on,
+                        m.data.formats.labelOf(f), if (n >= 10_000) n.it() else if (n > 0) "usa ${n.it()}" else free.it(), if (free < 1) C.missing else C.muted, on,
                         "${f.name}, " + if (on) "scelto, vai alla quantità" else "${free.it()} libere, aggiungi",
                     ) {
                         if (!on) need(f.id, null)

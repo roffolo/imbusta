@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -68,12 +68,14 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   indicare" e in dashboard sotto "Da completare". Un gioco nuovo scritto a mano deve invece avere le sue sleeves.
 - "Metti in collezione" (`collectGame`) non scala niente e lascia `SleevedGame.lines` vuoto; solo questi si possono rimettere da imbustare.
 - File BGG (`Bgg.kt`): solo le righe con `own` = 1, espansioni comprese. Un gioco già in Imbusta non cambia e resta in elenco come "Già in
-  collezione" o "Già da imbustare": si confronta il nome, anche originale, senza accenti né punteggiatura (`matches`). Se il
+  collezione" o "Già da imbustare" (`matches`). Conta il codice (`Game.bgg`, `SleevedGame.bgg`), che resta anche se il gioco cambia nome;
+  chi non ce l'ha si riconosce dal nome, anche originale, senza accenti né punteggiatura, e a fine importazione lo prende (`linkBgg`).
+  Copiando un gioco porta sempre con sé `bgg`; nel file esportato è la colonna facoltativa "Codice BGG". Se il
   riconoscimento è sbagliato, "È un altro" lo rende sceglibile. Chi non viene scelto resta fuori: niente "Ignora".
 - Formato mai usato (`FormatStatus.unused`): mai avuto sleeves (`SleeveFormat.owned`, che segna `markOwned`), non in un gioco già
   imbustato, e nessun gioco lo usa. Con `greyUnused` è grigio e non c'è niente da comprare. Acceso alle nuove installazioni, spento a chi
   aveva già l'app. Un formato avuto e finito è sempre rosso; in una tabella scritta a mano uno 0 vuol dire finito.
-- Limiti: `MAX_STOCK` 10.000, `MAX_NEED` 1.000, `MAX_PACKS` 50.
+- Limiti: `MAX_STOCK` 10.000, `MAX_NEED` 10.000, `MAX_PACKS` 50.
 
 ## Codice
 

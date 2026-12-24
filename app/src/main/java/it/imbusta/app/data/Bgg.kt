@@ -9,7 +9,13 @@ data class BggGame(
     val id: String, val name: String, val year: Int? = null, val expansion: Boolean = false,
     /** Il titolo originale, quando l'edizione ne ha un altro. */
     val original: String = name,
-)
+) {
+    /** Il codice di BoardGameGeek; null se nel file manca, e allora [id] è fatto con il titolo. */
+    val code: String? get() = id.takeIf(::isCode)
+}
+
+/** Solo cifre: niente zeri davanti, che un foglio di calcolo toglierebbe. */
+internal fun isCode(text: String) = Regex("[1-9]\\d{0,8}").matches(text)
 
 /** I giochi posseduti letti dal file di BoardGameGeek. [others] = righe lasciate fuori: desideri, prestati, venduti. */
 @Serializable
@@ -39,7 +45,7 @@ object Bgg {
         if (mine.isEmpty()) throw TransferException("In «$file» non c'è nessun gioco segnato come tuo. In BGG devono essere segnati come \"Own\".")
         val games = mine.map { row ->
             val title = row.cell(name).replace(Regex("\\s+"), " ").take(80)
-            BggGame(row.cell(id).ifEmpty { title.lowercase() }, title, row.cell(year).toIntOrNull()?.takeIf { it != 0 }, row.cell(kind).equals("expansion", ignoreCase = true),
+            BggGame(row.cell(id).takeIf(::isCode) ?: "titolo:${title.lowercase()}", title, row.cell(year).toIntOrNull()?.takeIf { it != 0 }, row.cell(kind).equals("expansion", ignoreCase = true),
                 row.cell(original).ifEmpty { title })
         }
         // Chi ha due copie dello stesso gioco ha due righe.
@@ -53,10 +59,38 @@ private fun nameKey(name: String) = plain(name).filter(Char::isLetterOrDigit).if
 /** Il gioco di Imbusta che sembra lo stesso di uno del file, e dove si trova. */
 data class BggMatch(val name: String, val place: BggPlace)
 
-/** I giochi del file che in Imbusta sembrano esserci già (id BGG -> gioco), anche con il titolo originale. */
+/** Un gioco di Imbusta, in collezione o da imbustare. */
+private class Known(val name: String, val bgg: String?, val place: BggPlace) { val key = nameKey(name) }
+
+private fun AppData.known() = collection.map { Known(it.name, it.bgg, BggPlace.COLLECTION) } + games.map { Known(it.name, it.bgg, BggPlace.GAMES) }
+
+/**
+ * I giochi del file che in Imbusta sembrano esserci già (id BGG -> gioco). Conta il codice, che resta anche se il gioco
+ * ha cambiato nome; il nome, anche originale, solo se uno dei due il codice non ce l'ha.
+ */
 fun AppData.matches(file: BggFile): Map<String, BggMatch> {
-    val known = (collection.map { BggMatch(it.name, BggPlace.COLLECTION) } + games.map { BggMatch(it.name, BggPlace.GAMES) }).associateBy { nameKey(it.name) }
-    return file.games.mapNotNull { g -> (known[nameKey(g.name)] ?: known[nameKey(g.original)])?.let { g.id to it } }.toMap()
+    val all = known()
+    val byCode = all.filter { it.bgg != null }.associateBy { it.bgg }
+    val byName = all.associateBy { it.key }
+    val uncoded = all.filter { it.bgg == null }.associateBy { it.key }
+    return file.games.mapNotNull { g ->
+        val names = if (g.code == null) byName else uncoded
+        val found = g.code?.let(byCode::get) ?: names[nameKey(g.name)] ?: names[nameKey(g.original)]
+        found?.let { g.id to BggMatch(it.name, it.place) }
+    }.toMap()
+}
+
+/** Dà il codice ai giochi che non ce l'hanno e si riconoscono dal nome. [different] = id del file che sono altri giochi. */
+fun AppData.linkBgg(file: BggFile, different: Set<String> = emptySet()): AppData {
+    val list = file.games.filter { it.code != null && it.id !in different }
+    // Il titolo vale più di quello originale, e tra due uguali il primo del file.
+    val codes = (list.map { nameKey(it.name) to it.code } + list.map { nameKey(it.original) to it.code }).reversed().toMap()
+    fun Game.linked() = if (bgg == null) copy(bgg = codes[nameKey(name)]) else this
+    return copy(
+        games = games.map { it.linked() },
+        history = history.map { it.copy(game = it.game.linked()) },
+        collection = collection.map { if (it.bgg == null) it.copy(bgg = codes[nameKey(it.name)]) else it },
+    )
 }
 
 /** Aggiunge i giochi scelti, senza sleeves e senza scalare nulla. */
@@ -64,7 +98,7 @@ fun AppData.addFromBgg(list: List<BggGame>, places: Map<String, BggPlace>, now: 
     fun chosen(place: BggPlace) = list.filter { places[it.id] == place }
     return copy(
         // Un millesimo di differenza tiene l'ordine del file anche quando si annulla uno swipe.
-        games = games + chosen(BggPlace.GAMES).mapIndexed { i, g -> Game(UUID.randomUUID().toString(), g.name, emptyMap(), now + i) },
-        collection = collection + chosen(BggPlace.COLLECTION).map { SleevedGame(UUID.randomUUID().toString(), it.name, now, emptyList()) },
+        games = games + chosen(BggPlace.GAMES).mapIndexed { i, g -> Game(UUID.randomUUID().toString(), g.name, emptyMap(), now + i, bgg = g.code) },
+        collection = collection + chosen(BggPlace.COLLECTION).map { SleevedGame(UUID.randomUUID().toString(), it.name, now, emptyList(), it.code) },
     )
 }

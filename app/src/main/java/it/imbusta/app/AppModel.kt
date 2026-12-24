@@ -531,6 +531,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             addedAt = old?.addedAt ?: System.currentTimeMillis(),
             brands = brands,
             prices = needs.keys.mapNotNull { id -> draft.prices[id to brands[id]]?.let { id to it } }.toMap(),
+            bgg = old?.bgg,
         )
     }
 
@@ -759,9 +760,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val count = list.count { it.id in places }
         val incoming = pendingImport.takeIf { first }
         val ask = incoming?.options?.notify == true && !LowStockNotifier.allowed(getApplication())
-        val next = base.addFromBgg(list, places)
+        // Chi c'è già non cambia, ma prende il codice: da ora si riconosce anche se cambia nome.
+        val linked = bgg?.takeIf { screen is Screen.BggChoice }?.let { base.linkBgg(it, bggDifferent) } ?: base
+        val next = linked.addFromBgg(list, places)
         if (first) cancelImport()
-        if (first || count > 0) update(if (ask) next.copy(notify = false) else next, notify = false)
+        if (first || next != before) update(if (ask) next.copy(notify = false) else next, notify = false)
         if (first) collectionFixes = emptyList() // i prezzi vengono dal file, non da una correzione
         bgg = null
         bggPlaces = emptyMap()

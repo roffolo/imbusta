@@ -63,6 +63,65 @@ class BggTest {
         assertEquals(listOf("Fari"), data.missingFrom(file).map { it.name })
     }
 
+    @Test fun unGiocoRinominatoSiRiconosceDalCodice() {
+        val before = AppData().addFromBgg(file.games, mapOf("11" to BggPlace.GAMES, "12" to BggPlace.COLLECTION), 1_000)
+        assertEquals(listOf("11", "12"), before.games.map { it.bgg } + before.collection.map { it.bgg })
+        val renamed = before.saveGame(before.games.single().copy(name = "Le mie torri", needs = mapOf("70x70" to 5)))
+        assertEquals(mapOf("11" to BggMatch("Le mie torri", BggPlace.GAMES), "12" to BggMatch("Torri di Carta: Ponti", BggPlace.COLLECTION)), renamed.matches(file))
+        // Il codice segue il gioco in collezione e indietro.
+        val used = renamed.removeGame(renamed.games.single().id, used = true, swipeId = "s")
+        assertEquals(BggMatch("Le mie torri", BggPlace.COLLECTION), used.matches(file)["11"])
+        assertEquals("11", used.undoSwipe("s").games.single().bgg)
+        val collected = before.collectGame(before.games.single().id, "Torri mie", "c")
+        assertEquals("11", collected.collection.last().bgg)
+        assertEquals("11", collected.uncollect("c").games.single().bgg)
+        // Un gioco con lo stesso nome ma un altro codice è un altro gioco.
+        assertTrue(AppData(games = listOf(Game("a", "Wingspan", emptyMap(), 1, bgg = "99"))).matches(file).isEmpty())
+        // Un file senza codici si confronta ancora per nome.
+        val plain = Bgg.decode("objectname,own\nTorri di carta ponti,1\n1830,1".encodeToByteArray(), "")
+        assertEquals(listOf(null, null), plain.games.map { it.code })
+        assertEquals(1, before.matches(plain).size)
+        assertNull(AppData().addFromBgg(plain.games, plain.games.associate { it.id to BggPlace.GAMES }).games.last().bgg)
+    }
+
+    @Test fun chiCEGiaPrendeIlCodice() {
+        val text = "objectname,objectid,own,originalname\nCastelli,2,1,Castles\nFari,3,1,Fari"
+        val file = Bgg.decode(text.encodeToByteArray(), "")
+        val before = AppData(
+            games = listOf(Game("a", "castles", mapOf("70x70" to 5), 1), Game("b", "Altro", emptyMap(), 2)),
+            collection = listOf(SleevedGame("c", "FARI", 1, emptyList())),
+        )
+        val after = before.linkBgg(file)
+        assertEquals(listOf("2", null, "3"), after.games.map { it.bgg } + after.collection.map { it.bgg })
+        assertEquals("cambia solo il codice", before, after.copy(games = after.games.map { it.copy(bgg = null) }, collection = after.collection.map { it.copy(bgg = null) }))
+        assertEquals("annullando lo swipe il codice resta", "2", before.removeGame("a", used = true, swipeId = "s").linkBgg(file).undoSwipe("s").games.first().bgg)
+        assertNull("quello che è un altro gioco non lo prende", before.linkBgg(file, setOf("3")).collection.single().bgg)
+    }
+
+    @Test fun esportazioneTieneIlCodice() {
+        val data = sample().addFromBgg(file.games, mapOf("11" to BggPlace.COLLECTION, "13" to BggPlace.GAMES), 1_796_600_000_000)
+            .let { d -> d.copy(games = d.games.map { if (it.id == "g4") it.copy(bgg = "205059") else it }) }.removeGame("g4", used = true, swipeId = "s", now = 1_796_600_000_000)
+        assertFalse("senza codici la colonna non c'è", Transfer.encode(sample(), FileKind.CSV).getValue(Part.DATA).decodeToString().contains("Codice BGG"))
+        FileKind.entries.forEach { kind ->
+            val back = Transfer.encode(data, kind).values.map { Transfer.decode(it, defaultFormats()) }.reduce(Incoming::plus).applyTo(AppData())
+            assertEquals(data.games.map { it.name to it.bgg }, back.games.map { it.name to it.bgg })
+            assertEquals(data.collection.map { Triple(it.name, it.bgg, it.lines) }, back.collection.map { Triple(it.name, it.bgg, it.lines) })
+        }
+        val odd = Transfer.decode("Tipo;Nome;Formato;Sleeves;Codice BGG\nGioco;Uno;70 x 70;5;boh".encodeToByteArray(), defaultFormats())
+        assertNull("un codice sbagliato non ferma l'importazione", odd.data!!.games!!.single().bgg)
+    }
+
+    @Test fun finoADiecimilaSleevesPerFormato() {
+        val data = AppData().addPacks("70x70", 50).saveGame(Game("a", "Carte a non finire", mapOf("70x70" to 1_500, "45x68" to MAX_NEED), 1_796_600_000_000))
+        assertEquals(data, Backup.decode(Backup.encode(data)))
+        val csv = Transfer.encode(data, FileKind.CSV).getValue(Part.DATA)
+        assertEquals(data.games.map { it.needs }, Transfer.decode(csv, defaultFormats()).applyTo(AppData()).games.map { it.needs })
+        assertEquals(3_500, data.of("70x70").free)
+        assertThrows(TransferException::class.java) { Transfer.decode("Tipo;Nome;Formato;Sleeves\nGioco;Uno;70 x 70;10001".encodeToByteArray(), defaultFormats()) }
+        // Con i prezzi più alti il totale non deve diventare negativo.
+        assertTrue(List(5) { CostLine("a", null, MAX_NEED, MAX_PRICE, 1) }.cost().total > 0)
+    }
+
     @Test fun inCollezioneSenzaScalareEIndietro() {
         val before = AppData().addFromBgg(file.games, file.games.associate { it.id to BggPlace.GAMES }, 1_000)
         val game = before.games[1]

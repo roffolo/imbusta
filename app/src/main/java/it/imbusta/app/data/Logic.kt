@@ -276,7 +276,7 @@ fun AppData.removeGame(gameId: String, used: Boolean, swipeId: String, now: Long
     return next.copy(
         games = games - game,
         history = (listOf(SwipeEntry(swipeId, game, used)) + history).take(MAX_HISTORY),
-        collection = if (used) collection + SleevedGame(swipeId, game.name, now, costLines(game)) else collection,
+        collection = if (used) collection + SleevedGame(swipeId, game.name, now, costLines(game), game.bgg) else collection,
     )
 }
 
@@ -294,7 +294,7 @@ private fun AppData.putBack(game: Game): AppData {
 
 /** È già imbustato: va in collezione senza scalare nulla e senza dire quali sleeves usa. [id] è quello in collezione. */
 fun AppData.collectGame(gameId: String, name: String, id: String, now: Long = System.currentTimeMillis()): AppData =
-    copy(games = games.filter { it.id != gameId }, collection = collection + SleevedGame(id, name, now, emptyList()))
+    copy(games = games.filter { it.id != gameId }, collection = collection + SleevedGame(id, name, now, emptyList(), games.firstOrNull { it.id == gameId }?.bgg))
 
 fun AppData.undoCollect(id: String, game: Game): AppData = copy(collection = collection.filter { it.id != id }).putBack(game)
 
@@ -302,7 +302,7 @@ fun AppData.undoCollect(id: String, game: Game): AppData = copy(collection = col
 fun AppData.uncollect(id: String, now: Long = System.currentTimeMillis()): AppData {
     if (history.any { it.id == id }) return undoSwipe(id)
     val game = collection.firstOrNull { it.id == id && it.bare } ?: return this
-    return copy(collection = collection - game, games = games + Game(id, game.name, emptyMap(), now))
+    return copy(collection = collection - game, games = games + Game(id, game.name, emptyMap(), now, bgg = game.bgg))
 }
 
 fun AppData.setThreshold(formatId: String, value: Int?) =

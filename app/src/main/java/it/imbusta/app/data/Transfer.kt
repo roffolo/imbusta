@@ -148,6 +148,7 @@ data class Imported(
  * Le colonne Marca, Sleeves per pack e Prezzo pack ci sono solo se servono. Prezzo pack dice anche che il file
  * contiene la collezione, una riga "Imbustato" per ogni formato usato. Un gioco senza sleeves ha una riga sola, senza
  * formato né quantità. Già avuto segna i formati finiti, per non scambiarli con quelli mai usati.
+ * Codice BGG fa riconoscere i giochi di BoardGameGeek anche se hanno cambiato nome.
  */
 object Transfer {
     private const val TYPE = "Tipo"
@@ -161,6 +162,7 @@ object Transfer {
     private const val PRICE = "Prezzo pack"
     private const val LATE = "Prezzo aggiunto dopo"
     private const val OWNED = "Già avuto"
+    private const val CODE = "Codice BGG"
 
     private const val ROW_FORMAT = "Magazzino"
     private const val ROW_GAME = "Gioco"
@@ -192,7 +194,7 @@ object Transfer {
             FileKind.CSV -> tables.mapValues { Csv.write(it.value) }
             FileKind.EXCEL -> if (tables.isEmpty()) emptyMap() else mapOf(
                 tables.keys.first() to Xlsx.write(tables.map { (part, rows) ->
-                    Xlsx.Sheet(part.label, if (part == Part.DATA) listOf(18, 34, 24, 10, 22, 24, 16, 14, 22, 12) else listOf(28, 24, 18), rows)
+                    Xlsx.Sheet(part.label, if (part == Part.DATA) listOf(18, 34, 24, 10, 22, 24, 16, 14, 22, 12, 14) else listOf(28, 24, 18), rows)
                 }),
             )
         }
@@ -206,32 +208,34 @@ object Transfer {
         // I formati con sleeves in casa si riconoscono da soli.
         fun finished(f: SleeveFormat) = f.owned && f.stock <= 0 && f.brands.all { it.stock <= 0 }
         val marked = data.formats.any(::finished)
+        val coded = data.games.any { it.bgg != null } || data.collection.any { it.bgg != null }
         fun time(at: Long) = stamp.format(Instant.ofEpochMilli(at).atZone(zone))
-        fun row(vararg cells: Any?, brand: String? = null, pack: Int? = null, price: Int? = null, added: Boolean = false, owned: Boolean = false) = add(buildList {
+        fun row(vararg cells: Any?, brand: String? = null, pack: Int? = null, price: Int? = null, added: Boolean = false, owned: Boolean = false, bgg: String? = null) = add(buildList {
             addAll(cells)
             if (detailed) { add(brand); add(pack) }
             if (priced) add(price?.let(::decimals))
             if (late) add(if (added) "Sì" else null)
             if (marked) add(if (owned) "Sì" else null)
+            if (coded) add(bgg?.toInt())
         })
-        add(listOf(TYPE, NAME, FORMAT, COUNT, ADDED) + listOfNotNull(BRAND.takeIf { detailed }, PACK_SIZE.takeIf { detailed }, PRICE.takeIf { priced }, LATE.takeIf { late }, OWNED.takeIf { marked }))
+        add(listOf(TYPE, NAME, FORMAT, COUNT, ADDED) + listOfNotNull(BRAND.takeIf { detailed }, PACK_SIZE.takeIf { detailed }, PRICE.takeIf { priced }, LATE.takeIf { late }, OWNED.takeIf { marked }, CODE.takeIf { coded }))
         data.formats.forEach { f ->
             row(ROW_FORMAT, null, sizeText(f), f.stock, null, pack = f.pack, price = f.price, owned = finished(f))
             f.brands.forEach { row(ROW_FORMAT, null, sizeText(f), it.stock, null, brand = it.name, pack = it.pack, price = it.price) }
         }
         data.missingDefaults().filter { it.id in laterFormats }.forEach { row(ROW_REMOVED, null, sizeText(it), null, null) }
         data.games.forEach { g ->
-            if (g.bare) row(ROW_GAME, g.name, null, null, time(g.addedAt))
+            if (g.bare) row(ROW_GAME, g.name, null, null, time(g.addedAt), bgg = g.bgg)
             data.formats.forEach { f ->
                 g.needs[f.id]?.let { n ->
                     val brand = g.brandIn(f)
-                    row(ROW_GAME, g.name, sizeText(f), n, time(g.addedAt), brand = f.brands.firstOrNull { it.id == brand }?.name, price = g.prices[f.id])
+                    row(ROW_GAME, g.name, sizeText(f), n, time(g.addedAt), brand = f.brands.firstOrNull { it.id == brand }?.name, price = g.prices[f.id], bgg = g.bgg)
                 }
             }
         }
         data.collection.forEach { g ->
-            if (g.bare) row(ROW_SLEEVED, g.name, null, null, time(g.at))
-            g.lines.forEach { row(ROW_SLEEVED, g.name, it.format.replace(" × ", " x "), it.count, time(g.at), brand = it.brand, pack = it.pack, price = it.price, added = it.late) }
+            if (g.bare) row(ROW_SLEEVED, g.name, null, null, time(g.at), bgg = g.bgg)
+            g.lines.forEach { row(ROW_SLEEVED, g.name, it.format.replace(" × ", " x "), it.count, time(g.at), brand = it.brand, pack = it.pack, price = it.price, added = it.late, bgg = g.bgg) }
         }
     }
 
@@ -369,6 +373,7 @@ object Transfer {
             val price = column(header, PRICE, "Prezzo")
             val late = column(header, LATE)
             val had = column(header, OWNED)
+            val code = column(header, CODE)
             val owned = HashSet<String>()
 
             val stock = LinkedHashMap<String, Int>()
@@ -411,6 +416,8 @@ object Transfer {
                     return n.takeIf { it > 0 }
                 }
                 fun time() = if (cell(added).isEmpty()) now else date(cell(added)) ?: fail("la data \"${cell(added).take(30)}\" non è valida.")
+                /** Un codice sbagliato non ferma l'importazione: il gioco si riconosce ancora dal nome. */
+                fun bgg() = number(cell(code))?.toString()?.takeIf(::isCode)
                 /** La marca scritta nella riga, null se non c'è. */
                 fun brandOf(formatId: String): Brand? {
                     val title = cell(brand).take(MAX_BRAND_NAME).trim()
@@ -449,7 +456,7 @@ object Transfer {
                         val title = cell(name).take(80)
                         if (title.isEmpty()) fail("manca il nome del gioco.")
                         if (cell(size).isEmpty() && cell(count).isEmpty()) {
-                            games += Game(UUID.randomUUID().toString(), title, emptyMap(), time())
+                            games += Game(UUID.randomUUID().toString(), title, emptyMap(), time(), bgg = bgg())
                             gameKey = null
                             return@forEach
                         }
@@ -461,9 +468,9 @@ object Transfer {
                         val last = games.lastOrNull()
                         // Righe di seguito con lo stesso nome e la stessa data sono un solo gioco.
                         if (last != null && key == gameKey && id !in last.needs) {
-                            games[games.lastIndex] = last.copy(needs = last.needs + (id to need), brands = last.brands + used, prices = last.prices + ownPrice)
+                            games[games.lastIndex] = last.copy(needs = last.needs + (id to need), brands = last.brands + used, prices = last.prices + ownPrice, bgg = last.bgg ?: bgg())
                         } else {
-                            games += Game(UUID.randomUUID().toString(), title, mapOf(id to need), time(), used, ownPrice)
+                            games += Game(UUID.randomUUID().toString(), title, mapOf(id to need), time(), used, ownPrice, bgg())
                         }
                         gameKey = key
                     }
@@ -471,7 +478,7 @@ object Transfer {
                         val title = cell(name).take(80)
                         if (title.isEmpty()) fail("manca il nome del gioco.")
                         if (cell(size).isEmpty() && cell(count).isEmpty()) {
-                            collection += SleevedGame(UUID.randomUUID().toString(), title, time(), emptyList())
+                            collection += SleevedGame(UUID.randomUUID().toString(), title, time(), emptyList(), bgg())
                             sleevedKey = null
                             return@forEach
                         }
@@ -481,8 +488,8 @@ object Transfer {
                         val key = title to cell(added)
                         val last = collection.lastOrNull()
                         if (last != null && key == sleevedKey && last.lines.none { it.format == format }) {
-                            collection[collection.lastIndex] = last.copy(lines = last.lines + row)
-                        } else collection += SleevedGame(UUID.randomUUID().toString(), title, time(), listOf(row))
+                            collection[collection.lastIndex] = last.copy(lines = last.lines + row, bgg = last.bgg ?: bgg())
+                        } else collection += SleevedGame(UUID.randomUUID().toString(), title, time(), listOf(row), bgg())
                         sleevedKey = key
                     }
                     ROW_REMOVED.lowercase() -> format(cell(size))?.let { removed += it.id }
