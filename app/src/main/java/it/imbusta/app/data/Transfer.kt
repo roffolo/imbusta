@@ -132,7 +132,7 @@ data class Imported(
         )
         // Gli swipe annullabili si riferiscono ai giochi di prima: con giochi nuovi non valgono più.
         // Una collezione che arriva da un altro telefono non è un traguardo raggiunto adesso.
-        val calm = if (collection == null) next else next.closeMilestone()
+        val calm = if (collection == null) next else next.closeMilestone().run { copy(surveyed = surveyed || asksSurvey) }
         return if (games == null) calm else calm.copy(games = games, history = emptyList())
     }
 

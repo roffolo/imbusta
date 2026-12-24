@@ -144,6 +144,14 @@ class CostTest {
         assertTrue(runCatching { Backup.decode(Backup.encode(d.copy(collection = listOf(d.collection[0].copy(name = ""))))) }.isFailure)
     }
 
+    @Test fun unaCollezioneImportataNonChiedeIlSondaggio() {
+        val d = priced().copy(collection = List(6) { SleevedGame("c$it", "Gioco $it", 1_797_600_000_000, listOf(CostLine("45 × 68", null, 100, 300))) })
+        assertTrue(d.asksSurvey)
+        val back = move(d, FileKind.CSV, AppData())
+        assertEquals(6 to false, back.collection.size to back.asksSurvey)
+        assertTrue("con pochi giochi si potrà chiedere più avanti", !move(d.copy(collection = d.collection.take(3)), FileKind.CSV, AppData()).surveyed)
+    }
+
     private fun move(data: AppData, kind: FileKind, to: AppData) =
         Transfer.encode(data, kind).values.map { Transfer.decode(it, to.formats) }.reduce(Incoming::plus).applyTo(to)
 

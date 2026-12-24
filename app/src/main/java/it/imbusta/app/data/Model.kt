@@ -111,6 +111,8 @@ data class AppData(
     val greyUnused: Boolean = false,
     /** L'ultimo traguardo di giochi imbustati per cui si è già proposta la donazione, 0 = nessuno. */
     val thanked: Int = 0,
+    /** L'avviso del sondaggio in dashboard è già stato chiuso, o si è aperto il sondaggio. */
+    val surveyed: Boolean = false,
 ) {
     companion object {
         const val VERSION = 1

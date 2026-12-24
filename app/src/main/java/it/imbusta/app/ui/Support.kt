@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -28,6 +29,29 @@ internal fun SupportBanner(openKofi: () -> Unit) {
     if (!BuildConfig.DONATIONS) return
     Panel("Imbusta è gratis. Ti è utile? Offrimi un pack.", null) {
         Btn("Offri un pack su Ko-fi", openKofi, Modifier.fillMaxWidth(), 48.dp, C.yellow, C.ink, icon = Icons.OPEN)
+    }
+}
+
+/** Il sondaggio, in Impostazioni: c'è sempre, anche dopo aver chiuso l'avviso in dashboard. */
+@Composable
+internal fun SurveyBanner(openSurvey: () -> Unit) =
+    Panel("Dimmi cosa ne pensi", "Bastano circa 4 minuti.", Color.White, C.ink, C.muted, { SurveyCards() }) {
+        Btn("Rispondi al sondaggio", openSurvey, Modifier.fillMaxWidth(), 48.dp, icon = Icons.OPEN)
+    }
+
+/** Il sondaggio, in dashboard: una volta sola, comunque si risponda. */
+@Composable
+internal fun SurveyNotice(m: AppModel, openSurvey: () -> Unit) = Card(padding = PaddingValues(16.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(Icons.SPEECH, C.felt)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            T("Come ti trovi con Imbusta?", weight = 700)
+            T("Un sondaggio di circa 4 minuti mi aiuta a migliorarla.", size = 15, color = C.muted)
+        }
+    }
+    Row(Modifier.padding(top = 14.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+        Btn("Chiudi", m::closeSurvey, Modifier.weight(1f).fillMaxHeight(), 48.dp, Color.White, C.felt, FAINT)
+        Btn("Rispondi", openSurvey, Modifier.weight(1.7f).fillMaxHeight(), 48.dp, icon = Icons.OPEN)
     }
 }
 
@@ -53,26 +77,38 @@ internal fun MilestoneBanner(m: AppModel, openKofi: () -> Unit) {
 private val FAINT = Color(0xFF8FB8AE)
 
 @Composable
-private fun Panel(title: String, text: String?, buttons: @Composable () -> Unit) = Column(
-    Modifier.fillMaxWidth().background(C.felt, RoundedCornerShape(12.dp)).padding(16.dp),
+private fun Panel(
+    title: String, text: String?, background: Color = C.felt, color: Color = Color.White, textColor: Color = color,
+    cards: @Composable () -> Unit = { KofiCards() }, buttons: @Composable () -> Unit,
+) = Column(
+    Modifier.fillMaxWidth().background(background, RoundedCornerShape(12.dp)).padding(16.dp),
     Arrangement.spacedBy(16.dp),
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-            T(title, size = 24, weight = 800, width = 85, color = Color.White)
-            text?.let { T(it, color = Color.White) }
+            T(title, size = 24, weight = 800, width = 85, color = color)
+            text?.let { T(it, color = textColor) }
         }
         // Con i caratteri grandi il posto serve al testo.
-        if (LocalDensity.current.fontScale < 1.3f) Cards()
+        if (LocalDensity.current.fontScale < 1.3f) cards()
     }
     buttons()
 }
 
 @Composable
-private fun Cards() = Row(Modifier.clearAndSetSemantics {}.padding(horizontal = 6.dp, vertical = 4.dp), Arrangement.spacedBy((-14).dp)) {
+private fun KofiCards() = Cards {
     PlayingCard(-9f, C.free) { Meeple(30.dp) }
-    PlayingCard(7f, C.yellow) { Heart() }
+    PlayingCard(7f, C.yellow) { Symbol(heart) }
 }
+
+@Composable
+private fun SurveyCards() = Cards {
+    PlayingCard(-9f, C.yellow) { Symbol(speech) }
+    PlayingCard(7f, C.free) { Meeple(30.dp) }
+}
+
+@Composable
+private fun Cards(content: @Composable RowScope.() -> Unit) = Row(Modifier.clearAndSetSemantics {}.padding(horizontal = 6.dp, vertical = 4.dp), Arrangement.spacedBy((-14).dp), content = content)
 
 @Composable
 private fun PlayingCard(angle: Float, color: Color, content: @Composable () -> Unit) = Box(
@@ -83,11 +119,12 @@ private fun PlayingCard(angle: Float, color: Color, content: @Composable () -> U
 ) { content() }
 
 private val heart = PathParser().parsePathString("M12 20.5C5.5 15.6 3 12.4 3 8.9 3 6.2 5.1 4.2 7.6 4.2c1.8 0 3.4 1 4.4 2.7 1-1.7 2.6-2.7 4.4-2.7C18.9 4.2 21 6.2 21 8.900c0 3.5-2.5 6.7-9 11.6z").toPath()
+private val speech = PathParser().parsePathString(Icons.SPEECH).toPath()
 
 @Composable
-private fun Heart() = Canvas(Modifier.size(30.dp)) {
+private fun Symbol(path: Path) = Canvas(Modifier.size(30.dp)) {
     scale(size.width / 24f, Offset.Zero) {
-        drawPath(heart, Color.White)
-        drawPath(heart, C.ink, style = Stroke(1.5f, join = StrokeJoin.Round))
+        drawPath(path, Color.White)
+        drawPath(path, C.ink, style = Stroke(1.5f, join = StrokeJoin.Round))
     }
 }

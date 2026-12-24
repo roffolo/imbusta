@@ -123,6 +123,7 @@ object Icons {
     const val UP = "M6 15l6-6 6 6"
     const val RESTORE = "M4 4v6h6M4.6 10a8 8 0 1 1 -.6 4"
     const val MAIL = "M3 6h18v13H3zM3 7l9 7 9-7"
+    const val SPEECH = "M4 4.5h16a1.5 1.5 0 0 1 1.5 1.5v9.5a1.5 1.5 0 0 1 -1.5 1.5h-8.5l-5 4v-4h-2.5a1.5 1.5 0 0 1 -1.5 -1.5v-9.5a1.5 1.5 0 0 1 1.5 -1.5z"
     const val OPEN = "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"
     const val DONE = "M5 11l5 5 9-10M5 20h14"
     const val CHECK = "M5 12.5l4.5 4.5L19 7"

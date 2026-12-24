@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
             importBgg = { launchPicker { bggImporter.launch(arrayOf("*/*")) } },
             openBggSite = { browse("https://boardgamegeek.com") },
             openKofi = { browse("https://ko-fi.com/roffolo") },
+            openSurvey = { model.closeSurvey(); browse("https://tally.so/r/OQ0Vr8") },
             notify = ::setNotify,
             notifyAfterImport = {
                 if (Build.VERSION.SDK_INT >= 33) importPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else model.importedWithoutNotify()

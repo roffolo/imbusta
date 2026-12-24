@@ -209,6 +209,44 @@ class CostScreenTest : ScreenTest() {
 
     private fun many(n: Int) = priced().copy(collection = List(n) { SleevedGame("c$it", "Gioco numero ${it + 1}", 1_797_600_000_000L - it * 86_400_000L, listOf(CostLine("45 × 68", null, 100 + it, 300))) })
 
+    @Test fun avvisoDelSondaggioSiChiude() {
+        start(many(5))
+        assertTrue(shown("Come ti trovi con Imbusta?"))
+        ui.onNodeWithText("Rispondi").performScrollTo(); shot("210-sondaggio-dashboard")
+        tap("Chiudi")
+        saved { it.surveyed }
+        ui.waitForIdle()
+        assertFalse(shown("Come ti trovi con Imbusta?"))
+        tab("Impostazioni")
+        ui.onNodeWithText("Offri un pack su Ko-fi").performScrollTo(); shot("211-sondaggio-impostazioni")
+        assertTrue("in Impostazioni resta", shown("Rispondi al sondaggio"))
+    }
+
+    @Test fun avvisoDelSondaggioApreTally() {
+        start(many(5))
+        ui.onNodeWithText("Rispondi").performScrollTo(); tap("Rispondi")
+        assertEquals("https://tally.so/r/OQ0Vr8", org.robolectric.Shadows.shadowOf(app).nextStartedActivity.dataString)
+        saved { it.surveyed }
+        ui.waitForIdle()
+        assertFalse(shown("Come ti trovi con Imbusta?"))
+    }
+
+    @Test fun rispondendoDaImpostazioniLAvvisoNonTorna() {
+        start(many(4))
+        assertFalse(shown("Come ti trovi con Imbusta?"))
+        tab("Impostazioni")
+        ui.onNodeWithText("Rispondi al sondaggio").performScrollTo(); tap("Rispondi al sondaggio")
+        assertEquals("https://tally.so/r/OQ0Vr8", org.robolectric.Shadows.shadowOf(app).nextStartedActivity.dataString)
+        saved { it.surveyed }
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun sondaggioConSchermoPiccolo() {
+        start(many(5))
+        ui.onNodeWithText("Rispondi").performScrollTo(); shot("212-piccolo-sondaggio")
+        tab("Impostazioni")
+        ui.onNodeWithText("Rispondi al sondaggio").performScrollTo(); shot("213-piccolo-sondaggio-impostazioni")
+    }
+
     @Test fun nessunTraguardoSottoIDieci() {
         start(many(9))
         tab("Collezione")

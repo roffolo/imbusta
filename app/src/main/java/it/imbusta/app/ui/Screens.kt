@@ -183,7 +183,7 @@ internal fun Sheet(title: String, close: () -> Unit, content: @Composable Column
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Dashboard(m: AppModel) {
+fun Dashboard(m: AppModel, openSurvey: () -> Unit) {
     val all = m.data.status()
     val low = all.filter { it.needsAttention }
     // Una marca può essere finita anche in un formato sopra la soglia.
@@ -215,6 +215,7 @@ fun Dashboard(m: AppModel) {
             }
         }
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!fresh && m.data.asksSurvey) SurveyNotice(m, openSurvey)
             if (fresh) Card(padding = PaddingValues(16.dp)) {
                 T("Quante sleeves hai in casa?", size = 20, weight = 700, width = 90)
                 T("Scrivile una volta sola: da lì in poi il conto lo tiene Imbusta.", Modifier.padding(top = 4.dp, bottom = 14.dp), color = C.muted)
@@ -1274,7 +1275,7 @@ private fun RowScope.Tile(label: String, note: String, noteColor: Color, on: Boo
 }
 
 @Composable
-fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotify: (Boolean) -> Unit, openKofi: () -> Unit, askStartOver: () -> Unit) = Page(gap = 18) {
+fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotify: (Boolean) -> Unit, openKofi: () -> Unit, openSurvey: () -> Unit, askStartOver: () -> Unit) = Page(gap = 18) {
     Title("Impostazioni")
     T("Un formato va in dashboard quando le sleeves libere scendono sotto la sua soglia.", size = 15, color = C.muted)
     LimitCard(m)
@@ -1326,6 +1327,7 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
             Transfer(Icons.EXPORT, "Esporta i dati", if (last == null) "Per una copia o per cambiare cellulare" else "Ultima esportazione: ${day(last)}", onClick = askExport)
         }
     }
+    SurveyBanner(openSurvey)
     SupportBanner(openKofi)
     Card { Transfer(Icons.RESTORE, "Ricomincia da capo", "Cancella tutti i dati e rifà il primo avvio", danger = true, onClick = askStartOver) }
 }

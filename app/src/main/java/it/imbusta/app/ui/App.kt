@@ -43,6 +43,8 @@ class SystemActions(
     val openBggSite: () -> Unit,
     /** Apre la pagina delle donazioni nel browser. */
     val openKofi: () -> Unit,
+    /** Apre il sondaggio nel browser; l'avviso in dashboard non torna più. */
+    val openSurvey: () -> Unit,
     val notify: (Boolean) -> Unit,
     /** Chiede il permesso per gli avvisi accesi da un'importazione. */
     val notifyAfterImport: () -> Unit,
@@ -68,7 +70,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                         is Screen.BggGuide -> BggGuide(m, actions)
                         is Screen.BggChoice -> BggChoose(m, screen.first, actions)
                         Screen.Counts -> Counts(m)
-                        Screen.Dashboard -> Dashboard(m)
+                        Screen.Dashboard -> Dashboard(m, actions.openSurvey)
                         Screen.Stock -> Stock(m)
                         is Screen.Format -> FormatDetail(m, screen.id)
                         Screen.Games -> Games(m)
@@ -78,7 +80,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                         Screen.Limits -> Limits(m)
                         Screen.Prices -> Prices(m)
                         Screen.Collection -> Collection(m, actions.openKofi)
-                        Screen.Settings -> Settings(m, { exporting = true }, actions.import, actions.notify, actions.openKofi) {
+                        Screen.Settings -> Settings(m, { exporting = true }, actions.import, actions.notify, actions.openKofi, actions.openSurvey) {
                             m.message?.let(m::dismiss)
                             startingOver = true
                         }

@@ -420,3 +420,9 @@ fun AppData.milestone(): Milestone? {
 
 /** Non lo mostra più fino al prossimo; annullare uno swipe e rifarlo non lo riporta. */
 fun AppData.closeMilestone(): AppData = copy(thanked = maxOf(thanked, milestoneFor(sleevedCount())))
+
+/** Da quanti giochi imbustati si chiede un parere: prima è presto, e a 10 c'è già il primo traguardo. */
+const val SURVEY_AFTER = 5
+
+/** In dashboard c'è l'avviso del sondaggio? */
+val AppData.asksSurvey: Boolean get() = !surveyed && sleevedCount() >= SURVEY_AFTER

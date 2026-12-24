@@ -54,6 +54,15 @@ class LogicTest {
         assertEquals(closed, Backup.decode(Backup.encode(closed)))
     }
 
+    @Test fun ilSondaggioSiChiedeUnaVoltaSola() {
+        assertFalse("i giochi da BGG non contano", AppData(collection = sleeved(4, bare = 200)).asksSurvey)
+        val five = AppData(collection = sleeved(5))
+        assertTrue(five.asksSurvey)
+        val closed = five.copy(surveyed = true)
+        assertFalse(closed.asksSurvey || closed.copy(collection = sleeved(50)).asksSurvey)
+        assertEquals(closed, Backup.decode(Backup.encode(closed)))
+    }
+
     @Test fun unaParteDelleSleevesPassaAllaMarca() {
         val before = sample().setPrice("63_5x88", null, 350)
         val after = before.addBrand("63_5x88", Brand("b", "Mayday"), takeLoose = true, part = 120)

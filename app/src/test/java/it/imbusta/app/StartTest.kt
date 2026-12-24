@@ -169,7 +169,7 @@ class StartTest : ScreenTest() {
         start(sample())
         // Nelle prove le animazioni senza fine non girano: il momento si sceglie a mano.
         val clock = androidx.compose.runtime.mutableFloatStateOf(.17f)
-        val nothing = it.imbusta.app.ui.SystemActions({ _, _ -> }, {}, {}, {}, {}, {}, {}, {})
+        val nothing = it.imbusta.app.ui.SystemActions({ _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {})
         scenario!!.onActivity { a -> a.setContent { it.imbusta.app.ui.BggGuide(a.model, nothing, clock) } }
         ui.onNodeWithText("4. Aspetta l'email").performScrollTo()
         listOf(.17f to "177-guida-scorri", .32f to "178-guida-meta", .9f to "179-guida-fine").forEach { (time, name) ->
