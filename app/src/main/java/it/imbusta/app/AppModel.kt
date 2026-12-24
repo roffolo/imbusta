@@ -19,7 +19,7 @@ import java.io.IOException
 import java.util.UUID
 
 /** Le schermate del primo avvio, senza barra in basso. */
-val Screen.starting get() = this == Screen.Setup || this == Screen.Bgg(first = true) || this == Screen.BggGuide(first = true) || this == Screen.BggChoice(first = true)
+val Screen.starting get() = this == Screen.Setup || this == Screen.Bgg(first = true) || this == Screen.BggGuide(first = true) || this == Screen.BggChoice(first = true) || this is Screen.StartCosts
 
 @Serializable
 sealed interface Screen {
@@ -35,6 +35,9 @@ sealed interface Screen {
     /** Quali giochi del file aggiungere, e dove. */
     @Serializable
     data class BggChoice(val first: Boolean) : Screen
+    /** Passo 3 del primo avvio: calcolare i costi? Con [chosen] si arriva dalla scelta dei giochi, altrimenti si è saltata. */
+    @Serializable
+    data class StartCosts(val chosen: Boolean) : Screen
     /** Le sleeves in casa, formato per formato. */
     @Serializable
     data object Counts : Screen
@@ -98,7 +101,7 @@ data class Draft(
 data class Session(
     val screen: Screen, val draft: Draft = Draft(), val incoming: Incoming? = null,
     val bgg: BggFile? = null, val places: Map<String, BggPlace> = emptyMap(), val different: Set<String> = emptySet(),
-    val sleeved: SleevedGame? = null,
+    val sleeved: SleevedGame? = null, val costs: Boolean = true, val price: Int? = null,
 )
 
 data class Message(val text: String, val undo: ((AppData) -> AppData)? = null, val key: Long = System.nanoTime())
@@ -161,6 +164,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var importProblem by mutableStateOf<String?>(null)
         private set
 
+    /** Le risposte del passo 3 del primo avvio. Il prezzo è quello generale di un pack. */
+    var startCosts by mutableStateOf(true)
+    var startPrice by mutableStateOf<Int?>(null)
+
+    /** Il file delle opzioni dice già se calcolare i costi. */
+    private val knowsCosts get() = pendingImport?.options?.costs != null
+
+    /** I passi del primo avvio. */
+    val startSteps get() = if (knowsCosts) 2 else 3
+
     init {
         val saved = store.load()
         if (saved == null) {
@@ -189,7 +202,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val now = screen
         store.keepSession(
             when {
-                now.starting || now is Screen.BggChoice || now is Screen.BggGuide -> Session(now, incoming = pendingImport, bgg = bgg, places = bggPlaces, different = bggDifferent)
+                now.starting || now is Screen.BggChoice || now is Screen.BggGuide -> Session(now, incoming = pendingImport, bgg = bgg, places = bggPlaces, different = bggDifferent, costs = startCosts, price = startPrice)
                 edit != null && draftChanged() -> Session(edit, draft)
                 now is Screen.Sleeved && sleevedChanged() -> Session(now, sleeved = sleeved)
                 else -> null
@@ -203,7 +216,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private fun resume(session: Session) {
         val next = session.screen
         // Il primo avvio vale solo finché non c'è niente di salvato, il resto solo dopo.
-        if (next.starting != (screen == Screen.Setup) || next is Screen.BggChoice && session.bgg == null) return
+        if (next.starting != (screen == Screen.Setup) || (next is Screen.BggChoice || next == Screen.StartCosts(chosen = true)) && session.bgg == null) return
         val ids = data.formats.map { it.id }.toSet()
         if (next is Screen.Sleeved && (session.sleeved == null || data.collection.none { it.id == next.id })) return
         sleeved = session.sleeved
@@ -213,6 +226,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         bgg = session.bgg
         bggPlaces = session.places
         bggDifferent = session.different
+        startCosts = session.costs
+        startPrice = session.price
         screen = next
         if (next.typesPrices) beforePrices = data
     }
@@ -317,6 +332,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Screen.Bgg -> if (s.first) Screen.Setup else Screen.Settings
             is Screen.BggChoice -> Screen.Bgg(s.first)
             is Screen.BggGuide -> Screen.Bgg(s.first)
+            is Screen.StartCosts -> if (s.chosen) Screen.BggChoice(first = true) else Screen.Bgg(first = true)
             Screen.Limits, Screen.Prices -> Screen.Settings
             is Screen.Sleeved -> Screen.Collection
             Screen.Dashboard, Screen.Setup -> return false
@@ -750,7 +766,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun setBase(value: Int) = update(data.copy(baseThreshold = value), notify = false)
     fun setCustomLimits(on: Boolean) = update(data.copy(customThresholds = on), notify = false)
     fun setLimit(id: String, value: Int?) = update(data.setThreshold(id, value), notify = false)
-    fun setCosts(on: Boolean) = update(data.copy(costs = on), notify = false)
+    fun setCosts(on: Boolean) = update(data.copy(costs = on, costsAsked = true), notify = false)
+
+    /** La risposta all'avviso in Giochi, dopo l'aggiornamento che ha acceso i costi: il prezzo generale, o null = non servono. */
+    fun answerCosts(price: Int?) {
+        val old = data
+        update(data.copy(costs = price != null, costsAsked = true, basePrice = price ?: data.basePrice), notify = false)
+        keepCollection()
+        message = Message(if (price == null) "Costi spenti. Li riaccendi da Impostazioni" else "Prezzo salvato", undo = {
+            it.copy(costs = true, costsAsked = false, basePrice = old.basePrice, collection = old.collection)
+        })
+    }
     fun setPrice(id: String, brand: String?, price: Int?) = update(data.learnPrice(id, brand, price), notify = false)
     fun setBasePrice(value: Int?) = update(data.copy(basePrice = value), notify = false)
     fun setCustomPrices(on: Boolean) = update(data.copy(customPrices = on), notify = false)
@@ -789,6 +815,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         bggQuery = ""
         bggProblem = null
         cancelImport()
+        startCosts = true
+        startPrice = null
         go(Screen.Setup)
     }
 
@@ -863,21 +891,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Aggiunge i giochi scelti. Al primo avvio è qui che si salva tutto e si apre l'app, anche senza giochi.
+     * Aggiunge i giochi scelti. Al primo avvio passa alla domanda sui costi, se il file non risponde già; dopo l'ultimo passo
+     * salva tutto e apre l'app, anche senza giochi.
      * true se bisogna chiedere il permesso per gli avvisi, come in [confirmImport].
      */
     fun finishBgg(): Boolean {
         val first = screen.starting
         val before = data
-        val places = if (screen is Screen.BggChoice) bggPlaces else emptyMap()
+        val asked = screen as? Screen.StartCosts
+        val choosing = screen is Screen.BggChoice || asked?.chosen == true
+        if (first && asked == null && !knowsCosts) {
+            go(Screen.StartCosts(choosing))
+            return false
+        }
+        val places = if (choosing) bggPlaces else emptyMap()
         val known = bggKnown()
         val list = bgg?.games.orEmpty().filter { it.id !in known }
         val count = list.count { it.id in places }
         val incoming = pendingImport.takeIf { first }
         val ask = incoming?.options?.notify == true && !LowStockNotifier.allowed(getApplication())
         // Chi c'è già non cambia, ma prende il codice: da ora si riconosce anche se cambia nome.
-        val linked = bgg?.takeIf { screen is Screen.BggChoice }?.let { base.linkBgg(it, bggDifferent) } ?: base
-        val next = linked.addFromBgg(list, places)
+        val linked = bgg?.takeIf { choosing }?.let { base.linkBgg(it, bggDifferent) } ?: base
+        val next = linked.addFromBgg(list, places).let {
+            if (asked == null) it else it.copy(costs = startCosts, basePrice = startPrice.takeIf { startCosts } ?: it.basePrice)
+        }
         if (first) cancelImport()
         if (first || next != before) update(if (ask) next.copy(notify = false) else next, notify = false)
         if (first) collectionFixes = emptyList() // i prezzi vengono dal file, non da una correzione

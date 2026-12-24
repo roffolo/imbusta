@@ -44,11 +44,18 @@ class StartTest : ScreenTest() {
         choose("Wingspan", "Da imbustare")
         assertTrue(shown("1 in collezione, 1 da imbustare"))
         shot("114-scelta")
+        tap("Continua")
+        assertNull("non si salva niente prima della fine", store.read())
+        assertTrue(shown("Passo 3 di 3") && shown("4,20\u00A0€"))
+        field("Quanto paghi un pack?").performTextInput("4")
+        assertTrue("l'esempio segue il prezzo", shown("4,80\u00A0€"))
+        shot("280-passo-3")
         tap("Apri Imbusta")
         val d = saved { it.games.size == 1 }
         assertEquals(listOf("Torri di Carta"), d.collection.map { it.name })
         assertEquals(19, d.formats.size)
         assertTrue(d.greyUnused)
+        assertEquals(listOf<Any?>(true, 400, false), listOf<Any?>(d.costs, d.basePrice, d.customPrices))
         assertTrue("il file dice che sono finite", shown("Niente da ricomprare").not() && shown("2 formati sotto soglia"))
         shot("115-dashboard")
         tap("Da completare (1)")
@@ -58,7 +65,7 @@ class StartTest : ScreenTest() {
     @Test fun primoAvvioSaltandoTutto() {
         start(null)
         tap("Non ho un file")
-        tap("Salta")
+        tap("Salta"); tap("Apri Imbusta")
         saved { it.games.isEmpty() }
         assertTrue(shown("Quante sleeves hai in casa?"))
         shot("117-dashboard-vuota")
@@ -78,7 +85,7 @@ class StartTest : ScreenTest() {
         tap("Importa e continua")
         icon("Torna al passo 1")
         ui.waitForIdle()
-        assertTrue(shown("mie.csv") && shown("Passo 1 di 2"))
+        assertTrue(shown("mie.csv") && shown("Passo 1 di 3"))
         assertTrue("al primo passo non c'è dove tornare", ui.onAllNodesWithContentDescription("Torna al passo 0").fetchSemanticsNodes().isEmpty())
         tap("Importa e continua")
         pickBgg()
@@ -86,7 +93,7 @@ class StartTest : ScreenTest() {
         choose("Torri di Carta", "In collezione")
         icon("Indietro")
         ui.waitForIdle()
-        assertTrue(shown("Passo 2 di 2"))
+        assertTrue(shown("Passo 2 di 3"))
         pickBgg()
         waitFor { shown("Quali aggiungo?") }
         assertTrue("lo stesso file tiene le scelte", shown("1 in collezione, 0 da imbustare"))
@@ -96,7 +103,7 @@ class StartTest : ScreenTest() {
         icon("Indietro")
         ui.waitForIdle()
         icon("Torna al passo 1")
-        tap("Togli"); tap("Non ho un file"); tap("Salta")
+        tap("Togli"); tap("Non ho un file"); tap("Salta"); tap("Apri Imbusta")
         assertEquals(0, saved { true }.formats.sumOf { it.stock })
     }
 
@@ -284,19 +291,19 @@ class StartTest : ScreenTest() {
 
         tap("Cancella tutto e ricomincia")
         waitFor { store.read() == null }
-        assertTrue(shown("Passo 1 di 2") && !shown("Dashboard"))
+        assertTrue(shown("Passo 1 di 3") && !shown("Dashboard"))
         assertNull("riaprendo l'app si riparte dal primo avvio", store.load())
         scenario!!.recreate()
-        assertTrue(shown("Passo 1 di 2"))
+        assertTrue(shown("Passo 1 di 3"))
 
         // La copia riporta tutto, comprese le quantità.
         scenario!!.onActivity { it.model.readImport(listOf(Uri.fromFile(copy) to "copia.csv")) }
         waitFor { shown("Importa e continua") }
-        tap("Importa e continua"); tap("Salta")
+        tap("Importa e continua"); tap("Salta"); tap("Apri Imbusta")
         val d = saved { true }
         assertEquals(before.games.map { it.name }, d.games.map { it.name })
         assertEquals(before.formats.sumOf { it.stock }, d.formats.sumOf { it.stock })
-        assertEquals("le opzioni tornano quelle di una nuova installazione", listOf(100, false, true), listOf(d.baseThreshold, d.costs, d.greyUnused))
+        assertEquals("le opzioni tornano quelle di una nuova installazione", listOf(100, true, true), listOf(d.baseThreshold, d.costs, d.greyUnused))
     }
 
     @Test fun unSalvataggioInAttesaNonTornaDopoLaCancellazione() {
@@ -345,6 +352,8 @@ class StartTest : ScreenTest() {
         shot("133-piccolo-scelta-righe")
         ui.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
         ui.onNodeWithContentDescription("Metti tutti quelli che restano: Da imbustare").performScrollTo().performClick()
+        tap("Continua")
+        shot("284-piccolo-passo-3")
         tap("Apri Imbusta")
         saved { it.games.size == 4 }
         shot("134-piccolo-dashboard")
@@ -360,7 +369,7 @@ class StartTest : ScreenTest() {
         start(null)
         pick("copia.csv", copy)
         waitFor { shown("Importa e continua") }
-        tap("Importa e continua"); tap("Salta")
+        tap("Importa e continua"); tap("Salta"); tap("Apri Imbusta")
         val d = saved { it.collection.size == 1 }
         ui.waitForIdle()
         assertFalse(shown("Correggo anche la Collezione?"))
@@ -372,7 +381,7 @@ class StartTest : ScreenTest() {
         scenario!!.onActivity { it.model.setPrice("45x68", null, 450) }
         waitFor { shown("Correggo anche la Collezione?") }
         scenario!!.onActivity { it.model.startOver() }
-        waitFor { shown("Passo 1 di 2") }
+        waitFor { shown("Passo 1 di 3") }
         assertFalse(shown("Correggo anche la Collezione?"))
         waitFor { store.read() == null }
     }
@@ -390,18 +399,27 @@ class StartTest : ScreenTest() {
         waitFor { shown("Importa e continua") }
         tap("Importa e continua")
         reopen()
-        assertTrue(shown("Passo 2 di 2"))
+        assertTrue(shown("Passo 2 di 3"))
         assertNull("finché non si finisce non si salva niente", store.read())
         pickBgg()
         waitFor { shown("Quali aggiungo?") }
         choose("Torri di Carta", "In collezione")
         reopen()
         assertTrue("anche le scelte restano", shown("1 in collezione, 0 da imbustare"))
+        tap("Continua")
+        field("Quanto paghi un pack?").performTextInput("3,50")
+        reopen()
+        assertTrue("anche il prezzo resta", shown("Passo 3 di 3") && shown("4,20\u00A0€"))
+        scenario!!.onActivity { assertEquals(350, it.model.startPrice) }
+        tap("No, conta solo le sleeves")
+        reopen()
+        assertTrue(shown("Se cambi idea, li accendi da Impostazioni."))
         tap("Apri Imbusta")
         val d = saved { it.collection.size == 1 }
+        assertEquals("con No il prezzo scritto non conta", listOf<Any?>(false, null), listOf<Any?>(d.costs, d.basePrice))
         assertEquals(120, d.formats.first { it.id == "45x68" }.stock)
         reopen()
-        assertTrue("finito il primo avvio non torna", shown("Dashboard") && !shown("Passo 2 di 2"))
+        assertTrue("finito il primo avvio non torna", shown("Dashboard") && !shown("Passo 2 di 3"))
     }
 
     @Test fun chiusaMentreSiScriveUnGiocoLoRitrova() {
@@ -435,5 +453,74 @@ class StartTest : ScreenTest() {
         tap("Importa")
         val d = saved { d -> d.formats.first { it.id == "45x68" }.stock == 50 }
         assertEquals(priced().formats.first { it.id == "63_5x88" }, d.formats.first { it.id == "63_5x88" }.copy(owned = priced().formats.first { it.id == "63_5x88" }.owned))
+    }
+
+    // --- costi ---
+
+    @Test fun dalPassoTreSiTornaDoveSiEra() {
+        start(null)
+        tap("Non ho un file"); tap("Salta")
+        assertTrue(shown("Vuoi sapere quanto spendi in sleeves?"))
+        tap("No, conta solo le sleeves")
+        shot("281-passo-3-no")
+        icon("Torna al passo 2")
+        assertTrue(shown("Passo 2 di 3"))
+        pickBgg()
+        waitFor { shown("Quali aggiungo?") }
+        choose("Torri di Carta", "Da imbustare")
+        tap("Continua")
+        assertTrue("la risposta resta", shown("Se cambi idea, li accendi da Impostazioni."))
+        icon("Torna al passo 2")
+        assertTrue(shown("0 in collezione, 1 da imbustare"))
+        tap("Continua"); tap("Apri Imbusta")
+        assertFalse(saved { it.games.size == 1 }.costs)
+    }
+
+    @Test fun ilFileDelleOpzioniRispondeGia() {
+        start(null)
+        val files = Transfer.encode(sample().copy(costs = false, baseThreshold = 70), FileKind.CSV).map { (part, bytes) -> file("$part.csv", bytes.decodeToString()) }
+        scenario!!.onActivity { it.model.readImport(files) }
+        waitFor { shown("Passo 1 di 2") }
+        shot("282-passi-2")
+        tap("Importa e continua")
+        assertTrue(shown("Passo 2 di 2"))
+        tap("Salta")
+        val d = saved { it.games.size == 4 }
+        assertEquals(listOf<Any?>(false, 70), listOf<Any?>(d.costs, d.baseThreshold))
+    }
+
+    /** I dati di una versione che non chiedeva dei costi. */
+    private fun updated(d: AppData = sample()) = Backup.decode(Backup.encode(d).lines().filter { "costsAsked" !in it }.joinToString("\n"))
+
+    @Test fun chiHaGiaLAppHaICostiAccesi() {
+        val d = updated()
+        assertTrue(d.costs && d.asksPrice)
+        assertEquals("si accende una volta sola", d.copy(costs = false, costsAsked = true), Backup.decode(Backup.encode(d.copy(costs = false, costsAsked = true))))
+        assertFalse("chi ha già dei prezzi non vede l'avviso", updated(priced()).asksPrice)
+        assertFalse(updated(sample().copy(basePrice = 300)).asksPrice)
+        assertFalse("senza giochi non c'è niente da calcolare", updated(AppData()).asksPrice)
+
+        start(d)
+        tab("Giochi")
+        shot("283-giochi-avviso")
+        tap("Salva prezzo")
+        assertTrue(shown("Scrivi quanto paghi un pack"))
+        field("Prezzo di un pack").performTextInput("3,50")
+        tap("Salva prezzo")
+        saved { it.basePrice == 350 && it.costs }
+        assertFalse(shown("Ora vedi quanto costa imbustare"))
+        tap("Annulla")
+        saved { it.basePrice == null && it.asksPrice }
+        tap("Non mi serve")
+        saved { !it.costs && it.costsAsked }
+        assertFalse(shown("Ora vedi quanto costa imbustare") || shown("Costo per imbustarli"))
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun avvisoSuSchermoPiccolo() {
+        start(updated())
+        tab("Giochi")
+        shot("285-piccolo-avviso")
+        tap("Non mi serve")
+        saved { !it.costs }
     }
 }

@@ -88,6 +88,9 @@ fun AppData.learnPrice(formatId: String, brandId: String?, price: Int?): AppData
 /** C'è almeno un prezzo scritto per un formato o una marca. */
 val AppData.hasPrices get() = formats.any { f -> f.price != null || f.brands.any { it.price != null } }
 
+/** I costi si sono accesi con un aggiornamento e non c'è ancora nessun prezzo: lo si chiede in Giochi, finché non si risponde. */
+val AppData.asksPrice get() = costs && !costsAsked && basePrice == null && !hasPrices && games.any { !it.bare }
+
 fun AppData.setPrice(formatId: String, brandId: String?, price: Int?) = copy(formats = formats.map { f ->
     when {
         f.id != formatId -> f

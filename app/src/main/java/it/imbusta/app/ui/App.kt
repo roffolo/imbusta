@@ -68,6 +68,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                         Screen.Setup -> Setup(m, actions)
                         is Screen.Bgg -> BggStart(m, screen.first, actions)
                         is Screen.BggGuide -> BggGuide(m, actions)
+                        is Screen.StartCosts -> StartCosts(m, actions)
                         is Screen.BggChoice -> BggChoose(m, screen.first, actions)
                         Screen.Counts -> Counts(m)
                         Screen.Dashboard -> Dashboard(m, actions.openSurvey)
@@ -102,7 +103,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                     if (screen != Screen.Limits) holder.removeState(Screen.Limits.key())
                 }
                 m.message?.let {
-                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if ((screen is Screen.Edit || screen is Screen.Sleeved) && m.data.costs) 128.dp else if (screen == Screen.Games && m.data.costs && m.data.games.any { !it.bare }) 66.dp else if (screen is Screen.Edit || screen is Screen.Sleeved || screen is Screen.FormatForm || screen == Screen.Setup || screen == Screen.Counts || screen is Screen.Bgg || screen is Screen.BggGuide) 73.dp else 0.dp))
+                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if ((screen is Screen.Edit || screen is Screen.Sleeved) && m.data.costs) 128.dp else if (screen == Screen.Games && m.data.costs && m.data.games.any { !it.bare }) 66.dp else if (screen is Screen.Edit || screen is Screen.Sleeved || screen is Screen.FormatForm || screen == Screen.Setup || screen == Screen.Counts || screen is Screen.Bgg || screen is Screen.BggGuide || screen is Screen.StartCosts) 73.dp else 0.dp))
                 }
             }
             when {

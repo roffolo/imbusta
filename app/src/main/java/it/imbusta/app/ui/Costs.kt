@@ -64,6 +64,27 @@ internal fun CostBar(m: AppModel, shown: List<GameStatus>) {
     }
 }
 
+/** In Giochi, dopo l'aggiornamento che ha acceso i costi: senza un prezzo ogni gioco direbbe solo che manca. */
+@Composable
+internal fun CostsNotice(m: AppModel) {
+    var price by rememberSaveable { mutableStateOf<Int?>(null) }
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.fillMaxWidth().background(C.notice, shape).border(1.5.dp, C.yellow, shape).padding(16.dp, 14.dp), Arrangement.spacedBy(10.dp)) {
+        Column {
+            T("Ora vedi quanto costa imbustare", weight = 700)
+            T("Scrivi quanto paghi un pack: vale per tutti. Puoi cambiarlo in Impostazioni o nella scheda di un gioco.", size = 15)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("Prezzo di un pack", Modifier.weight(1f), weight = 700)
+            PriceInput(price, { price = it }, "Prezzo di un pack", Modifier.width(PRICE_WIDTH))
+        }
+        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+            Btn("Non mi serve", { m.answerCosts(null) }, Modifier.weight(1f).fillMaxHeight(), 48.dp, Color.White, C.felt, C.felt, size = 16)
+            Btn("Salva prezzo", { price?.let(m::answerCosts) ?: m.say("Scrivi quanto paghi un pack") }, Modifier.weight(1f).fillMaxHeight(), 48.dp, size = 16)
+        }
+    }
+}
+
 /** L'opzione nelle impostazioni, con la strada per i prezzi. */
 @Composable
 internal fun CostOption(m: AppModel) = Card {

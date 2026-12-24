@@ -13,6 +13,7 @@ object Backup {
     fun decode(text: String): AppData {
         var old = false
         var oldPrices = false
+        var oldCosts = false
         // "formats" ha un valore predefinito: senza questo controllo un JSON qualsiasi passerebbe.
         val data = try {
             val root = json.parseToJsonElement(text)
@@ -23,6 +24,8 @@ object Backup {
             old = "customThresholds" !in root
             // Prima della 1.4.26 non c'era un prezzo generale.
             oldPrices = "customPrices" !in root
+            // Prima della 1.4.28 il calcolo dei costi andava acceso a mano.
+            oldCosts = "costsAsked" !in root
             json.decodeFromJsonElement(AppData.serializer(), root)
         } catch (e: IllegalArgumentException) { // comprende SerializationException
             throw BackupException("Questo file non è un'esportazione di Imbusta.")
@@ -52,6 +55,8 @@ object Backup {
             formats = (formats + added).bySize(),
             offered = offered + defaultFormats().map { it.id },
             customThresholds = if (old) formats.any { it.threshold != null } else data.customThresholds,
+            costs = data.costs || oldCosts,
+            costsAsked = data.costsAsked && !oldCosts,
             // Chi ha già scritto dei prezzi li ritrova; gli altri partono da quello generale.
             customPrices = if (oldPrices) data.hasPrices else data.customPrices,
         )

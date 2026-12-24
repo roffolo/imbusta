@@ -424,7 +424,7 @@ class AppTest : ScreenTest() {
         File(app.filesDir, "imbusta.json").writeText("rotto")
         store.latest = null
         start(null)
-        ui.onNodeWithText("Passo 1 di 2").assertExists()
+        ui.onNodeWithText("Passo 1 di 3").assertExists()
         assertEquals("rotto", File(app.filesDir, "imbusta-illeggibile.json").readText())
     }
 

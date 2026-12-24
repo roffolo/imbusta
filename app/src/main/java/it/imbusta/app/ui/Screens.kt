@@ -770,6 +770,7 @@ private fun GamesTop(m: AppModel, all: List<GameStatus>, shown: List<GameStatus>
             Btn("Aggiungi gioco", m::newGame, height = 46.dp, background = C.yellow, color = C.ink, size = 16)
         }
     }
+    if (m.data.asksPrice) CostsNotice(m)
     if (all.isEmpty()) {
         T("Nessun gioco in attesa. Aggiungine uno per riservare le sue sleeves.")
     } else {

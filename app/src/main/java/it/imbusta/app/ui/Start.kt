@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,18 +26,18 @@ import androidx.compose.ui.unit.dp
 import it.imbusta.app.*
 import it.imbusta.app.data.*
 
-// Primo avvio in due passi, giochi da BoardGameGeek e sleeves in casa.
+// Primo avvio in tre passi, giochi da BoardGameGeek e sleeves in casa.
 
-/** La testata verde dei due passi, con le carte a ventaglio. */
+/** La testata verde dei passi, con le carte a ventaglio. */
 @Composable
-private fun StartHeader(step: Int, back: (() -> Unit)?) = Column(
+private fun StartHeader(step: Int, steps: Int, back: (() -> Unit)?) = Column(
     Modifier.fillMaxWidth().background(C.felt).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 24.dp),
     Arrangement.spacedBy(22.dp),
 ) {
     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         if (back != null) IconButton(Icons.BACK, "Torna al passo ${step - 1}", back, Modifier.offset(x = (-12).dp), color = Color.White)
         Title("Imbusta", Modifier.weight(1f).offset(x = if (back != null) (-8).dp else 0.dp), color = Color.White)
-        T("Passo $step di 2", size = 15, weight = 600, color = Color.White)
+        T("Passo $step di $steps", size = 15, weight = 600, color = Color.White)
     }
     Row(Modifier.fillMaxWidth().height(138.dp).clearAndSetSemantics {}, Arrangement.Center) {
         listOf(Triple(Color.White, C.free, -9f), Triple(Color.White, C.yellow, -3f), Triple(C.low, C.free, 3f), Triple(Color.White, C.free, 9f)).forEach { (card, art, angle) ->
@@ -54,9 +56,9 @@ private fun StartHeader(step: Int, back: (() -> Unit)?) = Column(
 
 /** Una pagina del primo avvio: scorre tutto, tranne i bottoni in fondo. */
 @Composable
-private fun StartPage(step: Int, buttons: @Composable RowScope.() -> Unit, back: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
+private fun StartPage(m: AppModel, step: Int, buttons: @Composable RowScope.() -> Unit, back: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-        StartHeader(step, back)
+        StartHeader(step, m.startSteps, back)
         Column(Modifier.padding(20.dp, 28.dp), Arrangement.spacedBy(16.dp), content = content)
     }
     Buttons(buttons)
@@ -79,7 +81,7 @@ private fun Subtitle(text: String) = T(text, Modifier.semantics { heading() }, s
 @Composable
 fun Setup(m: AppModel, actions: SystemActions) {
     val incoming = m.pendingImport
-    StartPage(1, {
+    StartPage(m, 1, {
         if (incoming == null) {
             Second("Non ho un file") { m.openBgg(first = true) }
             Btn("Scegli il file", actions.import, Modifier.weight(1f))
@@ -161,7 +163,7 @@ fun BggStart(m: AppModel, first: Boolean, actions: SystemActions) {
         T("Poi scegli tu quali aggiungere e dove metterli." + if (first) "" else " Quelli che hai già in Imbusta non cambiano.", color = C.muted)
     }
     val choose = @Composable { modifier: Modifier -> Btn("Scegli il file CSV", actions.importBgg, modifier) }
-    if (first) StartPage(2, {
+    if (first) StartPage(m, 2, {
         Second("Salta") { if (m.finishBgg()) actions.notifyAfterImport() }
         choose(Modifier.weight(1.4f))
     }, { m.back() }, content)
@@ -173,6 +175,56 @@ fun BggStart(m: AppModel, first: Boolean, actions: SystemActions) {
             }
         }
         Buttons { choose(Modifier.weight(1f)) }
+    }
+}
+
+/** Passo 3: calcolare i costi? Con il prezzo generale di un pack, se lo si sa già. */
+@Composable
+fun StartCosts(m: AppModel, actions: SystemActions) = StartPage(m, 3, {
+    Btn("Apri Imbusta", { if (m.finishBgg()) actions.notifyAfterImport() }, Modifier.weight(1f))
+}, { m.back() }) {
+    val on = m.startCosts
+    Subtitle("Vuoi sapere quanto spendi in sleeves?")
+    Column(Modifier.selectableGroup(), Arrangement.spacedBy(10.dp)) {
+        val shape = RoundedCornerShape(12.dp)
+        Column(Modifier.fillMaxWidth().clip(shape).background(Color.White).border(if (on) 2.dp else 1.5.dp, if (on) C.felt else C.rule, shape)) {
+            Choice("Sì, calcola i costi", "Vedi quanto costa imbustare ogni gioco", on) { m.startCosts = true }
+            if (on) Column(Modifier.padding(horizontal = 14.dp)) {
+                Rule()
+                FormRow("Quanto paghi un pack?", "Lo stesso prezzo per tutti") {
+                    PriceInput(m.startPrice, { m.startPrice = it }, "Quanto paghi un pack?", Modifier.width(120.dp))
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().clip(shape).background(Color.White).border(if (on) 1.5.dp else 2.dp, if (on) C.rule else C.felt, shape)) {
+            Choice("No, conta solo le sleeves", "Niente prezzi nell'app", !on) { m.startCosts = false }
+        }
+    }
+    if (on) {
+        val pack = m.startPrice ?: 350
+        Card(padding = PaddingValues(16.dp, 12.dp)) {
+            T("Per esempio, con un pack da 100 a ${euro(pack)}", size = 15, weight = 700)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                T("Un gioco da 120 sleeves", Modifier.weight(1f), size = 15)
+                T(euro(CostLine("", null, 120, pack, 100).cost ?: 0), size = 15, weight = 700)
+            }
+        }
+    }
+    T(
+        if (on) "Puoi cambiarlo quando vuoi: in Impostazioni, anche per formato e marca, o nella scheda di un gioco. Se non lo sai, lascia vuoto."
+        else "Se cambi idea, li accendi da Impostazioni.", size = 15, color = C.muted,
+    )
+}
+
+@Composable
+private fun Choice(title: String, note: String, on: Boolean, pick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 60.dp).selectable(on, role = Role.RadioButton, onClick = pick).padding(14.dp, 10.dp),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    Radio(on)
+    Column(Modifier.weight(1f)) {
+        T(title, weight = 700)
+        T(note, size = 15, color = C.muted)
     }
 }
 
@@ -260,7 +312,7 @@ fun BggChoose(m: AppModel, first: Boolean, actions: SystemActions) = BoxWithCons
                 T("I giochi non scelti non verranno aggiunti", size = 15, color = C.muted)
             }
             Btn(
-                if (first) "Apri Imbusta" else if (chosen == 0) "Chiudi" else "Aggiungi ${games(chosen)}",
+                if (first) { if (m.startSteps == 3) "Continua" else "Apri Imbusta" } else if (chosen == 0) "Chiudi" else "Aggiungi ${games(chosen)}",
                 { if (m.finishBgg()) actions.notifyAfterImport() }, Modifier.fillMaxWidth(),
             )
         }
