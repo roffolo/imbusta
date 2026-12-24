@@ -35,7 +35,7 @@ Funziona senza rete e senza account.
 - **Costo dei giochi** (dalla prossima versione, da accendere in Impostazioni): scrivi quanto paghi un pack e ogni
   gioco mostra quanto costa imbustarlo, sommando formati e marche. **Simula** fa il conto senza creare un gioco.
 - **Collezione** (dalla prossima versione): i giochi già imbustati, con le sleeves usate e il prezzo pagato,
-  in ordine di data, nome o prezzo. Se un prezzo mancava, si aggiunge quando lo scrivi.
+  in ordine di data, nome o prezzo. Quelli che avevi già imbustato li aggiungi scrivendo il nome. Se un prezzo mancava, si aggiunge quando lo scrivi.
 - **Scorta** (dalla prossima versione): scegli se un formato a zero va ricomprato anche quando nessun gioco
   ne ha bisogno.
 - **Soglie:** una generale e, se serve, una per formato, con avviso sul telefono facoltativo.

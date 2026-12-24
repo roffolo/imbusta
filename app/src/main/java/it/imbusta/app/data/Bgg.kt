@@ -54,7 +54,7 @@ object Bgg {
 }
 
 /** "Dune: Imperium – Uprising" e "dune imperium uprising" sono lo stesso gioco: contano solo lettere e cifre, senza accenti. */
-private fun nameKey(name: String) = plain(name).filter(Char::isLetterOrDigit).ifEmpty { name.trim() }
+internal fun nameKey(name: String) = plain(name).filter(Char::isLetterOrDigit).ifEmpty { name.trim() }
 
 /** Il gioco di Imbusta che sembra lo stesso di uno del file, e dove si trova. */
 data class BggMatch(val name: String, val place: BggPlace)

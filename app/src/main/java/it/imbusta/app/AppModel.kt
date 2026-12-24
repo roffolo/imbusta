@@ -49,6 +49,8 @@ sealed interface Screen {
         val from: Screen, val simulate: Boolean = false,
         /** I giochi da completare uno dopo l'altro (id), quando si parte dalla dashboard. */
         val queue: List<String> = emptyList(),
+        /** Il gioco è già imbustato: va dritto in collezione, senza riservare né scalare. */
+        val owned: Boolean = false,
     ) : Screen
     /** I giochi già imbustati. */
     @Serializable
@@ -452,6 +454,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         go(Screen.Edit(screen))
     }
 
+    /** Dalla collezione: un gioco già imbustato. */
+    fun newSleeved() {
+        draft = Draft()
+        go(Screen.Edit(screen, owned = true))
+    }
+
+    private fun saveSleeved() {
+        val game = draftGame()
+        update(data.addSleeved(game), notify = false)
+        leaveGame()
+        // Il gioco appena aggiunto si deve vedere.
+        collectionQuery = ""
+        message = Message("${game.name} è in collezione", undo = { d -> d.copy(collection = d.collection.filter { it.id != game.id }) })
+    }
+
     fun editGame(game: Game) {
         openDraft(game)
         go(Screen.Edit(screen))
@@ -514,6 +531,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun draftProblem(): String? = when {
         draft.name.isBlank() -> "Scrivi il nome del gioco"
+        // Le sleeves sono facoltative, ma un formato scelto vuole la sua quantità.
+        editing?.owned == true -> if (draft.total == 0 && draft.needs.isNotEmpty()) "Scrivi quante sleeves usa, o togli il formato" else null
         // Un gioco già in elenco può restare senza sleeves indicate.
         draft.total == 0 && (draft.needs.isNotEmpty() || data.games.none { it.id == draft.id }) -> "Scegli un formato e scrivi quante sleeves servono"
         else -> null
@@ -565,6 +584,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** [updatePrices] null = se ci sono prezzi cambiati, chiede. */
     fun saveDraft(updatePrices: Boolean? = null) {
         draftProblem()?.let { return say(it) }
+        if (editing?.owned == true) return saveSleeved()
         val before = data.games.firstOrNull { it.id == draft.id }
         val game = draftGame()
         if (updatePrices == null && asksPrices(game, use = false)) return

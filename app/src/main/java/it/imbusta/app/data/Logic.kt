@@ -296,6 +296,21 @@ private fun AppData.putBack(game: Game): AppData {
 fun AppData.collectGame(gameId: String, name: String, id: String, now: Long = System.currentTimeMillis()): AppData =
     copy(games = games.filter { it.id != gameId }, collection = collection + SleevedGame(id, name, now, emptyList(), games.firstOrNull { it.id == gameId }?.bgg))
 
+/** Un gioco imbustato prima di avere l'app: entra in collezione con le sleeves di [game], se indicate, senza scalare nulla. */
+fun AppData.addSleeved(game: Game, now: Long = System.currentTimeMillis()): AppData =
+    copy(collection = collection + SleevedGame(game.id, game.name, now, costLines(game), game.bgg))
+
+/** Un gioco che ha già questo nome. [at] = quando è entrato in collezione, null = è ancora da imbustare. */
+data class Twin(val name: String, val at: Long?, val count: Int)
+
+/** Per avvisare dei doppioni mentre si scrive un nome, come per i giochi di BGG: maiuscole, accenti e punteggiatura non contano. */
+fun AppData.twin(name: String, except: String? = null): Twin? {
+    if (name.isBlank()) return null
+    val key = nameKey(name)
+    return collection.lastOrNull { nameKey(it.name) == key }?.let { Twin(it.name, it.at, it.count) }
+        ?: games.firstOrNull { it.id != except && nameKey(it.name) == key }?.let { Twin(it.name, null, it.total) }
+}
+
 fun AppData.undoCollect(id: String, game: Game): AppData = copy(collection = collection.filter { it.id != id }).putBack(game)
 
 /** Un gioco messo in collezione senza sleeves torna tra quelli da imbustare. */

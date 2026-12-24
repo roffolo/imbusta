@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -131,7 +131,11 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - Un prezzo cambiato in un gioco: al salvataggio, o segnandolo imbustato, si chiede se aggiornarlo in Impostazioni o
   tenerlo solo per il gioco. Un prezzo che manca si scrive invece subito in Impostazioni, senza domande.
 - La simulazione non salva niente, nemmeno i prezzi, finché non diventa un gioco.
-- Collezione: si guarda e basta. Le righe sono una copia (nomi, pack e prezzo del giorno) e non cambiano se poi
+- Doppioni (`twin`): scrivendo un nome che c'è già, in Collezione o tra i giochi, si avvisa sotto il campo e non si blocca nulla.
+- "Aggiungi" in Collezione (`Screen.Edit.owned`, `addSleeved`): un gioco già imbustato, basta il nome. Non riserva, non scala e un prezzo
+  cambiato vale solo per lui, senza domande.
+- Mockup approvati per una versione futura: correggere la collezione, lista della spesa, "Imbusta per primo".
+- Collezione: dopo averlo messo, un gioco si guarda e basta. Le righe sono una copia (nomi, pack e prezzo del giorno) e non cambiano se poi
   cambiano prezzi. Rinominando un formato o una marca seguono il nome nuovo (`renameSleeved`): è il nome che le lega ai prezzi. Solo un prezzo che mancava si aggiunge dopo, quando lo si scrive (`completeCollection`,
   `CostLine.late`), e la scheda lo dice. Se poi quel prezzo cambia, l'app chiede se correggere anche quei giochi
   (`collectionFixes`); i prezzi salvati il giorno stesso non si toccano mai. Importando un file, anche al primo avvio, non si chiede niente. Annullando lo swipe il gioco ne esce.

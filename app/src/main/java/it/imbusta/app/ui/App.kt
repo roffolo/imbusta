@@ -68,7 +68,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                         is Screen.Format -> FormatDetail(m, screen.id)
                         Screen.Games -> Games(m)
                         // In fila un gioco dopo l'altro, ognuno riparte dall'alto.
-                        is Screen.Edit -> key(m.draft.id) { EditGame(m, screen.simulate, screen.queue) }
+                        is Screen.Edit -> key(m.draft.id) { EditGame(m, screen.simulate, screen.queue, screen.owned) }
                         is Screen.FormatForm -> FormatForm(m, screen.id)
                         Screen.Limits -> Limits(m)
                         Screen.Prices -> Prices(m)
@@ -342,13 +342,15 @@ private fun Toast(m: AppModel, message: Message, modifier: Modifier) {
     }
 }
 
+private val Screen.Edit.root get() = if (owned) Screen.Collection else Screen.Games
+
 @Composable
 private fun NavBar(screen: Screen, go: (Screen) -> Unit) = Column(Modifier.background(Color.White)) {
     Rule(C.rule)
     val root = when (screen) {
         is Screen.Format -> Screen.Stock
-        is Screen.Edit -> Screen.Games
-        is Screen.FormatForm -> if (screen.from is Screen.Edit) Screen.Games else Screen.Stock
+        is Screen.Edit -> screen.root
+        is Screen.FormatForm -> (screen.from as? Screen.Edit)?.root ?: Screen.Stock
         Screen.Limits, Screen.Prices, is Screen.Bgg, is Screen.BggChoice -> Screen.Settings
         Screen.Counts -> Screen.Dashboard
         else -> screen

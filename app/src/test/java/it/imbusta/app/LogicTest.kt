@@ -30,6 +30,26 @@ fun branded(): AppData = sample().setStock(mapOf("63_5x88" to 0))
     .let { d -> d.copy(games = d.games.map { if (it.id == "g1") it.copy(brands = mapOf("63_5x88" to "gam")) else if (it.id == "g4") it.copy(brands = mapOf("63_5x88" to "may")) else it }) }
 
 class LogicTest {
+    @Test fun avvisaSeIlNomeCEGia() {
+        val data = sample().copy(collection = listOf(SleevedGame("c", "L'Isola Perduta", 5_000, listOf(CostLine("45 × 68", null, 40)))))
+        assertEquals(Twin("L'Isola Perduta", 5_000, 40), data.twin(" l isola PERDUTA"))
+        assertEquals(Twin("Wingspan", null, 212), data.twin("wingspan"))
+        assertNull("non è un doppione di se stesso", data.twin("Wingspan", except = "g2"))
+        assertNull("conta il nome intero", data.twin("Wing"))
+        assertNull(data.twin("  "))
+        assertNull(AppData(games = listOf(Game("a", "???", emptyMap(), 1))).twin("!!!"))
+    }
+
+    @Test fun unGiocoGiaImbustatoNonToccaIlMagazzino() {
+        val before = priced()
+        val game = Game("n", "Isole", mapOf("45x68" to 50, "63_5x88" to 100), 1, mapOf("63_5x88" to "gam"), mapOf("63_5x88" to 450))
+        val after = before.addSleeved(game, 9_000)
+        assertEquals(before, after.copy(collection = before.collection))
+        assertEquals(listOf(CostLine("45 × 68", null, 50, 300), CostLine("63,5 × 88", "Gamegenic", 100, 450, 50)), after.collection.single().lines)
+        assertEquals(after, Backup.decode(Backup.encode(after)))
+        assertTrue(before.addSleeved(Game("m", "Solo nome", emptyMap(), 1), 9_000).collection.single().bare)
+    }
+
     private fun AppData.of(id: String) = status().first { it.id == id }
 
     @Test fun totaliComeNeiMockup() {

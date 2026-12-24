@@ -98,6 +98,73 @@ class CostScreenTest : ScreenTest() {
         ui.onNodeWithText("4 giochi").assertExists()
     }
 
+    /** Il bottone in fondo ha lo stesso testo del titolo. */
+    private fun add() = ui.onNode(hasText("Aggiungi alla collezione") and hasClickAction()).performClick()
+    private fun write(label: String, text: String) = ui.onNodeWithContentDescription(label).performScrollToIfNeeded().performTextReplacement(text)
+
+    @Test fun aggiungeUnGiocoGiaImbustato() {
+        val before = priced()
+        start(before)
+        tab("Collezione")
+        shot("160-collezione-vuota")
+        ui.onNodeWithContentDescription("Aggiungi un gioco già imbustato").performClick()
+        shot("161-aggiungi-imbustato")
+        add()
+        assertTrue(shown("Scrivi il nome del gioco"))
+        write("Nome del gioco", "wingspan")
+        assertTrue(shown("Wingspan è già da imbustare") && shown("segnala in Giochi", substring = true))
+        shot("162-imbustato-doppione")
+        write("Nome del gioco", "Isole")
+        assertFalse(shown("è già da imbustare", substring = true))
+        ui.onNodeWithContentDescription("63,5 × 88, aggiungi").performClick()
+        add()
+        assertTrue("un formato scelto vuole la quantità", shown("Scrivi quante sleeves usa, o togli il formato"))
+        write("Sleeves 63,5 × 88 usate", "100")
+        ui.onNodeWithText("Gamegenic").performScrollTo().performClick()
+        change("63,5 × 88, Gamegenic")
+        assertTrue(shown("Vale solo per questo gioco. In Impostazioni resta 4,99\u00A0€."))
+        write("Quanto lo paghi?", "4,50")
+        tap("Usa questo prezzo")
+        assertFalse(shown("bastano") || shown("mancano", substring = true))
+        shot("163-imbustato-sleeves")
+        add()
+        assertFalse("il prezzo vale solo per lui, senza chiedere", shown("Aggiorno il prezzo?"))
+        val after = saved { it.collection.size == 1 }
+        assertEquals("magazzino, prezzi e giochi non cambiano", before.formats to before.games, after.formats to after.games)
+        assertEquals(CostLine("63,5 × 88", "Gamegenic", 100, 450, 50), after.collection.single().lines.single())
+        assertTrue(shown("Isole è in collezione") && shown("9,00\u00A0€"))
+        shot("164-imbustato-aggiunto")
+        tap("Annulla")
+        saved { it.collection.isEmpty() }
+    }
+
+    @Test fun soloIlNomeEUscendoChiede() {
+        start(priced())
+        tab("Collezione")
+        ui.onNodeWithContentDescription("Aggiungi un gioco già imbustato").performClick()
+        write("Nome del gioco", "Isole")
+        tab("Magazzino")
+        assertTrue(shown("Esci senza salvare?"))
+        tap("Salva ed esci")
+        val after = saved { it.collection.size == 1 }
+        assertTrue(after.collection.single().bare && after.games.size == 4)
+        tab("Collezione")
+        assertTrue(shown("Aggiunto il", substring = true))
+        shot("165-imbustato-solo-nome")
+        // Un gioco nuovo con lo stesso nome avvisa, ma si può salvare.
+        tab("Giochi"); tap("Aggiungi gioco")
+        write("Nome del gioco", "ISOLE")
+        assertTrue(shown("Hai già Isole in Collezione"))
+        shot("166-doppione")
+        ui.onNodeWithContentDescription("41 × 63, 85 libere, aggiungi").performClick()
+        write("Sleeves 41 × 63 necessarie", "10")
+        tap("Riserva 10 sleeves")
+        val twin = saved { it.games.size == 5 }
+        assertEquals("ISOLE", twin.games.last().name)
+        tap("ISOLE")
+        assertFalse("riaprendolo non avvisa più", shown("Hai già Isole in Collezione"))
+    }
+
     @Test fun imbustatoDalGiocoChiedeIlPrezzoEFinisceInCollezione() {
         start(priced())
         tab("Collezione")

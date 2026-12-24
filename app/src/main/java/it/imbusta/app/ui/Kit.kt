@@ -58,6 +58,7 @@ object C {
     val track = Color(0xFFD3DFDA)
     val free = Color(0xFF0B8064)
     val yellow = Color(0xFFF5BD2B)
+    val notice = Color(0xFFFDF0C9)
     val hatch = Color(0xFFDDA00F)
     val yellowText = Color(0xFFF9CF5C)
     val low = Color(0xFFF79A3E)

@@ -28,8 +28,8 @@ import java.util.Locale
 internal val PRICE_WIDTH = 112.dp
 
 internal fun games(n: Int) = if (n == 1) "1 gioco" else "${n.it()} giochi"
-private fun sleeves(n: Int) = if (n == 1) "1 sleeve" else "${n.it()} sleeves"
-private fun date(time: Long) = SimpleDateFormat("d MMM yyyy", Locale.ITALIAN).format(Date(time))
+internal fun sleeves(n: Int) = if (n == 1) "1 sleeve" else "${n.it()} sleeves"
+internal fun date(time: Long) = SimpleDateFormat("d MMM yyyy", Locale.ITALIAN).format(Date(time))
 
 /** Il titolo a sinistra e un totale grande a destra. */
 @Composable
@@ -150,10 +150,10 @@ internal fun GameCost(format: SleeveFormat, brand: String?, count: Int, own: Int
 
 /** Il totale, sempre visibile sopra i bottoni. */
 @Composable
-internal fun DraftCost(lines: List<CostLine>, simulate: Boolean) = Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) {
+internal fun DraftCost(lines: List<CostLine>, simulate: Boolean, owned: Boolean = false) = Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) {
     val missing = lines.filter { it.price == null }
     Total(
-        if (simulate) "Costo simulato" else "Costo delle sleeves",
+        if (simulate) "Costo simulato" else if (owned) "Prezzo pagato" else "Costo delle sleeves",
         when (missing.size) {
             0 -> if (lines.isEmpty()) "Scegli un formato" else sleeves(lines.sumOf { it.count })
             1 -> "Manca il prezzo di ${missing[0].name}"
@@ -164,7 +164,7 @@ internal fun DraftCost(lines: List<CostLine>, simulate: Boolean) = Box(Modifier.
 }
 
 @Composable
-internal fun PriceSheet(m: AppModel, id: String, brand: String?, simulate: Boolean, close: () -> Unit) {
+internal fun PriceSheet(m: AppModel, id: String, brand: String?, simulate: Boolean, owned: Boolean = false, close: () -> Unit) {
     val format = m.data.formats.firstOrNull { it.id == id } ?: return
     val general = format.priceOf(brand)
     val line = costLine(format, brand, 0)
@@ -178,6 +178,7 @@ internal fun PriceSheet(m: AppModel, id: String, brand: String?, simulate: Boole
             when {
                 simulate -> "Vale solo per questa simulazione."
                 general == null -> "Vale per tutti i giochi: lo ritrovi in Impostazioni."
+                owned -> "Vale solo per questo gioco. In Impostazioni resta ${euro(general)}."
                 else -> "In Impostazioni è ${euro(general)}. Quando salvi il gioco scegli se aggiornarlo."
             }, size = 15, color = C.muted,
         )
@@ -296,13 +297,17 @@ internal fun Collection(m: AppModel) {
     all.firstOrNull { it.id == open }?.let { SleevedSheet(it, costs) { open = null } }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CollectionTop(m: AppModel, costs: Boolean, all: List<SleevedGame>, sort: CollectionSort) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Title("Collezione")
+        FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
+            Title("Collezione", Modifier.align(Alignment.CenterVertically))
+            Btn("Aggiungi", m::newSleeved, Modifier.semantics { contentDescription = "Aggiungi un gioco già imbustato" }, 46.dp, C.yellow, C.ink, size = 16)
+        }
         T("I giochi che hai già imbustato", color = C.muted)
     }
-    if (all.isEmpty()) return T("Ancora nessuno. Quando in Giochi segni un gioco come imbustato, lo ritrovi qui.")
+    if (all.isEmpty()) return T("Ancora nessuno. Quando in Giochi segni un gioco come imbustato, lo ritrovi qui. Quelli che avevi già imbustato li aggiungi tu.")
     if (costs) {
         // Di quelli messi in collezione senza sleeves non c'è niente da sommare.
         val sleeved = all.filter { !it.bare }
@@ -334,7 +339,7 @@ private fun SleevedRow(m: AppModel, g: SleevedGame, costs: Boolean, open: () -> 
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             T(if (g.bare) "Sleeves non indicate" else sleeves(g.count), Modifier.weight(1f), size = 15, color = C.muted)
-            T(if (g.bare) "Da BGG, ${date(g.at)}" else date(g.at), size = 15, color = C.muted)
+            T(if (g.bare) "Aggiunto il ${date(g.at)}" else date(g.at), size = 15, color = C.muted)
         }
         if (g.bare) Btn(
             "Rimetti da imbustare", { m.uncollect(g) }, Modifier.padding(top = 8.dp).semantics { contentDescription = "Rimetti ${g.name} tra i giochi da imbustare" },
@@ -344,7 +349,7 @@ private fun SleevedRow(m: AppModel, g: SleevedGame, costs: Boolean, open: () -> 
 
 @Composable
 private fun SleevedSheet(g: SleevedGame, costs: Boolean, close: () -> Unit) = Sheet(g.name, close) {
-    T("Imbustato il ${date(g.at)}", color = C.muted)
+    T("In collezione dal ${date(g.at)}", color = C.muted)
     Column {
         g.lines.forEach { line ->
             Row(Modifier.padding(vertical = 11.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -361,9 +366,9 @@ private fun SleevedSheet(g: SleevedGame, costs: Boolean, close: () -> Unit) = Sh
         if (g.cost.known > 0) Total("Prezzo pagato", if (g.cost.complete) null else "Manca qualche prezzo", g.cost.total)
         T(
             when {
-                !g.cost.complete -> "Quando l'hai imbustato non tutti i prezzi erano scritti. Scrivili in Prezzi dei pack e li aggiungo qui."
-                g.lines.any { it.late } -> "Quando l'hai imbustato non tutti i prezzi erano scritti: quelli aggiunti dopo possono essere diversi da quanto hai pagato."
-                else -> "È il prezzo dei pack del giorno in cui l'hai imbustato: non cambia più."
+                !g.cost.complete -> "Quando l'hai messo in collezione non tutti i prezzi erano scritti. Scrivili in Prezzi dei pack e li aggiungo qui."
+                g.lines.any { it.late } -> "Quando l'hai messo in collezione non tutti i prezzi erano scritti: quelli aggiunti dopo possono essere diversi da quanto hai pagato."
+                else -> "È il prezzo dei pack del giorno in cui l'hai messo in collezione: non cambia più."
             }, size = 15, color = C.muted,
         )
     }

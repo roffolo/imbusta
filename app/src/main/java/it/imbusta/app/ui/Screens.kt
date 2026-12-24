@@ -908,7 +908,7 @@ private fun GameRow(m: AppModel, g: GameStatus) {
 }
 
 @Composable
-fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = emptyList()) = Column(Modifier.fillMaxSize()) {
+fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = emptyList(), owned: Boolean = false) = Column(Modifier.fillMaxSize()) {
     val d = m.draft
     val all = m.data.status()
     val saved = m.data.games.firstOrNull { it.id == d.id }
@@ -923,7 +923,7 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
 
     Box(Modifier.weight(1f)) {
         Page(gap = 18, top = 16) {
-            BackTitle(if (simulate) "Simulazione" else if (saved == null) "Nuovo gioco" else "Modifica gioco", { m.back() }, note = if (queue.isEmpty()) null else "${queue.indexOf(d.id) + 1} di ${queue.size}") {
+            BackTitle(if (simulate) "Simulazione" else if (owned) "Aggiungi alla collezione" else if (saved == null) "Nuovo gioco" else "Modifica gioco", { m.back() }, note = if (queue.isEmpty()) null else "${queue.indexOf(d.id) + 1} di ${queue.size}") {
                 // Stesse icone dello swipe.
                 if (saved != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionIcon(Icons.SLEEVE, if (d.needs.isEmpty()) "Imbustato: metti in collezione" else "Imbustato: scala ${d.total.it()} sleeves", C.felt, { m.useDraft() })
@@ -932,18 +932,20 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
             }
             if (simulate) T("Scopri quanto costerebbe imbustare un gioco. Non riserva sleeves e non salva nulla.", color = C.muted)
             else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (owned) T("È già imbustato: le sleeves in casa non cambiano.", Modifier.padding(bottom = 6.dp), size = 15, color = C.muted)
                 T("Nome del gioco", weight = 700)
                 TextInput(d.name, { m.changeDraft(m.draft.copy(name = it.take(80))) }, "Nome del gioco")
+                TwinNote(m, saved, owned)
             }
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Heading("Quali formati usa?", size = 17)
+                Heading(if (owned) "Quali formati usa? (facoltativo)" else "Quali formati usa?", size = 17)
                 TileGrid(m.data.formats, last = if (simulate) null else ({ NewTile(m::newFormat) })) { f ->
                     val free = available.getValue(f.id)
                     val on = f.id in d.needs
                     val n = d.needs[f.id] ?: 0
                     Tile(
-                        m.data.formats.labelOf(f), if (n >= 10_000) n.it() else if (n > 0) "usa ${n.it()}" else free.it(), if (free < 1) C.missing else C.muted, on,
-                        "${f.name}, " + if (on) "scelto, vai alla quantità" else "${free.it()} libere, aggiungi",
+                        m.data.formats.labelOf(f), if (n >= 10_000) n.it() else if (n > 0) "usa ${n.it()}" else if (owned) "" else free.it(), if (free < 1) C.missing else C.muted, on,
+                        "${f.name}, " + if (on) "scelto, vai alla quantità" else if (owned) "aggiungi" else "${free.it()} libere, aggiungi",
                     ) {
                         if (!on) need(f.id, null)
                         focus = f.id
@@ -956,7 +958,7 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
                 Btn("Metti in collezione", m::collectDraft, Modifier.fillMaxWidth(), 48.dp, Color.White, C.felt, C.felt, size = 16)
             }
             if (d.needs.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Heading("Quante ne servono?", size = 17)
+                Heading(if (owned) "Quante ne usa?" else "Quante ne servono?", size = 17)
                 all.filter { it.id in d.needs }.forEach { s ->
                     key(s.id) {
                         val requester = remember { FocusRequester() }
@@ -974,13 +976,13 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Column(Modifier.weight(1f)) {
                                     T(s.format.name, weight = 700)
-                                    T(
+                                    if (!owned) T(
                                         if (left < 0) "Ne mancano ${(-left).it()}" else "Ne restano ${left.it()} libere",
                                         size = 15, weight = 600, color = if (left < 0) C.missing else C.felt,
                                     )
                                 }
                                 NumberInput(
-                                    d.needs[s.id], { need(s.id, it) }, "Sleeves ${s.format.name} necessarie", MAX_NEED,
+                                    d.needs[s.id], { need(s.id, it) }, "Sleeves ${s.format.name} " + if (owned) "usate" else "necessarie", MAX_NEED,
                                     Modifier.width(84.dp).focusRequester(requester),
                                 )
                                 IconButton(Icons.CLOSE, "Togli ${s.format.name}", { m.changeDraft(m.draft.copy(needs = m.draft.needs - s.id, brands = m.draft.brands - s.id)) }, color = C.muted)
@@ -996,9 +998,9 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
                                                 { T(if (short > 0) "mancano ${short.it()}" else "bastano", size = 15, weight = 600, color = if (short > 0) C.missing else C.felt) }
                                             Column(Modifier.weight(1f)) {
                                                 T(lot.label, size = 15, weight = 700)
-                                                if (costs) enough()
+                                                if (costs && !owned) enough()
                                             }
-                                            if (!costs) enough()
+                                            if (!costs) { if (!owned) enough() }
                                             else costLine(s.format, lot.id, needed, d.prices[s.id to lot.id]).cost?.let { T(euro(it), size = 16, weight = 700) }
                                         }
                                     }
@@ -1011,14 +1013,15 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
             }
         }
     }
-    pricing?.let { (id, brand) -> PriceSheet(m, id, brand, simulate) { pricing = null } }
+    pricing?.let { (id, brand) -> PriceSheet(m, id, brand, simulate, owned) { pricing = null } }
     m.priceQuestion?.let { PriceQuestionSheet(m, it) }
     Rule(C.rule)
-    if (costs) DraftCost(
+    if (costs && !(owned && d.needs.isEmpty())) DraftCost(
         all.filter { it.id in d.needs }.map { s -> d.brandFor(s, lots.getValue(s.id)).let { costLine(s.format, it, d.needs[s.id] ?: 0, d.prices[s.id to it]) } },
-        simulate,
+        simulate, owned,
     )
-    if (simulate) Btn("Crea un gioco con queste sleeves", m::simulationToGame, Modifier.fillMaxWidth().padding(20.dp, 10.dp))
+    if (owned) Btn("Aggiungi alla collezione", { m.saveDraft() }, Modifier.fillMaxWidth().padding(20.dp, 10.dp))
+    else if (simulate) Btn("Crea un gioco con queste sleeves", m::simulationToGame, Modifier.fillMaxWidth().padding(20.dp, 10.dp))
     else Row(Modifier.padding(20.dp, 10.dp), Arrangement.spacedBy(8.dp)) {
         if (saved == null) Btn("Scala subito", { m.useDraft() }, Modifier.weight(1f), background = Color.White, color = C.felt, outline = C.felt)
         val total = d.total
@@ -1032,6 +1035,27 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
             else -> "Riserva ${total.it()} sleeves"
         }
         Btn(label, { if (skipping) m.skipDraft() else m.saveDraft() }, Modifier.weight(1.5f))
+    }
+}
+
+/** Il nome scritto è già di un altro gioco: si avvisa soltanto, perché due copie sono possibili. */
+@Composable
+private fun TwinNote(m: AppModel, saved: Game?, owned: Boolean) {
+    val name = m.draft.name
+    val twin = remember(name, saved, m.data.games, m.data.collection) {
+        // Chi ha già accettato il doppione non va avvisato ogni volta che riapre il gioco.
+        if (saved != null && nameKey(saved.name) == nameKey(name)) null else m.data.twin(name, saved?.id)
+    } ?: return
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(C.notice).border(1.5.dp, C.yellow, RoundedCornerShape(8.dp))
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.padding(12.dp, 9.dp),
+    ) {
+        T(if (twin.at != null) "Hai già ${twin.name} in Collezione" else "${twin.name} è già da imbustare", weight = 700)
+        val info = if (twin.at != null) "Dal ${date(twin.at)}. " else if (twin.count > 0) "Usa ${sleeves(twin.count)}. " else ""
+        T(
+            info + if (owned && twin.at == null) "Se è la stessa copia, segnala in Giochi come imbustata." else "Se ne hai due copie, continua pure.",
+            size = 15, color = C.muted,
+        )
     }
 }
 
@@ -1216,7 +1240,7 @@ private fun RowScope.Tile(label: String, note: String, noteColor: Color, on: Boo
         Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         Text(label, style = type(16.dp.fixedSp(), 700, 75, if (on) Color.White else C.ink), maxLines = 1, softWrap = false)
-        Text(note, style = type(15.dp.fixedSp(), 600, 80, if (on) C.yellowText else noteColor), maxLines = 1, softWrap = false)
+        if (note.isNotEmpty()) Text(note, style = type(15.dp.fixedSp(), 600, 80, if (on) C.yellowText else noteColor), maxLines = 1, softWrap = false)
     }
 }
 
