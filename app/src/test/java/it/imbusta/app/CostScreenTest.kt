@@ -490,7 +490,7 @@ class CostScreenTest : ScreenTest() {
         ui.onNodeWithText("Se non lo cambi vale il generale").assertExists()
         shot("254-marca-generale")
         tap("Aggiungi marca")
-        saved { d -> !d.customPrices && d.formats[2].brands.single().price == null && d.priceOf(d.formats[2], d.formats[2].brands[0].id) == 400 }
+        saved { d -> !d.customPrices && d.formats[2].brands.singleOrNull()?.let { it.price == null && d.priceOf(d.formats[2], it.id) == 400 } == true }
         tap("Aggiungi una marca")
         field("Marca").performTextInput("Altra")
         field("Prezzo di un pack").performTextInput("5")
