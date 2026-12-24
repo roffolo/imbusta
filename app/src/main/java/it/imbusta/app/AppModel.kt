@@ -427,6 +427,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return brand.id
     }
 
+    /** Perché non si possono passare [count] sleeves senza marca a [brand], null = si può. */
+    fun assignProblem(count: Int?, loose: Int, brand: Brand): String? = when {
+        count == null || count == 0 -> "Scrivi quante sleeves"
+        brand.stock + count > MAX_STOCK -> "Una marca può avere al massimo ${MAX_STOCK.it()} sleeves"
+        else -> partProblem(count, loose)
+    }
+
+    fun assignBrand(id: String, brand: Brand, count: Int) {
+        val before = data
+        update(data.assignBrand(id, brand.id, count), notify = false)
+        message = Message((if (count == 1) "1 sleeve assegnata a " else "${count.it()} sleeves assegnate a ") + brand.name, undo = { _ -> before })
+    }
+
     fun editBrand(id: String, brand: Brand) {
         val before = data
         update(data.editBrand(id, brand.copy(name = brand.name.trim())), notify = false)

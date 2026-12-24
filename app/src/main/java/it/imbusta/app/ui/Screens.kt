@@ -512,6 +512,7 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Btn("Aggiungi una marca", { sheet = BrandSheet.ADD }, Modifier.weight(1f), 48.dp, Color.White, C.felt, C.felt, size = 16)
             if (lot.brand != null) Btn("Modifica marca", { sheet = BrandSheet.EDIT }, Modifier.weight(1f), 48.dp, Color.White, C.felt, C.felt, size = 16)
+            else if (lot.stock > 0) Btn("Assegna una marca", { sheet = BrandSheet.ASSIGN }, Modifier.weight(1f), 48.dp, Color.White, C.felt, C.felt, size = 16)
         }
     }
     var mode by rememberSaveable { mutableStateOf(Mode.LOAD) }
@@ -569,7 +570,8 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
     }
     if (!s.split) Btn("Aggiungi una marca", { sheet = BrandSheet.ADD }, Modifier.fillMaxWidth(), 48.dp, Color.White, C.felt, C.felt, size = 16)
     s.lots.firstOrNull { it.brand != null && it.id == removing }?.let { BrandRemover(m, s, it) { removing = null } }
-    if (sheet != BrandSheet.NONE) BrandEditor(m, s, lot.brand.takeIf { sheet == BrandSheet.EDIT }, { sheet = BrandSheet.NONE }) { brandId = it }
+    if (sheet == BrandSheet.ASSIGN) s.lots.firstOrNull { it.brand == null }?.let { BrandAssigner(m, s, it, { sheet = BrandSheet.NONE }) { to -> brandId = to } }
+    else if (sheet != BrandSheet.NONE) BrandEditor(m, s, lot.brand.takeIf { sheet == BrandSheet.EDIT }, { sheet = BrandSheet.NONE }) { brandId = it }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Heading("Riservate per")
         val games = m.data.games.filter { id in it.needs }
@@ -1127,7 +1129,7 @@ internal fun LinkBtn(text: String, color: Color, onClick: () -> Unit) = Box(
     Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick), Alignment.Center,
 ) { T(text, weight = 700, color = color) }
 
-private enum class BrandSheet { NONE, ADD, EDIT }
+private enum class BrandSheet { NONE, ADD, EDIT, ASSIGN }
 
 /** Una scelta tra più marche. */
 @Composable
@@ -1221,16 +1223,65 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
         }
     }
 
-/** Che cosa resta senza marca se [part] sleeves passano alla marca nuova. */
+/** Passa le sleeves senza marca, tutte o una parte, a una marca che c'è già. */
 @Composable
-private fun LooseLeft(loose: Lot, part: Int) {
+private fun BrandAssigner(m: AppModel, s: FormatStatus, loose: Lot, close: () -> Unit, assigned: (String) -> Unit) = Sheet("Assegna una marca", close) {
+    val brands = s.format.brands
+    var toId by rememberSaveable { mutableStateOf(brands.first().id) }
+    var count by rememberSaveable { mutableStateOf<Int?>(loose.stock) }
+    var problem by rememberSaveable { mutableStateOf<String?>(null) }
+    val to = brands.firstOrNull { it.id == toId } ?: brands.first()
+    val n = count ?: 0
+    val fits = m.assignProblem(count, loose.stock, to) == null
+    fun set(value: Int?) { count = value; problem = null }
+    T("Senza marca: ${homeLine(loose.stock, loose.reserved)}", color = C.muted)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        T("Di che marca sono?", weight = 600)
+        Column(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
+            brands.forEach { b ->
+                val on = b.id == to.id
+                ChoiceRow(on, { toId = b.id; problem = null }) {
+                    Column(Modifier.weight(1f)) {
+                        T(b.name, weight = 700)
+                        T(if (on && fits) "Da ${b.stock.it()} a ${(b.stock + n).it()} in casa" else "${b.stock.it()} in casa", size = 14, color = C.muted)
+                    }
+                }
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        T("Quante sleeves", weight = 600)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Step("−", "Una in meno") { set((n - 1).coerceIn(0, loose.stock)) }
+            NumberInput(count, { set(it) }, "Quante sleeves", MAX_STOCK, Modifier.weight(1f), height = 52.dp, size = 26)
+            Step("+", "Una in più") { set((n + 1).coerceIn(0, loose.stock)) }
+        }
+    }
+    if (fits) LooseLeft(loose, n, to.name)
+    problem?.let { T(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, weight = 600, color = C.missing) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Btn(if (fits) "Assegna ${n.it()} a ${to.name}" else "Assegna", {
+            problem = m.assignProblem(count, loose.stock, to)
+            if (problem == null) {
+                m.assignBrand(s.id, to, n)
+                assigned(to.id)
+                close()
+            }
+        }, Modifier.fillMaxWidth(), height = 54.dp)
+        LinkBtn("Annulla", C.felt, close)
+    }
+}
+
+/** Che cosa resta senza marca se [part] sleeves passano a una marca. */
+@Composable
+private fun LooseLeft(loose: Lot, part: Int, to: String = "questa marca") {
     val left = loose.stock - part
     if (left < 0) return
     val short = loose.reserved - left
     T(
         when {
-            left == 0 && loose.reserved > 0 -> "Passano tutte a questa marca, con i giochi che le usano."
-            left == 0 -> "Passano tutte a questa marca."
+            left == 0 && loose.reserved > 0 -> "Passano tutte a $to, con i giochi che le usano."
+            left == 0 -> "Passano tutte a $to."
             left == 1 -> "Ne resta 1 senza marca."
             else -> "Ne restano ${left.it()} senza marca."
         },

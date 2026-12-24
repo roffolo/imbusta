@@ -239,6 +239,21 @@ fun AppData.addBrand(formatId: String, brand: Brand, takeLoose: Boolean = false,
         .copy(games = games.map { it.moved() }, history = history.map { it.copy(game = it.game.moved()) })
 }
 
+/**
+ * Passa [count] sleeves senza marca a una marca che c'è già. Se passano tutte la seguono anche i giochi che le usano, con il prezzo
+ * della marca; altrimenti i giochi restano senza marca. Il totale non cambia.
+ */
+fun AppData.assignBrand(formatId: String, brandId: String, count: Int): AppData {
+    val format = formats.firstOrNull { it.id == formatId } ?: return this
+    if (count !in 1..format.stock || format.brands.none { it.id == brandId }) return this
+    val next = mapFormat(formatId) { f ->
+        f.copy(stock = f.stock - count, brands = f.brands.map { if (it.id == brandId) it.copy(stock = it.stock + count) else it })
+    }
+    if (count < format.stock) return next
+    fun Game.moved() = if (formatId in needs && brandIn(format) == null) copy(brands = brands + (formatId to brandId), prices = prices - formatId) else this
+    return next.copy(games = games.map { it.moved() }, history = history.map { it.copy(game = it.game.moved()) })
+}
+
 /** Cambia nome, pack e prezzo; lo stock resta quello che è. */
 fun AppData.editBrand(formatId: String, brand: Brand): AppData {
     val format = formats.firstOrNull { it.id == formatId } ?: return this

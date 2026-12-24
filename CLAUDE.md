@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -64,6 +64,8 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 - Una marca ha nome e misura del pack, niente spessore: chi ne ha due lo scrive nel nome.
 - Creando una marca le si possono dare tutte le sleeves senza marca, con i loro giochi e il prezzo, oppure una parte (`addBrand`,
   `part`): allora giochi e prezzo restano alle altre. Il totale non cambia.
+- "Assegna una marca" (`assignBrand`), nella scheda del formato con "Senza marca" scelta: stesse regole verso una marca che c'è già. Passando
+  tutte, i giochi prendono anche il prezzo della marca.
 - Eliminando una marca i suoi giochi passano alle sleeves senza marca; lo stock ci passa o si perde, a
   scelta. Si chiede solo se la marca ha sleeves o giochi.
 - Un gioco senza sleeves (`Game.bare`, `needs` vuoto) arriva da BoardGameGeek: non riserva nulla, sta in Giochi come "Sleeves da

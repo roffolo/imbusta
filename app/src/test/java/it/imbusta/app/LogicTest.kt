@@ -103,6 +103,39 @@ class LogicTest {
         assertEquals(closed, Backup.decode(Backup.encode(closed)))
     }
 
+    @Test fun leSleevesSenzaMarcaPassanoAUnaMarcaCheCEGia() {
+        // 63,5 × 88: 420 senza marca e 269 riservate, più 50 Mayday.
+        val before = sample().addBrand("63_5x88", Brand("b", "Mayday", 50, price = 400)).setPrice("63_5x88", null, 350)
+            .let { d -> d.copy(games = d.games.map { if (it.id == "g1") it.copy(prices = mapOf("63_5x88" to 300)) else it }) }
+        fun AppData.f() = formats.first { it.id == "63_5x88" }
+        fun AppData.s() = status().first { it.id == "63_5x88" }
+
+        val part = before.assignBrand("63_5x88", "b", 120)
+        assertEquals(listOf(300, 170), listOf(part.f().stock, part.f().brands.single().stock))
+        assertEquals("i giochi restano senza marca", before.games, part.games)
+        assertEquals(before.s().stock, part.s().stock)
+
+        val all = before.assignBrand("63_5x88", "b", 420)
+        assertEquals(listOf(0, 470), listOf(all.f().stock, all.f().brands.single().stock))
+        assertEquals(listOf("g1", "g4"), all.games.filter { it.brandIn(all.f()) == "b" }.map { it.id })
+        assertEquals("vale il prezzo della marca", emptyMap<String, Int>(), all.games.first { it.id == "g1" }.prices)
+        assertEquals("il prezzo della marca non cambia", 400, all.f().brands.single().price)
+        assertEquals("Senza marca sparisce", listOf("Mayday"), all.s().lots.map { it.label })
+        assertEquals(before.s().run { listOf(stock, reserved, free) }, all.s().run { listOf(stock, reserved, free) })
+
+        assertEquals(before, before.assignBrand("63_5x88", "b", 421))
+        assertEquals(before, before.assignBrand("63_5x88", "b", 0))
+        assertEquals(before, before.assignBrand("63_5x88", "no", 10))
+    }
+
+    @Test fun annullareUnoSwipeDopoAverAssegnatoTuttoSegueLaMarca() {
+        val start = sample().addBrand("63_5x88", Brand("b", "Mayday", 50))
+        val back = start.removeGame("g1", true, "s1").assignBrand("63_5x88", "b", 187).undoSwipe("s1")
+        val s = back.status().first { it.id == "63_5x88" }
+        assertEquals(listOf(470, 269, 201), listOf(s.stock, s.reserved, s.free))
+        assertEquals(listOf("Mayday"), s.lots.map { it.label })
+    }
+
     @Test fun unaParteDelleSleevesPassaAllaMarca() {
         val before = sample().setPrice("63_5x88", null, 350)
         val after = before.addBrand("63_5x88", Brand("b", "Mayday"), takeLoose = true, part = 120)

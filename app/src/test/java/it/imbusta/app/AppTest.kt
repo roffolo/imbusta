@@ -551,6 +551,51 @@ class AppTest : ScreenTest() {
         saved { it == sample() }
     }
 
+    private fun loose() = sample().addBrand("63_5x88", Brand("may", "Mayday", 120)).addBrand("63_5x88", Brand("gam", "Gamegenic", 60))
+
+    private fun pickBrand(name: String) = ui.onNode(hasText(name) and hasRole(androidx.compose.ui.semantics.Role.RadioButton)).performScrollTo().performClick()
+
+    @Test fun assegnaUnaMarcaAlleSleevesInCasa() {
+        start(loose()) // 63,5 × 88: 420 senza marca, 269 riservate
+        tab("Magazzino"); tap("63,5 × 88")
+        pickBrand("Mayday")
+        assertFalse("con una marca scelta c'è Modifica", shown("Assegna una marca"))
+        pickBrand("Senza marca"); shot("230-assegna-bottone")
+        tap("Assegna una marca")
+        assertTrue(shown("Da 120 a 540 in casa") && shown("Passano tutte a Mayday, con i giochi che le usano."))
+        shot("231-assegna-tutte")
+        val count = field("Quante sleeves")
+        count.performTextReplacement("0"); tap("Assegna")
+        assertTrue(shown("Scrivi quante sleeves"))
+        count.performTextReplacement("421"); tap("Assegna")
+        assertTrue(shown("Senza marca ne hai solo 420"))
+        count.performTextReplacement("200")
+        assertTrue(shown("ne mancheranno 49.", substring = true))
+        shot("232-assegna-manca")
+        count.performTextReplacement("120")
+        ui.onAllNodes(hasText("Gamegenic") and hasRole(androidx.compose.ui.semantics.Role.RadioButton)).onLast().performClick()
+        tap("Assegna 120 a Gamegenic")
+        saved { it.brands(10) == listOf("Mayday" to 120, "Gamegenic" to 180) && it.formats[10].stock == 300 }
+        assertTrue(shown("120 sleeves assegnate a Gamegenic"))
+        shot("233-assegna-fatto")
+        tap("Annulla")
+        saved { it == loose() }
+        ui.waitForIdle()
+        pickBrand("Senza marca"); tap("Assegna una marca"); tap("Assegna 420 a Mayday")
+        val d = saved { it.brands(10) == listOf("Mayday" to 540, "Gamegenic" to 60) }
+        assertTrue(d.games.filter { "63_5x88" in it.needs }.all { it.brands["63_5x88"] == "may" })
+        ui.waitForIdle()
+        assertFalse(shown("Senza marca") || shown("Assegna una marca"))
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun assegnaConSchermoPiccolo() {
+        start(loose())
+        tab("Magazzino"); tap("63,5 × 88"); pickBrand("Senza marca")
+        ui.onNodeWithText("Assegna una marca").performScrollTo(); shot("234-piccolo-assegna-bottone")
+        tap("Assegna una marca")
+        field("Quante sleeves").performScrollTo().performTextReplacement("200"); shot("235-piccolo-assegna")
+    }
+
     @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun parteDiMarcaConSchermoPiccolo() {
         start(sample())
         tab("Magazzino"); tap("63,5 × 88")
