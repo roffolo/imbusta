@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -185,7 +186,8 @@ internal fun Sheet(title: String, close: () -> Unit, content: @Composable Column
 @Composable
 fun Dashboard(m: AppModel, openSurvey: () -> Unit) {
     val all = m.data.status()
-    val low = all.filter { it.needsAttention }
+    val low = m.data.lowStock(all)
+    val used = if (m.data.lowOrder == LowSort.USED) m.data.usedSleeves() else null
     // Una marca può essere finita anche in un formato sopra la soglia.
     val under = low.all { it.level != Level.OK }
     val packs = all.sumOf { it.packsToBuy }
@@ -232,6 +234,7 @@ fun Dashboard(m: AppModel, openSurvey: () -> Unit) {
             }
             if (!fresh) Card {
                 if (low.isEmpty()) T("Ogni formato è sopra la sua soglia.", Modifier.padding(vertical = 18.dp))
+                if (low.size > 1) LowSortRow(m)
                 low.forEachIndexed { i, s ->
                     if (i > 0) Rule()
                     Row(
@@ -241,7 +244,7 @@ fun Dashboard(m: AppModel, openSurvey: () -> Unit) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             T(s.format.name, weight = 700)
                             s.brandNote?.let { T(it, size = 15, weight = 600, color = C.missing) }
-                            T(if (s.reserved > 0) "${s.reserved.it()} riservate su ${s.stock.it()} in casa" else "Nessuna riservata", size = 15, color = C.muted)
+                            T(lowNote(s, used), size = 15, color = C.muted)
                             T(if (s.packsToBuy > 0) "Compra ${s.packsToBuy} pack" else "Soglia ${s.threshold.it()}", size = 15, color = C.muted)
                         }
                         BigNumber(s, 32)
@@ -249,6 +252,55 @@ fun Dashboard(m: AppModel, openSurvey: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** [used] c'è solo quando si ordina per "Più usate": allora si dice quante. */
+private fun lowNote(s: FormatStatus, used: Map<String, Int>?): String {
+    if (used != null) return when (val n = used[s.format.name] ?: 0) {
+        0 -> "Mai usate finora"
+        1 -> "1 usata nei giochi imbustati"
+        else -> "${n.it()} usate nei giochi imbustati"
+    }
+    return if (s.reserved == 0) "Nessun gioco le richiede"
+    else s.reserved.it() + (if (s.reserved == 1) " richiesta, " else " richieste, ") + "${s.stock.it()} in casa"
+}
+
+/** Prima riga dell'elenco sotto soglia: dice l'ordine e apre la scelta. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LowSortRow(m: AppModel) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val now = m.data.lowOrder
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "Cambia l'ordine", role = Role.Button) { open = true }.padding(vertical = 8.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        FlowRow(Modifier.weight(1f), Arrangement.SpaceBetween) {
+            T("Ordina per", Modifier.padding(end = 12.dp), size = 16, color = C.muted)
+            T(now.label + if (now != LowSort.SIZE) "" else if (m.data.largestFirst) " ↓" else " ↑", size = 16, weight = 700, color = C.felt)
+        }
+        Icon(Icons.DOWN, C.felt, size = 18.dp)
+    }
+    Rule()
+    if (open) Sheet("Ordina per", { open = false }) {
+        Column(Modifier.selectableGroup()) {
+            m.data.lowSorts.forEach { sort ->
+                val on = sort == now
+                Rule()
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 64.dp).selectable(on, role = Role.RadioButton) { m.sortLow(sort); open = false }.padding(vertical = 10.dp),
+                    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(24.dp).border(if (on) 7.dp else 1.5.dp, if (on) C.felt else C.border, CircleShape))
+                    Column(Modifier.weight(1f)) {
+                        T(sort.label, weight = 700)
+                        T(sort.text, size = 15, color = C.muted)
+                    }
+                }
+            }
+        }
+        Btn("Chiudi", { open = false }, Modifier.fillMaxWidth())
     }
 }
 

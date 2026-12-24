@@ -42,6 +42,46 @@ class LogicTest {
 
     private fun sleeved(n: Int, bare: Int = 0) = List(n + bare) { SleevedGame("c$it", "Gioco $it", 1L + it, if (it < n) listOf(CostLine("45 × 68", null, 40)) else emptyList()) }
 
+    /** 41×63: 85 libere. 45×68: −36. 57,5×89: 38. 59×92 e 70×120 a zero, non richieste. 80×120: a zero, tutte riservate. */
+    private fun lowSample() = sample().setStock(mapOf("59x92" to 0, "70x120" to 0))
+        .let { d -> d.copy(games = d.games + Game("g5", "Rotte del Nord", mapOf("80x120" to 130), 9_000_000_000_000L)) }
+
+    private fun AppData.lowIds() = lowStock().map { it.id }
+
+    @Test fun ordineDeiFormatiSottoSoglia() {
+        val d = lowSample()
+        val size = listOf("41x63", "45x68", "57_5x89", "59x92", "70x120", "80x120")
+        assertEquals("all'inizio per misura", size, d.lowIds())
+        assertEquals("scelta di nuovo si inverte", size.reversed(), d.sortLow(LowSort.SIZE).lowIds())
+        assertEquals(size, d.sortLow(LowSort.SIZE).sortLow(LowSort.SIZE).lowIds())
+        assertEquals("tornando alla misura si riparte dalla più piccola", size, d.sortLow(LowSort.SIZE).sortLow(LowSort.MISSING).sortLow(LowSort.SIZE).lowIds())
+
+        val asked = d.sortLow(LowSort.REQUESTED)
+        assertEquals("con il +1 gli zeri seguono le richieste", listOf("45x68", "57_5x89", "80x120", "59x92", "70x120", "41x63"), asked.lowIds())
+        assertEquals("senza +1 vanno in fondo", listOf("45x68", "57_5x89", "80x120", "41x63", "59x92", "70x120"), asked.copy(buyAtZero = false).lowIds())
+
+        assertEquals(listOf("45x68", "59x92", "70x120", "80x120", "57_5x89", "41x63"), d.sortLow(LowSort.MISSING).lowIds())
+        assertEquals(asked, Backup.decode(Backup.encode(asked)))
+    }
+
+    @Test fun mancaUnaMarcaAncheSeLeAltreNeHanno() {
+        // 45×68: −36. 63,5×88: a Gamegenic ne mancano 60, Mayday ne ha libere.
+        val d = branded().let { b -> b.copy(games = b.games.map { if (it.id == "g1") it.copy(needs = mapOf("63_5x88" to 300)) else it }) }
+        assertEquals(listOf("63_5x88", "45x68"), d.sortLow(LowSort.MISSING).lowIds().take(2))
+    }
+
+    @Test fun piuUsateSoloConGiochiImbustati() {
+        val d = lowSample()
+        assertFalse(LowSort.USED in d.lowSorts)
+        assertFalse("i giochi da BGG non dicono quali sleeves usano", LowSort.USED in d.copy(collection = sleeved(0, bare = 3)).lowSorts)
+        val full = d.copy(collection = sleeved(2) + SleevedGame("x", "Il Faro di Vetro", 1, listOf(CostLine("59 × 92", "Mayday", 60), CostLine("59 × 92", null, 30)))).sortLow(LowSort.USED)
+        assertEquals(mapOf("45 × 68" to 80, "59 × 92" to 90), full.usedSleeves())
+        assertEquals("a parità, le più richieste", listOf("59x92", "45x68", "57_5x89", "80x120", "41x63", "70x120"), full.lowIds())
+        val empty = full.copy(collection = emptyList())
+        assertEquals("svuotata la collezione si torna alla misura", LowSort.SIZE, empty.lowOrder)
+        assertFalse("e la prima scelta non la inverte", empty.copy(lowSort = LowSort.USED).sortLow(LowSort.REQUESTED).largestFirst)
+    }
+
     @Test fun traguardi() {
         assertEquals(listOf(0, 10, 10, 25, 50, 50, 100, 100, 200, 300), listOf(9, 10, 24, 25, 50, 99, 100, 199, 200, 350).map(::milestoneFor))
         assertNull("i giochi da BGG non contano", AppData(collection = sleeved(9, bare = 200)).milestone())

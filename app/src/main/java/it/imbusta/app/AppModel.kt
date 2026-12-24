@@ -687,6 +687,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun setPrice(id: String, brand: String?, price: Int?) = update(data.setPrice(id, brand, price), notify = false)
     fun setBuyAtZero(on: Boolean) = update(data.copy(buyAtZero = on), notify = false)
     fun setGreyUnused(on: Boolean) = update(data.copy(greyUnused = on), notify = false)
+    fun sortLow(next: LowSort) = update(data.sortLow(next), notify = false)
     fun closeMilestone() = update(data.closeMilestone(), notify = false)
 
     fun closeSurvey() {

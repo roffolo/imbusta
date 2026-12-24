@@ -87,6 +87,15 @@ data class Game(
 @Serializable
 data class SwipeEntry(val id: String, val game: Game, val used: Boolean)
 
+/** Come ordinare i formati sotto soglia in dashboard. I nomi stanno nei dati salvati. */
+@Serializable
+enum class LowSort(val label: String, val text: String) {
+    REQUESTED("Più richieste", "Quante ne servono ai giochi da imbustare"),
+    MISSING("Più mancanti", "Prima quelle in negativo, poi quelle a zero"),
+    USED("Più usate", "In base ai giochi già imbustati"),
+    SIZE("Per misura", "Dalla più piccola. Toccala ancora per invertire"),
+}
+
 @Serializable
 data class AppData(
     val version: Int = VERSION,
@@ -113,6 +122,10 @@ data class AppData(
     val thanked: Int = 0,
     /** L'avviso del sondaggio in dashboard è già stato chiuso, o si è aperto il sondaggio. */
     val surveyed: Boolean = false,
+    /** L'ordine dell'elenco sotto soglia in dashboard: usa [lowOrder], che tiene conto della collezione vuota. */
+    val lowSort: LowSort = LowSort.SIZE,
+    /** Solo per [LowSort.SIZE]: dalla più grande. */
+    val largestFirst: Boolean = false,
 ) {
     companion object {
         const val VERSION = 1

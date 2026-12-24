@@ -22,6 +22,43 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "it-w390dp-h844dp-xhdpi")
 class AppTest : ScreenTest() {
+    private fun lowFirst(first: String, then: String) {
+        ui.waitForIdle()
+        fun top(name: String) = ui.onAllNodesWithText(name).fetchSemanticsNodes().last().positionInRoot.y
+        assertTrue("$first prima di $then", top(first) < top(then))
+    }
+
+    @Test fun ordinaLaDashboard() {
+        start(sample().setStock(mapOf("70x120" to 0)))
+        ui.onNodeWithText("Per misura ↑").performScrollTo()
+        lowFirst("41 × 63", "45 × 68")
+        tap("Per misura ↑")
+        assertFalse("collezione vuota", shown("Più usate"))
+        shot("220-ordina-menu")
+        ui.onNodeWithText("Più richieste").performClick()
+        saved { it.lowSort == LowSort.REQUESTED }
+        lowFirst("45 × 68", "57,5 × 89"); lowFirst("70 × 120", "41 × 63")
+        ui.onNodeWithText("266 richieste, 230 in casa").assertExists()
+        ui.onNodeWithText("41 × 63").performScrollTo(); shot("221-ordina-richieste")
+        scenario!!.close(); start(null)
+        assertTrue("resta anche riaprendo", shown("Più richieste"))
+        tap("Più richieste"); ui.onNodeWithText("Chiudi").performClick()
+        ui.waitForIdle()
+        tab("Giochi"); tap("Ticket to Ride Europa")
+        icon("Imbustato: scala 156 sleeves")
+        saved { it.collection.size == 1 }
+        tab("Dashboard"); tap("Più richieste"); ui.onNodeWithText("Più usate").performClick()
+        saved { it.lowSort == LowSort.USED }
+        ui.onNodeWithText("156 usate nei giochi imbustati").assertExists()
+        ui.onNodeWithText("41 × 63").performScrollTo(); shot("222-ordina-usate")
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun ordinaConSchermoPiccolo() {
+        start(sample().copy(collection = listOf(SleevedGame("c", "Il Faro di Vetro", 1, listOf(CostLine("45 × 68", null, 40)))), lowSort = LowSort.USED))
+        ui.onNodeWithText("Ordina per").performScrollTo(); shot("223-piccolo-ordina")
+        tap("Più usate"); shot("224-piccolo-ordina-menu")
+    }
+
     @Test fun dashboardEMagazzino() {
         start(sample())
         ui.onNodeWithText("2.093").assertIsDisplayed()

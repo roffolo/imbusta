@@ -401,6 +401,31 @@ fun List<GameStatus>.sort(sort: Sort): List<GameStatus> {
     return if (sort.ascending) ordered else ordered.reversed()
 }
 
+/** "Più usate" si propone solo con almeno un gioco imbustato di cui si sanno le sleeves. */
+val AppData.lowSorts: List<LowSort> get() = LowSort.entries.filter { it != LowSort.USED || sleevedCount() > 0 }
+
+/** L'ordine che vale adesso: se la collezione si svuota, da "Più usate" si torna alla misura. */
+val AppData.lowOrder: LowSort get() = lowSort.takeIf { it in lowSorts } ?: LowSort.SIZE
+
+/** Scegliendo di nuovo la misura si inverte. */
+fun AppData.sortLow(next: LowSort) = copy(lowSort = next, largestFirst = next == LowSort.SIZE && lowOrder == LowSort.SIZE && !largestFirst)
+
+/** Quante sleeves di ogni formato (per nome, come in [CostLine]) ci sono nei giochi imbustati. */
+fun AppData.usedSleeves(): Map<String, Int> = collection.flatMap { it.lines }.groupingBy { it.format }.fold(0) { sum, line -> sum + line.count }
+
+/** I formati da controllare, nell'ordine scelto; a parità, per misura. */
+fun AppData.lowStock(all: List<FormatStatus> = status()): List<FormatStatus> {
+    val low = all.filter { it.needsAttention }
+    return when (lowOrder) {
+        LowSort.SIZE -> if (largestFirst) low.reversed() else low
+        // Sotto quelle richieste: prima ciò che si compra lo stesso (il +1 a zero), in fondo gli zeri che non servono.
+        LowSort.REQUESTED -> low.sortedWith(compareBy({ -it.reserved }, { if (it.packsToBuy > 0) 0 else if (it.free > 0) 1 else 2 }))
+        // Può mancare una marca anche se le altre hanno sleeves libere.
+        LowSort.MISSING -> low.sortedWith(compareBy({ s -> -s.lots.sumOf { max(0, -it.free) } }, { it.free }))
+        LowSort.USED -> usedSleeves().let { used -> low.sortedWith(compareBy({ -(used[it.format.name] ?: 0) }, { -it.reserved })) }
+    }
+}
+
 // --- traguardi ---
 
 /** [step] è il traguardo raggiunto, [count] quanti sono adesso i giochi imbustati. */
