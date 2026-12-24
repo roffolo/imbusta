@@ -300,4 +300,19 @@ class TransferTest {
         assertEquals("Il file delle opzioni non contiene righe da importare.", error(""))
         assertTrue(options("Tieni sempre una scorta;;si").buyAtZero!!)
     }
+
+    @Test fun tabellaSenzaMarcheNonToccaIFormatiDivisi() {
+        val d = branded()
+        fun read(text: String) = Transfer.decode(text.encodeToByteArray(), d.formats)
+        val read = read("Formato;Sleeves\n45 x 68;50\n63,5 x 88;420")
+        assertEquals(listOf("63,5 × 88"), read.data!!.skipped)
+        val after = read.applyTo(d)
+        assertEquals(50, after.formats.first { it.id == "45x68" }.stock)
+        val split = after.formats.first { it.id == "63_5x88" }
+        assertEquals(listOf(0, 180, 240), listOf(split.stock) + split.brands.map { it.stock })
+        // Con la colonna Marca si sa di quali si parla, anche di quelle senza marca.
+        val named = read("Formato;Marca;Sleeves\n63,5 x 88;Mayday;10\n63,5 x 88;;5").applyTo(d).formats.first { it.id == "63_5x88" }
+        assertEquals(listOf(5, 10, 240), listOf(named.stock) + named.brands.map { it.stock })
+        assertTrue(assertThrows(TransferException::class.java) { read("Formato;Sleeves\n63,5 x 88;420") }.message!!.contains("colonna Marca"))
+    }
 }

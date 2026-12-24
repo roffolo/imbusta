@@ -186,9 +186,14 @@ fun AppData.formatProblem(width: Double?, height: Double?, title: String, except
 }
 
 /** Cambia misura, nome e pack; sleeves, marche, soglia e giochi restano. */
-fun AppData.editFormat(formatId: String, width: Double, height: Double, title: String, pack: Int) = mapFormat(formatId) { f ->
-    sized(f.id, width, height, title).let { f.copy(width = it.width, height = it.height, title = it.title, pack = pack) }
+fun AppData.editFormat(formatId: String, width: Double, height: Double, title: String, pack: Int): AppData {
+    val old = formats.firstOrNull { it.id == formatId } ?: return this
+    val new = sized(old.id, width, height, title).let { old.copy(width = it.width, height = it.height, title = it.title, pack = pack) }
+    return mapFormat(formatId) { new }.renameSleeved { if (it.format == old.name) it.copy(format = new.name) else it }
 }
+
+/** Anche la collezione usa il nome nuovo: è da lì che si riconoscono formato e marca di un gioco già imbustato. */
+private fun AppData.renameSleeved(change: (CostLine) -> CostLine) = copy(collection = collection.map { g -> g.copy(lines = g.lines.map(change)) })
 
 fun AppData.gamesUsing(formatId: String) = games.filter { formatId in it.needs }
 
@@ -228,8 +233,11 @@ fun AppData.addBrand(formatId: String, brand: Brand, takeLoose: Boolean = false)
 }
 
 /** Cambia nome, pack e prezzo; lo stock resta quello che è. */
-fun AppData.editBrand(formatId: String, brand: Brand) = mapFormat(formatId) { f ->
-    f.copy(brands = f.brands.map { if (it.id == brand.id) brand.copy(stock = it.stock) else it })
+fun AppData.editBrand(formatId: String, brand: Brand): AppData {
+    val format = formats.firstOrNull { it.id == formatId } ?: return this
+    val old = format.brands.firstOrNull { it.id == brand.id } ?: return this
+    return mapFormat(formatId) { f -> f.copy(brands = f.brands.map { if (it.id == brand.id) brand.copy(stock = it.stock) else it }) }
+        .renameSleeved { if (it.format == format.name && it.brand.equals(old.name, ignoreCase = true)) it.copy(brand = brand.name) else it }
 }
 
 /** Serve chiedere che cosa fare delle sleeves solo se la marca ne ha o se un gioco la usa. */
@@ -330,8 +338,11 @@ enum class StockFilter(val label: String, val matches: (FormatStatus) -> Boolean
     BUY("Pack da comprare", { it.packsToBuy > 0 }),
 }
 
+/** Per cercare: "Pokémon" e "pokemon" sono uguali. */
+fun plain(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
+
 /** "63.5 x 88" e "63,5×88" diventano uguali. */
-private fun sizeKey(text: String) = text.lowercase()
+private fun sizeKey(text: String) = plain(text)
     .filterNot { it.isWhitespace() }
     .replace('.', ',')
     .replace(Regex("(?<=\\d)[x*]"), "×")
@@ -342,13 +353,13 @@ fun List<FormatStatus>.search(query: String): List<FormatStatus> {
 }
 
 fun List<GameStatus>.search(query: String, formats: List<SleeveFormat>): List<GameStatus> {
-    val text = query.trim().lowercase()
+    val text = plain(query.trim())
     if (text.isEmpty()) return this
     val size = sizeKey(query)
     val matching = if (size.any { it.isDigit() }) {
         formats.filter { sizeKey(it.name).contains(size) }.map { it.id }.toSet()
     } else emptySet()
-    return filter { it.game.name.lowercase().contains(text) || it.game.needs.keys.any(matching::contains) }
+    return filter { plain(it.game.name).contains(text) || it.game.needs.keys.any(matching::contains) }
 }
 
 /** Con più filtri insieme si vede ciò che ne rispetta almeno uno; senza filtri, tutto. */

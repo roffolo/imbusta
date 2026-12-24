@@ -219,6 +219,25 @@ internal fun PriceQuestionSheet(m: AppModel, question: PriceQuestion) {
     }
 }
 
+/** Uscendo da un gioco con modifiche non salvate. */
+@Composable
+internal fun LeaveSheet(m: AppModel) = Sheet("Esci senza salvare?", m::stay) {
+    val name = m.draft.name.trim()
+    // Se manca qualcosa non si può ancora salvare: si dice cosa.
+    val problem = m.draftProblem()
+    T(
+        (if (name.isEmpty()) "Quello che hai scritto non è ancora salvato." else "Quello che hai scritto per $name non è ancora salvato.") +
+            if (problem == null) "" else " Per salvarlo: ${problem.replaceFirstChar(Char::lowercase)}.",
+        color = C.muted,
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (problem == null) Btn("Salva ed esci", { m.answerLeave(true) }, Modifier.fillMaxWidth(), height = 54.dp)
+        else Btn("Continua a modificare", m::stay, Modifier.fillMaxWidth(), height = 54.dp)
+        Btn("Esci senza salvare", { m.answerLeave(false) }, Modifier.fillMaxWidth(), 54.dp, Color.White, C.missing, C.missing)
+        if (problem == null) LinkBtn("Continua a modificare", C.felt, m::stay)
+    }
+}
+
 @Composable
 private fun Answer(title: String, note: String, main: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)

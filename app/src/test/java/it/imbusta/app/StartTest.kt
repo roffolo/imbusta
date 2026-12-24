@@ -264,4 +264,64 @@ class StartTest : ScreenTest() {
         assertFalse(shown("Correggo anche la Collezione?"))
         waitFor { store.read() == null }
     }
+
+    /** Come se Android avesse chiuso l'app mentre si era altrove: la memoria è persa. */
+    private fun reopen() {
+        scenario!!.close()
+        scenario = androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java)
+        ui.waitForIdle()
+    }
+
+    @Test fun chiusaMentreSiCercaIlFileBggRiprendeDalPassoDue() {
+        start(null)
+        pick("mie.csv", "45 x 68;120")
+        waitFor { shown("Importa e continua") }
+        tap("Importa e continua")
+        reopen()
+        assertTrue(shown("Passo 2 di 2"))
+        assertNull("finché non si finisce non si salva niente", store.read())
+        pickBgg()
+        waitFor { shown("Quali aggiungo?") }
+        choose("Torri di Carta", "In collezione")
+        reopen()
+        assertTrue("anche le scelte restano", shown("1 in collezione, 0 da imbustare"))
+        tap("Apri Imbusta")
+        val d = saved { it.collection.size == 1 }
+        assertEquals(120, d.formats.first { it.id == "45x68" }.stock)
+        reopen()
+        assertTrue("finito il primo avvio non torna", shown("Dashboard") && !shown("Passo 2 di 2"))
+    }
+
+    @Test fun chiusaMentreSiScriveUnGiocoLoRitrova() {
+        start(priced())
+        tab("Giochi"); tap("Aggiungi gioco")
+        field("Nome del gioco").performTextInput("Everdell")
+        ui.onNodeWithContentDescription("63,5 × 88,", substring = true).performClick()
+        field("Sleeves 63,5 × 88 necessarie").performTextInput("128")
+        scenario!!.onActivity { it.model.setDraftPrice("63_5x88", "may", 420) }
+        reopen()
+        assertTrue(shown("Nuovo gioco") && shown("Everdell"))
+        scenario!!.onActivity { assertEquals(mapOf(("63_5x88" to "may") to 420), it.model.draft.prices); assertEquals(128, it.model.draft.total) }
+        scenario!!.onActivity { it.model.back() }
+        tap("Esci senza salvare")
+        reopen()
+        assertFalse("uscendo senza salvare non torna", shown("Nuovo gioco"))
+    }
+
+    @Test fun unaSessioneIlleggibileNonFermaLApp() {
+        File(app.noBackupFilesDir, "in-corso.json").writeText("{rotto")
+        start(sample())
+        assertTrue(shown("Dashboard"))
+        assertFalse(File(app.noBackupFilesDir, "in-corso.json").exists())
+    }
+
+    @Test fun tabellaSuFormatoDivisoLoDicePrimaDiImportare() {
+        start(priced())
+        pick("mie.csv", "Formato;Sleeves\n45 x 68;50\n63,5 x 88;420")
+        waitFor { shown("Non cambio 63,5 × 88", substring = true) }
+        shot("151-formato-diviso")
+        tap("Importa")
+        val d = saved { d -> d.formats.first { it.id == "45x68" }.stock == 50 }
+        assertEquals(priced().formats.first { it.id == "63_5x88" }, d.formats.first { it.id == "63_5x88" }.copy(owned = priced().formats.first { it.id == "63_5x88" }.owned))
+    }
 }

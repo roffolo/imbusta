@@ -100,11 +100,12 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                 screen.starting -> Spacer(Modifier.navigationBarsPadding())
                 else -> NavBar(screen) {
                     m.showBare = false
-                    m.go(it)
+                    m.leave(it)
                 }
             }
         }
         if (exporting) ExportSheet(m.data, { exporting = false }, actions.export)
+        if (m.leaving != null) LeaveSheet(m)
         if (m.collectionFixes.isNotEmpty()) CollectionFixSheet(m, m.collectionFixes)
         // Dopo l'esportazione si torna alla domanda.
         if (startingOver && !exporting) StartOverSheet(m, { startingOver = false }) { exporting = true }
@@ -214,6 +215,16 @@ internal fun newFormats(read: Imported): String? {
     }
 }
 
+/** I formati divisi per marca che una tabella senza marche non può aggiornare. */
+internal fun skippedFormats(read: Imported): String? {
+    val names = read.skipped
+    return when (names.size) {
+        0 -> null
+        1 -> "Non cambio ${names[0]}: è diviso per marca. Per aggiornarlo aggiungi al file la colonna Marca."
+        else -> "Non cambio ${names.dropLast(1).joinToString(", ")} e ${names.last()}: sono divisi per marca. Per aggiornarli aggiungi al file la colonna Marca."
+    }
+}
+
 @Composable
 internal fun AddOptions(onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).dashed(C.felt, 10.dp, 1.5.dp)
@@ -247,6 +258,7 @@ private fun ImportSheet(m: AppModel, incoming: Incoming, actions: SystemActions)
                 ),
                 incoming.files[Part.DATA].orEmpty(), more = {
                     newFormats(read)?.let { T(it, size = 15, weight = 600, color = C.lowText) }
+                    skippedFormats(read)?.let { T(it, size = 15, weight = 600, color = C.lowText) }
                 }, trailing = done,
             )
             if (options != null) {

@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -41,7 +41,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 - Importando un'esportazione, un formato vuoto che il file non elenca sparisce perché era stato eliminato. Quelli di
   `laterFormats` no, a meno che il file li segni come "Eliminato": le versioni prima non li avevano.
 - Una tabella scritta a mano (senza colonna Tipo) aggiorna solo le quantità e crea da sola i formati che non conosce:
-  il riepilogo li elenca prima di importare.
+  il riepilogo li elenca prima di importare. Senza colonna Marca non tocca i formati divisi per marca (`Imported.skipped`), e lo dice.
 - Avvisi importati come accesi ma senza permesso di Android: restano spenti e si chiede il permesso.
 - Ogni formato ha la misura del suo pack (`SleeveFormat.pack`, 100 se non si cambia) e ogni marca la sua
   (`Brand.pack`). Per i conti usa `packOf` o `Lot.pack`, non la costante `PACK`.
@@ -130,10 +130,13 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
   tenerlo solo per il gioco. Un prezzo che manca si scrive invece subito in Impostazioni, senza domande.
 - La simulazione non salva niente, nemmeno i prezzi, finché non diventa un gioco.
 - Collezione: si guarda e basta. Le righe sono una copia (nomi, pack e prezzo del giorno) e non cambiano se poi
-  cambiano prezzi o formati. Solo un prezzo che mancava si aggiunge dopo, quando lo si scrive (`completeCollection`,
+  cambiano prezzi. Rinominando un formato o una marca seguono il nome nuovo (`renameSleeved`): è il nome che le lega ai prezzi. Solo un prezzo che mancava si aggiunge dopo, quando lo si scrive (`completeCollection`,
   `CostLine.late`), e la scheda lo dice. Se poi quel prezzo cambia, l'app chiede se correggere anche quei giochi
   (`collectionFixes`); i prezzi salvati il giorno stesso non si toccano mai. Importando un file, anche al primo avvio, non si chiede niente. Annullando lo swipe il gioco ne esce.
 - Primo avvio: passo 1 il file del magazzino, passo 2 quello di BGG, tutti e due saltabili. Non si salva niente finché non si apre l'app.
+- Uscendo dall'app (`onStop`) il primo avvio, la scelta BGG e il gioco non salvato vanno in `in-corso.json` (`Session`): se Android la chiude si
+  riprende da lì. Si legge una volta sola. Lasciando un gioco modificato si chiede sempre (`AppModel.leave`), tranne nella simulazione.
+- Le ricerche di testo usano `plain`: niente maiuscole né accenti.
 - In fondo a Impostazioni: "I tuoi dati" (importa da BGG, importa ed esporta) e, a parte, "Ricomincia da capo" (`startOver`), che cancella tutto e
   torna al primo avvio. Prima dice cosa si perde e propone di esportare. Non si annulla.
 - Dashboard in due sezioni, "Sleeves" (aperta di default) e "Da completare". Da lì i giochi si completano uno dopo l'altro (`Edit.queue`).

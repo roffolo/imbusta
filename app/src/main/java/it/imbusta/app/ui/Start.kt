@@ -193,7 +193,7 @@ fun BggChoose(m: AppModel, first: Boolean, actions: SystemActions) = BoxWithCons
     val known = remember(file, m.data, m.pendingImport, m.bggDifferent) { m.bggKnown() }
     val all = listed.filter { it.id !in known }
     val left = all.count { it.id !in m.bggPlaces }
-    val shown = listed.filter { it.name.contains(m.bggQuery.trim(), ignoreCase = true) }
+    val shown = plain(m.bggQuery.trim()).let { q -> listed.filter { plain(it.name).contains(q) } }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f).statusBarsPadding(), contentPadding = PaddingValues(20.dp, if (first) 28.dp else 16.dp)) {
             item {

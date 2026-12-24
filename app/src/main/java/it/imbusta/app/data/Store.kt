@@ -3,9 +3,12 @@ package it.imbusta.app.data
 import android.util.AtomicFile
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
+import it.imbusta.app.Session
+import kotlinx.serialization.json.Json
 
 /** Salva tutto in un solo file, scritto in modo atomico. Ce n'è uno solo per tutta l'app. */
-class Store(private val dir: File) {
+class Store(private val dir: File, private val temporary: File = dir) {
     private val file = AtomicFile(File(dir, "imbusta.json"))
 
     /** Se l'app si riapre prima che la scrittura sia finita, valgono questi e non quelli su disco. */
@@ -31,6 +34,26 @@ class Store(private val dir: File) {
             File(dir, "imbusta-illeggibile.json").writeText(text)
             null
         }
+    }
+
+    private val session get() = File(temporary, "in-corso.json")
+    private val json = Json { allowStructuredMapKeys = true; ignoreUnknownKeys = true }
+
+    /** null = non c'è niente in sospeso. Se non si riesce a scrivere si perde solo ciò che non era salvato. */
+    fun keepSession(value: Session?) {
+        if (value == null) session.delete()
+        else try {
+            session.writeText(json.encodeToString(Session.serializer(), value))
+        } catch (_: IOException) {
+            session.delete()
+        }
+    }
+
+    /** Si legge una volta sola: se qualcosa non va, la volta dopo l'app si apre normalmente. */
+    fun takeSession(): Session? {
+        val text = try { session.readText() } catch (_: IOException) { return null }
+        session.delete()
+        return try { json.decodeFromString(Session.serializer(), text) } catch (_: IllegalArgumentException) { null }
     }
 
     /** Toglie tutto dal telefono, anche un vecchio file illeggibile messo da parte. */

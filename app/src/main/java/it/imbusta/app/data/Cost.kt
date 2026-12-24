@@ -148,9 +148,11 @@ data class CollectionFix(val game: SleevedGame, val fixed: SleevedGame)
 fun AppData.collectionFixes(before: AppData): List<CollectionFix> {
     if (formats == before.formats) return emptyList()
     return collection.mapNotNull { g ->
-        val lines = g.lines.map { line ->
+        // Prima il formato poteva avere un altro nome.
+        val old = before.collection.firstOrNull { it.id == g.id }?.lines
+        val lines = g.lines.mapIndexed { i, line ->
             val now = if (line.late) today(line) else null
-            if (now == null || now.price == line.price || now.price == before.today(line)?.price) line else now
+            if (now == null || now.price == line.price || now.price == before.today(old?.getOrNull(i) ?: line)?.price) line else now
         }
         if (lines == g.lines) null else CollectionFix(g, g.copy(lines = lines))
     }
@@ -169,7 +171,7 @@ data class CollectionSort(val key: CollectionKey = CollectionKey.DATE, val ascen
     fun tap(next: CollectionKey) = if (next == key) copy(ascending = !ascending) else CollectionSort(next)
 }
 
-fun List<SleevedGame>.named(query: String) = query.trim().lowercase().let { q -> filter { it.name.lowercase().contains(q) } }
+fun List<SleevedGame>.named(query: String) = plain(query.trim()).let { q -> filter { plain(it.name).contains(q) } }
 
 /** Per prezzo, chi non ne ha uno resta in fondo in tutti e due i versi. */
 fun List<SleevedGame>.sort(sort: CollectionSort): List<SleevedGame> {

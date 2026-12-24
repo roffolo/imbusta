@@ -85,6 +85,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        model.forgetSession()
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) model.keepSession()
+        super.onStop()
+    }
+
     private fun setNotify(on: Boolean): Unit = when {
         !on || LowStockNotifier.allowed(this) -> model.setNotify(on)
         Build.VERSION.SDK_INT >= 33 -> permission.launch(Manifest.permission.POST_NOTIFICATIONS)

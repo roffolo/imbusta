@@ -181,4 +181,29 @@ class CostTest {
         val text = Transfer.encode(sample(), FileKind.CSV).getValue(Part.DATA).decodeToString()
         assertFalse("Prezzo" in text)
     }
+
+    @Test fun rinominareNonStaccaLaCollezione() {
+        val all = priced().setPrice("63_5x88", "may", null).setPrice("45x68", null, null)
+        val d = all.removeGame("g4", used = true, swipeId = "s", now = 1)
+            .editFormat("63_5x88", 63.5, 88.0, "Standard", 100)
+            .let { d -> d.editBrand("63_5x88", d.formats.first { it.id == "63_5x88" }.brands.first { it.id == "may" }.copy(name = "Mayday Premium")) }
+        assertEquals(listOf("45 × 68", "63,5 × 88 Standard, Mayday Premium"), d.collection[0].lines.map { it.name })
+        val done = d.setPrice("63_5x88", "may", 350).completeCollection()
+        assertEquals(350, done.collection[0].lines[1].price)
+        // "Lasciali come sono" vale anche dopo un cambio di nome: rinominare non è cambiare un prezzo.
+        val kept = done.setPrice("63_5x88", "may", 400)
+        assertEquals(1, kept.collectionFixes(done).size)
+        assertTrue(kept.editFormat("63_5x88", 63.5, 88.0, "Altro", 100).collectionFixes(kept).isEmpty())
+    }
+
+    @Test fun laRicercaNonGuardaGliAccenti() {
+        val d = AppData(
+            games = listOf(Game("a", "Pokémon", mapOf("45x68" to 1), 0), Game("b", "Perù", emptyMap(), 0)),
+            collection = listOf(SleevedGame("c", "Città", 0, emptyList())),
+        )
+        assertEquals(listOf("Pokémon"), d.gameStatus().search("pokemon", d.formats).map { it.game.name })
+        assertEquals(listOf("Perù"), d.gameStatus().search("PERÙ", d.formats).map { it.game.name })
+        assertEquals(1, d.collection.named(" citta").size)
+        assertEquals(1, d.status().search("63.5 x 88 perf").size)
+    }
 }

@@ -1,5 +1,6 @@
 package it.imbusta.app.data
 
+import kotlinx.serialization.Serializable
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.time.Instant
@@ -26,6 +27,7 @@ enum class Part(val label: String, private val file: String) {
 }
 
 /** Le opzioni lette da un file; null = il file non ne parla e resta quella di questo telefono. */
+@Serializable
 data class Options(
     val custom: Boolean? = null,
     val baseThreshold: Int? = null,
@@ -55,6 +57,7 @@ data class Options(
 }
 
 /** Quello che si sta per importare, da uno o più file. [files] dice da quale file viene ogni parte. */
+@Serializable
 data class Incoming(val data: Imported? = null, val options: Options? = null, val files: Map<Part, String> = emptyMap()) {
     /** Le esportazioni di prima della 1.4.5 hanno già le soglie, le tabelle scritte a mano non c'entrano con le opzioni. */
     val lacksOptions get() = options == null && data?.games != null && data.baseThreshold == null
@@ -80,6 +83,7 @@ data class Incoming(val data: Imported? = null, val options: Options? = null, va
  * una versione che non lo scriveva. [complete] = il file elenca tutti i formati, quindi quelli che mancano erano
  * stati eliminati.
  */
+@Serializable
 data class Imported(
     val stock: Map<String, Int>,
     val thresholds: Map<String, Int?> = emptyMap(),
@@ -99,6 +103,8 @@ data class Imported(
     val collection: List<SleevedGame>? = null,
     /** Formati che hanno avuto sleeves in casa, anche se ora sono a zero. */
     val owned: Set<String> = emptySet(),
+    /** Formati lasciati com'erano: qui sono divisi per marca e la tabella non dice di quale marca parla. */
+    val skipped: List<String> = emptyList(),
 ) {
     val formatIds: Set<String> get() = stock.keys + brands.keys + created.map { it.id }
 
@@ -374,6 +380,7 @@ object Transfer {
             val packs = HashMap<String, Int>()
             val prices = HashMap<String, Int>()
             val collection = ArrayList<SleevedGame>()
+            val skipped = LinkedHashSet<String>()
             var sleevedKey: Pair<String, String>? = null
             var gameKey: Pair<String, String>? = null
             var base: Int? = null
@@ -417,6 +424,12 @@ object Transfer {
                     "", ROW_FORMAT.lowercase() -> {
                         val id = known()
                         val own = brandOf(id)
+                        // Sommare il totale alle marche conterebbe due volte le stesse sleeves.
+                        if (type < 0 && brand < 0 && formats.first { it.id == id }.brands.isNotEmpty()) {
+                            int(count, -MAX_STOCK..MAX_STOCK, "il numero di sleeves")
+                            if (!skipped.add(formats.first { it.id == id }.name)) fail("il formato ${cell(size)} compare due volte.")
+                            return@forEach
+                        }
                         // In una tabella scritta a mano chi elenca un formato a zero dice che è finito.
                         if (type < 0 || cell(had).isNotEmpty()) owned += id
                         if (own == null) {
@@ -484,9 +497,10 @@ object Transfer {
                     else -> fail("il tipo \"${cell(type).take(30)}\" non esiste.")
                 }
             }
+            if (skipped.isNotEmpty() && stock.isEmpty()) throw TransferException("Qui questi formati sono divisi per marca: aggiungi al file la colonna Marca.")
             if (stock.isEmpty() && brands.isEmpty() && games.isEmpty() && collection.isEmpty()) throw TransferException("Il file non contiene righe da importare.")
             return Imported(stock, limits, base, if (type >= 0) games else null, brands, created, custom, complete = type >= 0 && (limit < 0 || custom != null), removed = removed, packs = packs,
-                prices = if (price >= 0) prices else null, collection = if (type >= 0 && price >= 0) collection else null, owned = owned)
+                prices = if (price >= 0) prices else null, collection = if (type >= 0 && price >= 0) collection else null, owned = owned, skipped = skipped.toList())
         }
 
         private fun format(text: String) = parse(text)?.let(formats::matching)

@@ -256,4 +256,46 @@ class CostScreenTest : ScreenTest() {
         tap("Aggiorna il prezzo")
         tab("Impostazioni"); tap("Prezzi dei pack"); shot("104-piccolo-prezzi")
     }
+
+    @Test fun uscireDaUnGiocoNonSalvatoChiede() {
+        start(priced())
+        tab("Giochi"); tap("Aggiungi gioco")
+        scenario!!.onActivity { it.model.back() }
+        ui.waitForIdle()
+        assertTrue("senza modifiche si esce e basta", shown("Aggiungi gioco"))
+
+        tap("Aggiungi gioco")
+        field("Nome del gioco").performTextInput("Everdell")
+        scenario!!.onActivity { it.model.back() }
+        ui.waitForIdle()
+        assertTrue(shown("Per salvarlo: scegli un formato", substring = true) && !shown("Salva ed esci"))
+        shot("150-esci-incompleto")
+        tap("Continua a modificare")
+        assertTrue(shown("Everdell"))
+        ui.onNodeWithContentDescription("80 × 120,", substring = true).performClick()
+        field("Sleeves 80 × 120 necessarie").performTextInput("60")
+        tab("Collezione")
+        shot("149-esci")
+        tap("Salva ed esci")
+        saved { d -> d.games.any { it.name == "Everdell" && it.total == 60 } }
+        assertTrue("si va dove si voleva andare", shown("I giochi che hai già imbustato"))
+
+        tab("Giochi"); seek("Everdell"); tap("Everdell")
+        field("Nome del gioco").performTextReplacement("Altro")
+        scenario!!.onActivity { it.model.back() }
+        tap("Esci senza salvare")
+        assertTrue(saved { true }.games.any { it.name == "Everdell" })
+        assertTrue(shown("Aggiungi gioco"))
+    }
+
+    @Test fun uscendoConUnPrezzoCambiatoPrimaChiedeDelPrezzo() {
+        start(priced())
+        tab("Giochi"); seek("Le case della follia"); tap("Le case della follia")
+        scenario!!.onActivity { it.model.setDraftPrice("45x68", null, 444) }
+        tab("Collezione"); tap("Salva ed esci")
+        assertTrue(shown("Aggiorno il prezzo?"))
+        tap("Solo per questo gioco")
+        saved { d -> d.games.any { it.prices["45x68"] == 444 } }
+        assertTrue(shown("I giochi che hai già imbustato"))
+    }
 }

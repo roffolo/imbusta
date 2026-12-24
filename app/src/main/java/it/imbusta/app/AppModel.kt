@@ -14,43 +14,60 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import java.io.IOException
 import java.util.UUID
 
 /** Le schermate del primo avvio, senza barra in basso. */
 val Screen.starting get() = this == Screen.Setup || this == Screen.Bgg(first = true) || this == Screen.BggChoice(first = true)
 
+@Serializable
 sealed interface Screen {
     /** Primo avvio, passo 1: il file del magazzino. Non si salva niente finché non si apre l'app. */
+    @Serializable
     data object Setup : Screen
     /** Il file di BoardGameGeek: passo 2 del primo avvio se [first], altrimenti da Impostazioni. */
+    @Serializable
     data class Bgg(val first: Boolean) : Screen
     /** Quali giochi del file aggiungere, e dove. */
+    @Serializable
     data class BggChoice(val first: Boolean) : Screen
     /** Le sleeves in casa, formato per formato. */
+    @Serializable
     data object Counts : Screen
+    @Serializable
     data object Dashboard : Screen
+    @Serializable
     data object Stock : Screen
+    @Serializable
     data class Format(val id: String, val from: Screen) : Screen
+    @Serializable
     data object Games : Screen
     /** Con [simulate] si calcola solo il costo: niente nome e niente da salvare. */
+    @Serializable
     data class Edit(
         val from: Screen, val simulate: Boolean = false,
         /** I giochi da completare uno dopo l'altro (id), quando si parte dalla dashboard. */
         val queue: List<String> = emptyList(),
     ) : Screen
     /** I giochi già imbustati. */
+    @Serializable
     data object Collection : Screen
+    @Serializable
     data object Settings : Screen
     /** Le soglie formato per formato. */
+    @Serializable
     data object Limits : Screen
     /** I prezzi dei pack. */
+    @Serializable
     data object Prices : Screen
     /** Crea un formato, o modifica quello con questo [id]. */
+    @Serializable
     data class FormatForm(val from: Screen, val id: String? = null) : Screen
 }
 
 /** Il gioco che si sta scrivendo. Quantità null = formato scelto ma campo ancora vuoto. */
+@Serializable
 data class Draft(
     val id: String? = null, val name: String = "", val needs: Map<String, Int?> = emptyMap(),
     /** Marche scelte per formato (null = senza marca). Chi non c'è usa quella proposta. */
@@ -64,6 +81,16 @@ data class Draft(
 
     val total get() = needs.values.sumOf { it ?: 0 }
 }
+
+/**
+ * Ciò che si stava facendo quando si è usciti dall'app, magari per andare nel browser: se intanto Android la chiude,
+ * si riparte da qui. Ci sono il primo avvio, la scelta dei giochi BGG e il gioco che si sta scrivendo.
+ */
+@Serializable
+data class Session(
+    val screen: Screen, val draft: Draft = Draft(), val incoming: Incoming? = null,
+    val bgg: BggFile? = null, val places: Map<String, BggPlace> = emptyMap(), val different: Set<String> = emptySet(),
+)
 
 /** I prezzi cambiati in un gioco, in attesa di sapere se aggiornarli ovunque. [use] = lo si stava segnando come imbustato. */
 data class PriceQuestion(val changes: List<PriceChange>, val use: Boolean)
@@ -130,6 +157,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             screen = Screen.Setup
             data = AppData(greyUnused = true)
         } else data = saved.completeCollection()
+        store.takeSession()?.let(::resume)
         // Fuori da viewModelScope: chiudendo l'app l'ultimo salvataggio deve comunque finire.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             for (next in saves) {
@@ -140,6 +168,39 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    /** Il gioco che si sta scrivendo, anche mentre si crea un formato per lui. */
+    private val editing get() = screen as? Screen.Edit ?: (screen as? Screen.FormatForm)?.from as? Screen.Edit
+
+    /** Si esce dall'app: mette da parte ciò che non è ancora salvato. */
+    fun keepSession() {
+        val edit = editing
+        val now = screen
+        store.keepSession(
+            when {
+                now.starting || now is Screen.BggChoice -> Session(now, incoming = pendingImport, bgg = bgg, places = bggPlaces, different = bggDifferent)
+                edit != null && draftChanged() -> Session(edit, draft)
+                else -> null
+            },
+        )
+    }
+
+    /** L'app è di nuovo aperta e ha ancora tutto in memoria. */
+    fun forgetSession() = store.keepSession(null)
+
+    private fun resume(session: Session) {
+        val next = session.screen
+        // Il primo avvio vale solo finché non c'è niente di salvato, il resto solo dopo.
+        if (next.starting != (screen == Screen.Setup) || next is Screen.BggChoice && session.bgg == null) return
+        val ids = data.formats.map { it.id }.toSet()
+        if (session.draft.id != null && data.games.none { it.id == session.draft.id }) return
+        draft = session.draft.copy(needs = session.draft.needs.filterKeys { it in ids })
+        pendingImport = session.incoming
+        bgg = session.bgg
+        bggPlaces = session.places
+        bggDifferent = session.different
+        screen = next
     }
 
     override fun onCleared() {
@@ -191,6 +252,35 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         beforePrices = if (next == Screen.Prices) data else null
         message = null
         priceQuestion = null
+        leaving = null
+        after = null
+    }
+
+    /** Dove si stava andando lasciando un gioco non salvato, finché non si decide che cosa farne. */
+    var leaving by mutableStateOf<Screen?>(null)
+        private set
+
+    /** Dove andare dopo aver salvato, se non è da dove si era aperto il gioco. */
+    private var after: Screen? = null
+
+    /** Come [go], ma se il gioco che si sta scrivendo si perderebbe prima chiede. */
+    fun leave(next: Screen) {
+        val edit = editing
+        if (edit != null && !edit.simulate && next !is Screen.Edit && draftChanged()) leaving = next else go(next)
+    }
+
+    fun stay() {
+        leaving = null
+    }
+
+    fun answerLeave(save: Boolean) {
+        val to = leaving ?: return
+        if (!save) return go(to)
+        leaving = null
+        after = to
+        saveDraft()
+        // Se chiede dei prezzi, si esce dopo la risposta.
+        if (priceQuestion == null) after = null
     }
 
     fun openFormat(id: String) = go(Screen.Format(id, screen))
@@ -207,7 +297,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             Screen.Dashboard, Screen.Setup -> return false
             else -> Screen.Dashboard
         }
-        go(previous)
+        leave(previous)
         return true
     }
 
@@ -340,6 +430,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Dalla scheda di un gioco si torna da dove la si era aperta. */
     private fun leaveGame() {
+        after?.let { return go(it) }
         val edit = screen as? Screen.Edit
         val next = nextBare()
         if (next == null) go(edit?.from ?: Screen.Games) else {
@@ -381,11 +472,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun openDraft(game: Game) {
+        draft = draftOf(game)
+    }
+
+    private fun draftOf(game: Game): Draft {
         val used = data.formats.filter { it.id in game.needs }
-        draft = Draft(
+        return Draft(
             game.id, game.name, game.needs, used.associate { it.id to game.brandIn(it) },
             used.mapNotNull { f -> game.prices[f.id]?.let { (f.id to game.brandIn(f)) to it } }.toMap(),
         )
+    }
+
+    /** Un formato scelto ma senza quantità non è ancora una modifica. */
+    private fun draftChanged(): Boolean {
+        fun Draft.real() = needs.filterValues { (it ?: 0) > 0 }.let { n -> copy(name = name.trim(), needs = n, brands = brands.filterKeys { it in n }, prices = prices.filterKeys { it.first in n }) }
+        return draft.real() != (data.games.firstOrNull { it.id == draft.id }?.let(::draftOf) ?: Draft()).real()
     }
 
     fun simulate() {
@@ -411,7 +512,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         draft = next
     }
 
-    private fun draftProblem(): String? = when {
+    fun draftProblem(): String? = when {
         draft.name.isBlank() -> "Scrivi il nome del gioco"
         // Un gioco già in elenco può restare senza sleeves indicate.
         draft.total == 0 && (draft.needs.isNotEmpty() || data.games.none { it.id == draft.id }) -> "Scegli un formato e scrivi quante sleeves servono"
@@ -441,6 +542,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closePriceQuestion() {
+        after = null
         priceQuestion = null
     }
 

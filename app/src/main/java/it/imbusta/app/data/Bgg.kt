@@ -1,8 +1,10 @@
 package it.imbusta.app.data
 
+import kotlinx.serialization.Serializable
 import java.util.UUID
 
 /** Un gioco della collezione di BoardGameGeek. */
+@Serializable
 data class BggGame(
     val id: String, val name: String, val year: Int? = null, val expansion: Boolean = false,
     /** Il titolo originale, quando l'edizione ne ha un altro. */
@@ -10,6 +12,7 @@ data class BggGame(
 )
 
 /** I giochi posseduti letti dal file di BoardGameGeek. [others] = righe lasciate fuori: desideri, prestati, venduti. */
+@Serializable
 data class BggFile(val games: List<BggGame>, val others: Int)
 
 /** Dove mettere un gioco di BoardGameGeek. Chi non viene scelto resta fuori. */
@@ -45,8 +48,7 @@ object Bgg {
 }
 
 /** "Dune: Imperium – Uprising" e "dune imperium uprising" sono lo stesso gioco: contano solo lettere e cifre, senza accenti. */
-private fun nameKey(name: String) = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).lowercase()
-    .filter(Char::isLetterOrDigit).ifEmpty { name.trim() }
+private fun nameKey(name: String) = plain(name).filter(Char::isLetterOrDigit).ifEmpty { name.trim() }
 
 /** Il gioco di Imbusta che sembra lo stesso di uno del file, e dove si trova. */
 data class BggMatch(val name: String, val place: BggPlace)
