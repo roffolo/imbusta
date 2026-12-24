@@ -19,7 +19,7 @@ import java.io.IOException
 import java.util.UUID
 
 /** Le schermate del primo avvio, senza barra in basso. */
-val Screen.starting get() = this == Screen.Setup || this == Screen.Bgg(first = true) || this == Screen.BggGuide(first = true) || this == Screen.BggChoice(first = true) || this is Screen.StartCosts
+val Screen.starting get() = this == Screen.Setup || this == Screen.Bgg(first = true) || this == Screen.BggGuide(first = true) || this == Screen.BggChoice(first = true) || this is Screen.StartCosts || this is Screen.StartSwipe
 
 @Serializable
 sealed interface Screen {
@@ -38,6 +38,9 @@ sealed interface Screen {
     /** Passo 3 del primo avvio: calcolare i costi? Con [chosen] si arriva dalla scelta dei giochi, altrimenti si è saltata. */
     @Serializable
     data class StartCosts(val chosen: Boolean) : Screen
+    /** L'ultimo passo del primo avvio: segnare i giochi con lo swipe o aprendoli? [chosen] come in [StartCosts]. */
+    @Serializable
+    data class StartSwipe(val chosen: Boolean) : Screen
     /** Le sleeves in casa, formato per formato. */
     @Serializable
     data object Counts : Screen
@@ -101,7 +104,7 @@ data class Draft(
 data class Session(
     val screen: Screen, val draft: Draft = Draft(), val incoming: Incoming? = null,
     val bgg: BggFile? = null, val places: Map<String, BggPlace> = emptyMap(), val different: Set<String> = emptySet(),
-    val sleeved: SleevedGame? = null, val costs: Boolean = true, val price: Int? = null,
+    val sleeved: SleevedGame? = null, val costs: Boolean = true, val price: Int? = null, val swipe: Boolean = true,
 )
 
 data class Message(val text: String, val undo: ((AppData) -> AppData)? = null, val key: Long = System.nanoTime())
@@ -164,15 +167,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var importProblem by mutableStateOf<String?>(null)
         private set
 
-    /** Le risposte del passo 3 del primo avvio. Il prezzo è quello generale di un pack. */
+    /** Le risposte degli ultimi passi del primo avvio. Il prezzo è quello generale di un pack. */
     var startCosts by mutableStateOf(true)
     var startPrice by mutableStateOf<Int?>(null)
+    var startSwipe by mutableStateOf(true)
 
-    /** Il file delle opzioni dice già se calcolare i costi. */
+    /** Il file delle opzioni può rispondere già a queste domande. */
     private val knowsCosts get() = pendingImport?.options?.costs != null
+    private val knowsSwipe get() = pendingImport?.options?.swipe != null
 
     /** I passi del primo avvio. */
-    val startSteps get() = if (knowsCosts) 2 else 3
+    val startSteps get() = 2 + (if (knowsCosts) 0 else 1) + if (knowsSwipe) 0 else 1
 
     init {
         val saved = store.load()
@@ -202,7 +207,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val now = screen
         store.keepSession(
             when {
-                now.starting || now is Screen.BggChoice || now is Screen.BggGuide -> Session(now, incoming = pendingImport, bgg = bgg, places = bggPlaces, different = bggDifferent, costs = startCosts, price = startPrice)
+                now.starting || now is Screen.BggChoice || now is Screen.BggGuide -> Session(now, incoming = pendingImport, bgg = bgg, places = bggPlaces, different = bggDifferent, costs = startCosts, price = startPrice, swipe = startSwipe)
                 edit != null && draftChanged() -> Session(edit, draft)
                 now is Screen.Sleeved && sleevedChanged() -> Session(now, sleeved = sleeved)
                 else -> null
@@ -216,7 +221,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private fun resume(session: Session) {
         val next = session.screen
         // Il primo avvio vale solo finché non c'è niente di salvato, il resto solo dopo.
-        if (next.starting != (screen == Screen.Setup) || (next is Screen.BggChoice || next == Screen.StartCosts(chosen = true)) && session.bgg == null) return
+        if (next.starting != (screen == Screen.Setup) || (next is Screen.BggChoice || next == Screen.StartCosts(chosen = true) || next == Screen.StartSwipe(chosen = true)) && session.bgg == null) return
         val ids = data.formats.map { it.id }.toSet()
         if (next is Screen.Sleeved && (session.sleeved == null || data.collection.none { it.id == next.id })) return
         sleeved = session.sleeved
@@ -228,6 +233,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         bggDifferent = session.different
         startCosts = session.costs
         startPrice = session.price
+        startSwipe = session.swipe
         screen = next
         if (next.typesPrices) beforePrices = data
     }
@@ -323,6 +329,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun openFormat(id: String) = go(Screen.Format(id, screen))
 
+    private fun beforeQuestions(chosen: Boolean) = if (chosen) Screen.BggChoice(first = true) else Screen.Bgg(first = true)
+
     /** true se c'era una schermata a cui tornare. */
     fun back(): Boolean {
         val previous = when (val s = screen) {
@@ -332,7 +340,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Screen.Bgg -> if (s.first) Screen.Setup else Screen.Settings
             is Screen.BggChoice -> Screen.Bgg(s.first)
             is Screen.BggGuide -> Screen.Bgg(s.first)
-            is Screen.StartCosts -> if (s.chosen) Screen.BggChoice(first = true) else Screen.Bgg(first = true)
+            is Screen.StartCosts -> beforeQuestions(s.chosen)
+            is Screen.StartSwipe -> if (knowsCosts) beforeQuestions(s.chosen) else Screen.StartCosts(s.chosen)
             Screen.Limits, Screen.Prices -> Screen.Settings
             is Screen.Sleeved -> Screen.Collection
             Screen.Dashboard, Screen.Setup -> return false
@@ -781,6 +790,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun setBasePrice(value: Int?) = update(data.copy(basePrice = value), notify = false)
     fun setCustomPrices(on: Boolean) = update(data.copy(customPrices = on), notify = false)
     fun setBuyAtZero(on: Boolean) = update(data.copy(buyAtZero = on), notify = false)
+    fun setSwipe(on: Boolean) = update(data.copy(swipe = on), notify = false)
     fun setGreyUnused(on: Boolean) = update(data.copy(greyUnused = on), notify = false)
     fun sortLow(next: LowSort) = update(data.sortLow(next), notify = false)
     fun closeMilestone() = update(data.closeMilestone(), notify = false)
@@ -817,6 +827,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         cancelImport()
         startCosts = true
         startPrice = null
+        startSwipe = true
         go(Screen.Setup)
     }
 
@@ -896,17 +907,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Aggiunge i giochi scelti. Al primo avvio passa alla domanda sui costi, se il file non risponde già; dopo l'ultimo passo
+     * Aggiunge i giochi scelti. Al primo avvio passa alle domande su costi e swipe, se il file non risponde già; dopo l'ultima
      * salva tutto e apre l'app, anche senza giochi.
      * true se bisogna chiedere il permesso per gli avvisi, come in [confirmImport].
      */
     fun finishBgg(): Boolean {
         val first = screen.starting
         val before = data
-        val asked = screen as? Screen.StartCosts
-        val choosing = screen is Screen.BggChoice || asked?.chosen == true
-        if (first && asked == null && !knowsCosts) {
-            go(Screen.StartCosts(choosing))
+        val now = screen
+        val choosing = now is Screen.BggChoice || now is Screen.StartCosts && now.chosen || now is Screen.StartSwipe && now.chosen
+        val question = when {
+            !first || now is Screen.StartSwipe -> null
+            now !is Screen.StartCosts && !knowsCosts -> Screen.StartCosts(choosing)
+            !knowsSwipe -> Screen.StartSwipe(choosing)
+            else -> null
+        }
+        if (question != null) {
+            go(question)
             return false
         }
         val places = if (choosing) bggPlaces else emptyMap()
@@ -918,8 +935,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         // Chi c'è già non cambia, ma prende il codice: da ora si riconosce anche se cambia nome.
         val linked = bgg?.takeIf { choosing }?.let { base.linkBgg(it, bggDifferent) } ?: base
         val next = linked.addFromBgg(list, places).leaveOut(list.filter { it.id !in bggDifferent || it.id in places }, places).let {
-            if (asked == null) it else it.copy(costs = startCosts, basePrice = startPrice.takeIf { startCosts } ?: it.basePrice)
-        }
+            if (!first || knowsCosts) it else it.copy(costs = startCosts, basePrice = startPrice.takeIf { startCosts } ?: it.basePrice)
+        }.let { if (!first || knowsSwipe) it else it.copy(swipe = startSwipe) }
         if (first) cancelImport()
         if (first || next != before) update(if (ask) next.copy(notify = false) else next, notify = false)
         if (first) collectionFixes = emptyList() // i prezzi vengono dal file, non da una correzione

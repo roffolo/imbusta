@@ -11,8 +11,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import kotlin.math.sign
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -806,7 +814,8 @@ private fun GamesTop(m: AppModel, all: List<GameStatus>, shown: List<GameStatus>
                 ) { m.sort = m.gameSort.tap(key) }
             }
         }
-        FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
+        if (!m.data.swipe) T("Tocca un gioco per modificarlo, segnarlo imbustato o eliminarlo.", size = 15, color = C.muted)
+        else FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
             SwipeHint("Elimina", "non le scala", Icons.TRASH, C.missing, left = true)
             SwipeHint("Imbustato", "scala le sleeves", Icons.SLEEVE, C.felt, left = false)
         }
@@ -817,7 +826,7 @@ private fun GamesTop(m: AppModel, all: List<GameStatus>, shown: List<GameStatus>
 @Composable
 private fun SwipeHistory(m: AppModel) =
     Column(Modifier.padding(top = 6.dp)) {
-        Heading("Ultimi swipe")
+        Heading("Ultimi giochi tolti")
         m.data.history.forEach { h ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -825,7 +834,7 @@ private fun SwipeHistory(m: AppModel) =
                     T(if (h.used && h.game.bare) "Imbustato, sleeves non indicate" else if (h.used) "Imbustato, −${h.game.total.it()} sleeves" else "Eliminato", size = 15, color = C.muted)
                 }
                 Btn(
-                    "Annulla", { m.undoSwipe(h) }, Modifier.semantics { contentDescription = "Annulla lo swipe di ${h.game.name}" },
+                    "Annulla", { m.undoSwipe(h) }, Modifier.semantics { contentDescription = "Rimetti ${h.game.name}" },
                     height = 44.dp, background = Color.Transparent, color = C.felt, outline = C.felt,
                 )
             }
@@ -873,10 +882,62 @@ private fun GameFilterSheet(m: AppModel, all: List<GameStatus>, close: () -> Uni
     }
 }
 
-/** Basta spostare la scheda di tanto, oppure di poco ma con un gesto veloce. */
-private val SWIPE_DISTANCE = 72.dp
-private val SWIPE_FLING_DISTANCE = 20.dp
-private val SWIPE_FLING_SPEED = 400.dp
+/**
+ * Lo swipe vale spostando la scheda di un terzo, oppure di circa un centimetro ma con un gesto deciso. Deve sembrare uno swipe
+ * fin dall'inizio: un movimento in diagonale è di chi sta scorrendo l'elenco.
+ */
+private const val SWIPE_PART = 1f / 3
+private val SWIPE_FLING_DISTANCE = 64.dp
+private val SWIPE_FLING_SPEED = 800.dp
+private const val SWIPE_SLOPE = 1.5f
+
+/**
+ * Trascina in orizzontale, e solo se il gesto parte in orizzontale. Chi ferma con il dito l'elenco che corre non trascina niente.
+ * [end] riceve la velocità, o null se il gesto è stato interrotto.
+ */
+@Composable
+private fun Modifier.swipeable(enabled: Boolean, start: () -> Unit, move: (Float) -> Unit, end: (Float?) -> Unit): Modifier {
+    // Il gesto dura più di un disegno: senza questi userebbe la larghezza e il gioco di quando è nato.
+    val onStart by rememberUpdatedState(start)
+    val onMove by rememberUpdatedState(move)
+    val onEnd by rememberUpdatedState(end)
+    return if (!enabled) this else pointerInput(Unit) {
+        val slop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            // L'elenco che sta correndo si prende il tocco per primo: qui arriva già usato.
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (down.isConsumed) return@awaitEachGesture
+            val tracker = VelocityTracker().apply { addPointerInputChange(down) }
+            var swiping = false
+            var speed: Float? = null
+            try {
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.changedToDownIgnoreConsumed()) continue // lo stesso tocco, già usato da clickable
+                    if (change.isConsumed) break
+                    tracker.addPointerInputChange(change)
+                    if (change.changedToUpIgnoreConsumed()) {
+                        speed = tracker.calculateVelocity().x
+                        break
+                    }
+                    if (swiping) onMove(change.positionChange().x)
+                    else {
+                        val (x, y) = change.position - down.position
+                        if (maxOf(abs(x), abs(y)) <= slop) continue
+                        if (abs(x) < SWIPE_SLOPE * abs(y)) break
+                        swiping = true
+                        onStart()
+                        onMove(x - slop * sign(x))
+                    }
+                    change.consume()
+                }
+            } finally {
+                // Anche se il gesto viene interrotto la scheda non resta a metà.
+                if (swiping) onEnd(speed)
+            }
+        }
+    }
+}
 
 @Composable
 private fun GameRow(m: AppModel, g: GameStatus) {
@@ -889,17 +950,18 @@ private fun GameRow(m: AppModel, g: GameStatus) {
     var leaving by remember { mutableStateOf(false) }
     var width by remember { mutableIntStateOf(1) }
     val density = LocalDensity.current
-    val enough = with(density) { SWIPE_DISTANCE.toPx() }
+    // Letta al momento: al primo disegno la larghezza non si sa ancora.
+    fun farEnough() = abs(x) > width * SWIPE_PART
     val minimum = with(density) { SWIPE_FLING_DISTANCE.toPx() }
     val fast = with(density) { SWIPE_FLING_SPEED.toPx() }
     val game = g.game
     val right = x > 0
 
-    fun release(speed: Float) {
-        val sameWay = speed * x > 0
+    fun release(speed: Float?) {
         val done = when {
-            abs(speed) > fast -> sameWay && abs(x) > minimum // gesto veloce: conta la direzione
-            else -> abs(x) > enough
+            speed == null -> false
+            abs(speed) > fast -> speed * x > 0 && abs(x) > minimum // gesto veloce: conta la direzione
+            else -> farEnough()
         }
         leaving = done
         settling = scope.launch {
@@ -907,7 +969,14 @@ private fun GameRow(m: AppModel, g: GameStatus) {
             if (done) m.swipe(game, used = x > 0)
         }
     }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (right) C.felt else C.missing).onSizeChanged { width = it.width }) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (right) C.felt else C.missing).onSizeChanged { width = it.width }
+        // Sulla cornice, che sta ferma: sulla scheda che si sposta le distanze sarebbero sbagliate.
+        .swipeable(m.data.swipe && !leaving, { settling?.cancel() }, { d ->
+            val before = farEnough()
+            x += d
+            // Una piccola vibrazione dice che si può lasciare.
+            if (!before && farEnough()) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }, { release(it) })) {
         if (x != 0f) Row(
             Modifier.align(if (right) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 18.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
@@ -918,17 +987,6 @@ private fun GameRow(m: AppModel, g: GameStatus) {
         }
         Column(
             Modifier.fillMaxWidth().offset { IntOffset(x.roundToInt(), 0) }
-                .draggable(
-                    rememberDraggableState { d ->
-                        val before = abs(x) > enough
-                        x += d
-                        // Una piccola vibrazione dice che si può lasciare.
-                        if (!before && abs(x) > enough) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    },
-                    Orientation.Horizontal, enabled = !leaving,
-                    onDragStarted = { settling?.cancel() },
-                    onDragStopped = { speed -> release(speed) },
-                )
                 .background(Color.White).clickable(onClickLabel = "Modifica", role = Role.Button) { m.editGame(game) }
                 .semantics {
                     customActions = listOf(
@@ -981,11 +1039,25 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
 
     Box(Modifier.weight(1f)) {
         Page(gap = 18, top = 16) {
-            BackTitle(if (simulate) "Simulazione" else if (owned) "Aggiungi alla collezione" else if (saved == null) "Nuovo gioco" else "Modifica gioco", { m.back() }, note = if (queue.isEmpty()) null else "${queue.indexOf(d.id) + 1} di ${queue.size}") {
-                // Stesse icone dello swipe.
-                if (saved != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionIcon(Icons.SLEEVE, if (d.needs.isEmpty()) "Imbustato: metti in collezione" else "Imbustato: scala ${d.total.it()} sleeves", C.felt, { m.useDraft() })
-                    ActionIcon(Icons.TRASH, "Elimina il gioco", C.missing) { m.swipe(saved, used = false) }
+            BackTitle(if (simulate) "Simulazione" else if (owned) "Aggiungi alla collezione" else if (saved == null) "Nuovo gioco" else "Modifica gioco", { m.back() }, note = if (queue.isEmpty()) null else "${queue.indexOf(d.id) + 1} di ${queue.size}")
+            // Le stesse due cose dello swipe, con le stesse icone.
+            if (saved != null) BoxWithConstraints {
+                val used = @Composable { modifier: Modifier ->
+                    val bare = d.needs.isEmpty()
+                    val count = if (d.total == 1) "1 sleeve" else "${d.total.it()} sleeves"
+                    ActionButton(
+                        Icons.SLEEVE, "Imbustato", if (bare) "va in collezione" else "scala $count",
+                        if (bare) "Imbustato: metti in collezione" else "Imbustato: scala $count", C.felt, modifier,
+                    ) { m.useDraft() }
+                }
+                val remove = @Composable { modifier: Modifier -> ActionButton(Icons.TRASH, "Elimina", "non le scala", "Elimina il gioco", C.missing, modifier) { m.swipe(saved, used = false) } }
+                // Con lo schermo stretto o il testo grande uno sotto l'altro.
+                if (maxWidth / LocalDensity.current.fontScale >= 300.dp) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
+                    used(Modifier.weight(1f).fillMaxHeight())
+                    remove(Modifier.weight(1f).fillMaxHeight())
+                } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    used(Modifier.fillMaxWidth())
+                    remove(Modifier.fillMaxWidth())
                 }
             }
             if (simulate) T("Scopri quanto costerebbe imbustare un gioco. Non riserva sleeves e non salva nulla.", color = C.muted)
@@ -1122,14 +1194,21 @@ private fun TwinNote(m: AppModel, saved: Game?, owned: Boolean) {
     }
 }
 
+/** Un bottone con icona, nome ed effetto. */
 @Composable
-private fun ActionIcon(icon: String, label: String, color: Color, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        Modifier.size(48.dp).clip(shape).background(Color.White).border(1.5.dp, color, shape)
-            .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
-        Alignment.Center,
-    ) { Icon(icon, color) }
+private fun ActionButton(icon: String, name: String, effect: String, label: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        modifier.heightIn(min = 60.dp).clip(shape).background(Color.White).border(1.5.dp, color, shape)
+            .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }.padding(10.dp, 8.dp),
+        Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+    ) {
+        Icon(icon, color)
+        Column(Modifier.clearAndSetSemantics {}) {
+            T(name, size = 16, weight = 700, color = color)
+            T(effect, size = 14, color = C.muted)
+        }
+    }
 }
 
 @Composable
@@ -1413,6 +1492,17 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
         }
     }
     UnusedCard(m)
+    Option("Swipe sui giochi", "Trascina un gioco di lato per segnarlo imbustato o eliminarlo.", m.data.swipe, m::setSwipe) {
+        Column(Modifier.fillMaxWidth().background(C.ground, RoundedCornerShape(10.dp)).padding(12.dp), Arrangement.spacedBy(10.dp)) {
+            if (m.data.swipe) {
+                SwipeHint("Imbustato", "scala le sleeves", Icons.SLEEVE, C.felt, left = false)
+                SwipeHint("Elimina", "non le scala", Icons.TRASH, C.missing, left = true)
+            } else Column {
+                T("Tocca un gioco per aprirlo", size = 16, weight = 700)
+                T("Trovi lì Imbustato ed Elimina. Le schede non si spostano.", size = 15, color = C.muted)
+            }
+        }
+    }
     CostOption(m)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Heading("Formati")

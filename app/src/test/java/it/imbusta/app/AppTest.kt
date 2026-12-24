@@ -154,10 +154,10 @@ class AppTest : ScreenTest() {
         saved { it.games.size == 3 && it.formats[6].stock == 38 }
         ui.onNodeWithText("Terraforming Mars").performTouchInput { swipe(center, center - androidx.compose.ui.geometry.Offset(400f, 0f)) }
         saved { it.games.size == 2 && it.formats[10].stock == 420 }
-        ui.onNodeWithText("Ultimi swipe").performScrollTo()
+        ui.onNodeWithText("Ultimi giochi tolti").performScrollTo()
         shot("12-ultimi-swipe")
-        ui.onNodeWithContentDescription("Annulla lo swipe di Wingspan").performScrollTo().performClick()
-        ui.onNodeWithContentDescription("Annulla lo swipe di Terraforming Mars").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Rimetti Wingspan").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Rimetti Terraforming Mars").performScrollTo().performClick()
         val d = saved { it.games.size == 4 }
         assertEquals(sample(), d)
     }
@@ -196,18 +196,75 @@ class AppTest : ScreenTest() {
             down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(-20f, 0f), 10) }; cancel()
         }
         ui.waitForIdle()
-        assertTrue(ui.onAllNodesWithText("Wingspan").fetchSemanticsNodes().isEmpty() || left("Wingspan") == home)
-        assertTrue(store.read()!!.games.size >= 3)
+        assertEquals("interrotto non fa niente", home, left("Wingspan"), 0.5f)
+        assertEquals(4, store.read()!!.games.size)
     }
 
     @Test fun loSwipeSiCompletaConPocoSpazioOConUnGestoVeloce() {
         start(sample())
         tab("Giochi")
+        // Quello che bastava nella 1.4 ora non basta più.
         drag("Wingspan", 100)
+        drag("Wingspan", -60, pause = 0)
+        // In diagonale si sta scorrendo l'elenco.
+        ui.onNodeWithText("Wingspan").performTouchInput {
+            down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(20f, 16f) * density, 10) }; up()
+        }
+        ui.waitForIdle()
+        assertEquals(4, store.read()!!.games.size)
+        drag("Wingspan", 170)
         saved { it.games.size == 3 && it.formats[6].stock == 38 }
-        drag("Terraforming Mars", -50, pause = 0)
+        drag("Terraforming Mars", -110, pause = 0)
         saved { it.games.size == 2 && it.formats[10].stock == 420 }
         ui.onNodeWithText("Da imbustare").assertIsDisplayed()
+    }
+
+    @Test fun scorrereInDiagonaleMuoveLElencoENonLaScheda() {
+        val many = sample().let { d -> d.copy(games = (1..12).map { d.games[1].copy(id = "g$it", name = "Gioco $it", addedAt = it.toLong()) }) }
+        start(many)
+        tab("Giochi")
+        fun at() = ui.onNodeWithText("Gioco 3").fetchSemanticsNode().positionInRoot
+        val before = at()
+        ui.onNodeWithText("Gioco 3").performTouchInput {
+            down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(15f, -14f) * density, 20) }; advanceEventTime(300); up()
+        }
+        ui.waitForIdle()
+        assertTrue("l'elenco scorre", at().y < before.y - 100)
+        assertEquals(before.x, at().x, 0.5f)
+        // Un gesto in orizzontale con la mano un po' storta resta uno swipe.
+        ui.onNodeWithText("Gioco 3").performTouchInput {
+            down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(17f, 6f) * density, 20) }; advanceEventTime(300); up()
+        }
+        saved { it.collection.any { g -> g.name == "Gioco 3" } && it.games.size == 11 }
+    }
+
+    @Test fun conLoSwipeSpentoSiFaTuttoDalGioco() {
+        start(sample())
+        tab("Impostazioni")
+        ui.onNodeWithText("Swipe sui giochi").performScrollTo()
+        shot("295-swipe-opzione")
+        ui.onNodeWithText("Swipe sui giochi").performClick()
+        saved { !it.swipe }
+        ui.onNodeWithText("Tocca un gioco per aprirlo").performScrollTo()
+        shot("296-swipe-spento")
+        tab("Giochi")
+        assertTrue(shown("Tocca un gioco per modificarlo, segnarlo imbustato o eliminarlo.") && !shown("Imbustato"))
+        shot("297-giochi-senza-swipe")
+        drag("Wingspan", 250)
+        ui.waitForIdle()
+        assertEquals(4, store.read()!!.games.size)
+        ui.onNodeWithText("Wingspan").performClick()
+        shot("298-modifica-bottoni")
+        ui.onNodeWithContentDescription("Imbustato: scala 212 sleeves").performClick()
+        saved { it.games.size == 3 && it.formats[6].stock == 38 && it.collection.size == 1 }
+        tab("Giochi")
+        ui.onNodeWithText("Terraforming Mars").performClick()
+        ui.onNodeWithContentDescription("Elimina il gioco").performClick()
+        saved { it.games.size == 2 && it.formats[10].stock == 420 }
+        tab("Giochi")
+        ui.onNodeWithText("Ultimi giochi tolti").performScrollTo()
+        ui.onNodeWithContentDescription("Rimetti Wingspan").performScrollTo().performClick()
+        saved { it.games.size == 3 }
     }
 
     @Test fun ordinaECercaGiochi() {
@@ -383,7 +440,7 @@ class AppTest : ScreenTest() {
         scenario!!.onActivity { it.model.addOptions(picked[0]) }
         waitFor { ui.onAllNodesWithText("In questo file non ci sono le opzioni.").fetchSemanticsNodes().isNotEmpty() }
         scenario!!.onActivity { it.model.addOptions(picked[1]) }
-        waitFor { ui.onAllNodesWithText("Soglie personalizzate, scorta, avvisi, calcolo dei costi e prezzi personalizzati").fetchSemanticsNodes().isNotEmpty() }
+        waitFor { ui.onAllNodesWithText("Soglie personalizzate, scorta, avvisi, swipe, calcolo dei costi e prezzi personalizzati").fetchSemanticsNodes().isNotEmpty() }
         shot("72-importa-due-file")
         tap("Sostituisci e importa")
         val after = saved { !it.buyAtZero && it.formats.first { f -> f.id == "70x120" }.threshold == 50 }
@@ -424,7 +481,7 @@ class AppTest : ScreenTest() {
         File(app.filesDir, "imbusta.json").writeText("rotto")
         store.latest = null
         start(null)
-        ui.onNodeWithText("Passo 1 di 3").assertExists()
+        ui.onNodeWithText("Passo 1 di 4").assertExists()
         assertEquals("rotto", File(app.filesDir, "imbusta-illeggibile.json").readText())
     }
 
@@ -433,6 +490,8 @@ class AppTest : ScreenTest() {
         start(zeros)
         shot("17-piccolo-dashboard")
         tab("Giochi"); shot("18-piccolo-giochi")
+        ui.onNodeWithText("Wingspan").performScrollTo().performClick(); shot("301-piccolo-modifica")
+        icon("Indietro")
         tap("Aggiungi gioco"); shot("19-piccolo-nuovo")
     }
     @Test fun finiteENegative() {

@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import it.imbusta.app.*
 import it.imbusta.app.data.*
 
-// Primo avvio in tre passi, giochi da BoardGameGeek e sleeves in casa.
+// Primo avvio in quattro passi, giochi da BoardGameGeek e sleeves in casa.
 
 /** La testata verde dei passi, con le carte a ventaglio. */
 @Composable
@@ -181,7 +181,7 @@ fun BggStart(m: AppModel, first: Boolean, actions: SystemActions) {
 /** Passo 3: calcolare i costi? Con il prezzo generale di un pack, se lo si sa già. */
 @Composable
 fun StartCosts(m: AppModel, actions: SystemActions) = StartPage(m, 3, {
-    Btn("Apri Imbusta", { if (m.finishBgg()) actions.notifyAfterImport() }, Modifier.weight(1f))
+    Btn(if (m.startSteps > 3) "Continua" else "Apri Imbusta", { if (m.finishBgg()) actions.notifyAfterImport() }, Modifier.weight(1f))
 }, { m.back() }) {
     val on = m.startCosts
     Subtitle("Vuoi sapere quanto spendi in sleeves?")
@@ -214,6 +214,42 @@ fun StartCosts(m: AppModel, actions: SystemActions) = StartPage(m, 3, {
         if (on) "Puoi cambiarlo quando vuoi: in Impostazioni, anche per formato e marca, o nella scheda di un gioco. Se non lo sai, lascia vuoto."
         else "Se cambi idea, li accendi da Impostazioni.", size = 15, color = C.muted,
     )
+}
+
+/** Ultimo passo: prima che cosa si può fare con un gioco, poi come lo si preferisce fare. */
+@Composable
+fun StartSwipe(m: AppModel, actions: SystemActions) = StartPage(m, m.startSteps, {
+    Btn("Apri Imbusta", { if (m.finishBgg()) actions.notifyAfterImport() }, Modifier.weight(1f))
+}, { m.back() }) {
+    val on = m.startSwipe
+    Subtitle("Come segni i giochi imbustati?")
+    Card(padding = PaddingValues(14.dp, 5.dp)) {
+        Outcome(Icons.SLEEVE, C.felt, "Imbustato", "Hai messo le sleeves: passa in Collezione e le sleeves si scalano.")
+        Rule()
+        Outcome(Icons.TRASH, C.missing, "Elimina", "Non ti serve più: le sleeves tornano libere.")
+    }
+    T("Come preferisci farlo?", weight = 700)
+    Column(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
+        val shape = RoundedCornerShape(12.dp)
+        listOf(
+            Triple(true, "Con lo swipe", "A destra è imbustato, a sinistra lo elimini"), Triple(false, "Aprendo il gioco", "Lo tocchi e trovi i due bottoni"),
+        ).forEach { (swipe, title, note) ->
+            val picked = on == swipe
+            Box(Modifier.clip(shape).background(Color.White).border(if (picked) 2.dp else 1.5.dp, if (picked) C.felt else C.rule, shape)) {
+                Choice(title, note, picked) { m.startSwipe = swipe }
+            }
+        }
+    }
+    T("Puoi cambiarlo quando vuoi da Impostazioni.", size = 15, color = C.muted)
+}
+
+@Composable
+private fun Outcome(icon: String, color: Color, title: String, note: String) = Row(Modifier.padding(vertical = 9.dp), Arrangement.spacedBy(12.dp)) {
+    Box(Modifier.size(38.dp).background(color, RoundedCornerShape(8.dp)), Alignment.Center) { Icon(icon, Color.White, size = 22.dp) }
+    Column(Modifier.weight(1f)) {
+        T(title, size = 16, weight = 700)
+        T(note, size = 15, color = C.muted)
+    }
 }
 
 @Composable
@@ -330,7 +366,7 @@ fun BggChoose(m: AppModel, first: Boolean, actions: SystemActions) = BoxWithCons
                 T("I giochi non scelti restano fuori", size = 15, color = C.muted)
             }
             Btn(
-                if (first) { if (m.startSteps == 3) "Continua" else "Apri Imbusta" } else if (chosen == 0) "Chiudi" else "Aggiungi ${games(chosen)}",
+                if (first) { if (m.startSteps > 2) "Continua" else "Apri Imbusta" } else if (chosen == 0) "Chiudi" else "Aggiungi ${games(chosen)}",
                 { if (m.finishBgg()) actions.notifyAfterImport() }, Modifier.fillMaxWidth(),
             )
         }

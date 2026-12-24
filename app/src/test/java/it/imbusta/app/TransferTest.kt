@@ -248,13 +248,13 @@ class TransferTest {
     }
 
     @Test fun opzioniInUnFileAParte() {
-        val data = sample().copy(baseThreshold = 120, buyAtZero = false, notify = true)
+        val data = sample().copy(baseThreshold = 120, buyAtZero = false, notify = true, swipe = false)
         val files = Transfer.encode(data, FileKind.CSV)
         assertEquals(listOf("imbusta-2026-12-22.csv", "imbusta-opzioni-2026-12-22.csv"), files.keys.map { it.fileName(FileKind.CSV, java.time.LocalDate.of(2026, 12, 22)) })
         assertFalse("oglia" in dataCsv(data))
         assertEquals(
             "\uFEFFOpzione;Formato;Valore\r\nSoglia;;Personalizzata\r\nSoglia generale;;120\r\nSoglia per formato;70 x 120;50\r\n" +
-                "Tieni sempre una scorta;;No\r\nAvvisami sul telefono;;Sì\r\nCalcola il costo dei giochi;;No\r\nPrezzo dei pack;;Personalizzato\r\nFormati mai usati;;Rossi\r\n", files.getValue(Part.OPTIONS).decodeToString(),
+                "Tieni sempre una scorta;;No\r\nAvvisami sul telefono;;Sì\r\nSwipe sui giochi;;No\r\nCalcola il costo dei giochi;;No\r\nPrezzo dei pack;;Personalizzato\r\nFormati mai usati;;Rossi\r\n", files.getValue(Part.OPTIONS).decodeToString(),
         )
         val mine = AppData().setThreshold("41x63", 7).setStock(mapOf("41x63" to 9))
         // Solo le opzioni: il magazzino non si tocca.
@@ -263,7 +263,7 @@ class TransferTest {
         val a = onlyOptions.applyTo(mine)
         assertEquals(mine.formats.map { it.stock } to mine.games, a.formats.map { it.stock } to a.games)
         assertEquals(mapOf("70x120" to 50), a.formats.filter { it.threshold != null }.associate { it.id to it.threshold })
-        assertEquals(listOf(true, false, true, 120), listOf(a.customThresholds, a.buyAtZero, a.notify, a.baseThreshold))
+        assertEquals(listOf(true, false, true, 120, false), listOf(a.customThresholds, a.buyAtZero, a.notify, a.baseThreshold, a.swipe))
         // Solo il magazzino: restano le opzioni di qui.
         val onlyData = Transfer.decode(files.getValue(Part.DATA), formats)
         assertTrue(onlyData.lacksOptions)

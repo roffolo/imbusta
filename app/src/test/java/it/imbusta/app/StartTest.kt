@@ -46,10 +46,13 @@ class StartTest : ScreenTest() {
         shot("114-scelta")
         tap("Continua")
         assertNull("non si salva niente prima della fine", store.read())
-        assertTrue(shown("Passo 3 di 3") && shown("4,20\u00A0€"))
+        assertTrue(shown("Passo 3 di 4") && shown("4,20\u00A0€"))
         field("Quanto paghi un pack?").performTextInput("4")
         assertTrue("l'esempio segue il prezzo", shown("4,80\u00A0€"))
         shot("280-passo-3")
+        tap("Continua")
+        assertTrue(shown("Passo 4 di 4") && shown("Come segni i giochi imbustati?"))
+        shot("299-passo-4")
         tap("Apri Imbusta")
         val d = saved { it.games.size == 1 }
         assertEquals(listOf("Torri di Carta"), d.collection.map { it.name })
@@ -65,7 +68,7 @@ class StartTest : ScreenTest() {
     @Test fun primoAvvioSaltandoTutto() {
         start(null)
         tap("Non ho un file")
-        tap("Salta"); tap("Apri Imbusta")
+        tap("Salta"); tap("Continua"); tap("Apri Imbusta")
         saved { it.games.isEmpty() }
         assertTrue(shown("Quante sleeves hai in casa?"))
         shot("117-dashboard-vuota")
@@ -85,7 +88,7 @@ class StartTest : ScreenTest() {
         tap("Importa e continua")
         icon("Torna al passo 1")
         ui.waitForIdle()
-        assertTrue(shown("mie.csv") && shown("Passo 1 di 3"))
+        assertTrue(shown("mie.csv") && shown("Passo 1 di 4"))
         assertTrue("al primo passo non c'è dove tornare", ui.onAllNodesWithContentDescription("Torna al passo 0").fetchSemanticsNodes().isEmpty())
         tap("Importa e continua")
         pickBgg()
@@ -93,7 +96,7 @@ class StartTest : ScreenTest() {
         choose("Torri di Carta", "In collezione")
         icon("Indietro")
         ui.waitForIdle()
-        assertTrue(shown("Passo 2 di 3"))
+        assertTrue(shown("Passo 2 di 4"))
         pickBgg()
         waitFor { shown("Quali aggiungo?") }
         assertTrue("lo stesso file tiene le scelte", shown("1 in collezione, 0 da imbustare"))
@@ -103,7 +106,7 @@ class StartTest : ScreenTest() {
         icon("Indietro")
         ui.waitForIdle()
         icon("Torna al passo 1")
-        tap("Togli"); tap("Non ho un file"); tap("Salta"); tap("Apri Imbusta")
+        tap("Togli"); tap("Non ho un file"); tap("Salta"); tap("Continua"); tap("Apri Imbusta")
         assertEquals(0, saved { true }.formats.sumOf { it.stock })
     }
 
@@ -298,15 +301,15 @@ class StartTest : ScreenTest() {
 
         tap("Cancella tutto e ricomincia")
         waitFor { store.read() == null }
-        assertTrue(shown("Passo 1 di 3") && !shown("Dashboard"))
+        assertTrue(shown("Passo 1 di 4") && !shown("Dashboard"))
         assertNull("riaprendo l'app si riparte dal primo avvio", store.load())
         scenario!!.recreate()
-        assertTrue(shown("Passo 1 di 3"))
+        assertTrue(shown("Passo 1 di 4"))
 
         // La copia riporta tutto, comprese le quantità.
         scenario!!.onActivity { it.model.readImport(listOf(Uri.fromFile(copy) to "copia.csv")) }
         waitFor { shown("Importa e continua") }
-        tap("Importa e continua"); tap("Salta"); tap("Apri Imbusta")
+        tap("Importa e continua"); tap("Salta"); tap("Continua"); tap("Apri Imbusta")
         val d = saved { true }
         assertEquals(before.games.map { it.name }, d.games.map { it.name })
         assertEquals(before.formats.sumOf { it.stock }, d.formats.sumOf { it.stock })
@@ -361,6 +364,8 @@ class StartTest : ScreenTest() {
         ui.onNodeWithContentDescription("Metti tutti quelli che restano: Da imbustare").performScrollTo().performClick()
         tap("Continua")
         shot("284-piccolo-passo-3")
+        tap("Continua")
+        shot("300-piccolo-passo-4")
         tap("Apri Imbusta")
         saved { it.games.size == 4 }
         shot("134-piccolo-dashboard")
@@ -376,7 +381,7 @@ class StartTest : ScreenTest() {
         start(null)
         pick("copia.csv", copy)
         waitFor { shown("Importa e continua") }
-        tap("Importa e continua"); tap("Salta"); tap("Apri Imbusta")
+        tap("Importa e continua"); tap("Salta"); tap("Continua"); tap("Apri Imbusta")
         val d = saved { it.collection.size == 1 }
         ui.waitForIdle()
         assertFalse(shown("Correggo anche la Collezione?"))
@@ -388,7 +393,7 @@ class StartTest : ScreenTest() {
         scenario!!.onActivity { it.model.setPrice("45x68", null, 450) }
         waitFor { shown("Correggo anche la Collezione?") }
         scenario!!.onActivity { it.model.startOver() }
-        waitFor { shown("Passo 1 di 3") }
+        waitFor { shown("Passo 1 di 4") }
         assertFalse(shown("Correggo anche la Collezione?"))
         waitFor { store.read() == null }
     }
@@ -406,7 +411,7 @@ class StartTest : ScreenTest() {
         waitFor { shown("Importa e continua") }
         tap("Importa e continua")
         reopen()
-        assertTrue(shown("Passo 2 di 3"))
+        assertTrue(shown("Passo 2 di 4"))
         assertNull("finché non si finisce non si salva niente", store.read())
         pickBgg()
         waitFor { shown("Quali aggiungo?") }
@@ -416,17 +421,22 @@ class StartTest : ScreenTest() {
         tap("Continua")
         field("Quanto paghi un pack?").performTextInput("3,50")
         reopen()
-        assertTrue("anche il prezzo resta", shown("Passo 3 di 3") && shown("4,20\u00A0€"))
+        assertTrue("anche il prezzo resta", shown("Passo 3 di 4") && shown("4,20\u00A0€"))
         scenario!!.onActivity { assertEquals(350, it.model.startPrice) }
         tap("No, conta solo le sleeves")
         reopen()
         assertTrue(shown("Se cambi idea, li accendi da Impostazioni."))
+        tap("Continua"); tap("Aprendo il gioco")
+        reopen()
+        assertTrue(shown("Passo 4 di 4"))
+        icon("Torna al passo 3"); tap("Continua")
         tap("Apri Imbusta")
         val d = saved { it.collection.size == 1 }
         assertEquals("con No il prezzo scritto non conta", listOf<Any?>(false, null), listOf<Any?>(d.costs, d.basePrice))
+        assertFalse("la scelta resta anche chiudendo l'app", d.swipe)
         assertEquals(120, d.formats.first { it.id == "45x68" }.stock)
         reopen()
-        assertTrue("finito il primo avvio non torna", shown("Dashboard") && !shown("Passo 2 di 3"))
+        assertTrue("finito il primo avvio non torna", shown("Dashboard") && !shown("Passo 2 di 4"))
     }
 
     @Test fun chiusaMentreSiScriveUnGiocoLoRitrova() {
@@ -471,7 +481,7 @@ class StartTest : ScreenTest() {
         tap("No, conta solo le sleeves")
         shot("281-passo-3-no")
         icon("Torna al passo 2")
-        assertTrue(shown("Passo 2 di 3"))
+        assertTrue(shown("Passo 2 di 4"))
         pickBgg()
         waitFor { shown("Quali aggiungo?") }
         choose("Torri di Carta", "Da imbustare")
@@ -479,7 +489,7 @@ class StartTest : ScreenTest() {
         assertTrue("la risposta resta", shown("Se cambi idea, li accendi da Impostazioni."))
         icon("Torna al passo 2")
         assertTrue(shown("0 in collezione, 1 da imbustare"))
-        tap("Continua"); tap("Apri Imbusta")
+        tap("Continua"); tap("Continua"); tap("Apri Imbusta")
         assertFalse(saved { it.games.size == 1 }.costs)
     }
 
@@ -494,6 +504,20 @@ class StartTest : ScreenTest() {
         tap("Salta")
         val d = saved { it.games.size == 4 }
         assertEquals(listOf<Any?>(false, 70), listOf<Any?>(d.costs, d.baseThreshold))
+    }
+
+    @Test fun unFileVecchioNonDiceDelloSwipe() {
+        start(null)
+        val old = Transfer.encode(sample().copy(costs = false), FileKind.CSV).map { (part, bytes) -> file("$part.csv", bytes.decodeToString().lines().filter { "Swipe" !in it }.joinToString("\n")) }
+        scenario!!.onActivity { it.model.readImport(old) }
+        waitFor { shown("Passo 1 di 3") }
+        tap("Importa e continua"); tap("Salta")
+        assertTrue(shown("Passo 3 di 3") && shown("Come segni i giochi imbustati?"))
+        icon("Torna al passo 2")
+        assertTrue(shown("Passo 2 di 3"))
+        tap("Salta"); tap("Aprendo il gioco"); tap("Apri Imbusta")
+        val d = saved { it.games.size == 4 }
+        assertEquals(listOf(false, false), listOf(d.costs, d.swipe))
     }
 
     /** I dati di una versione che non chiedeva dei costi. */

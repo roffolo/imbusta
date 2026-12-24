@@ -36,6 +36,7 @@ data class Options(
     val buyAtZero: Boolean? = null,
     val notify: Boolean? = null,
     val costs: Boolean? = null,
+    val swipe: Boolean? = null,
     val greyUnused: Boolean? = null,
     val customPrices: Boolean? = null,
     val basePrice: Int? = null,
@@ -50,6 +51,7 @@ data class Options(
             buyAtZero = buyAtZero ?: data.buyAtZero,
             notify = notify ?: data.notify,
             costs = costs ?: data.costs,
+            swipe = swipe ?: data.swipe,
             greyUnused = greyUnused ?: data.greyUnused,
             customPrices = customPrices ?: data.customPrices,
             // Un'esportazione dice sempre quale dei due vale: senza il generale vuol dire che non era scritto.
@@ -188,6 +190,7 @@ object Transfer {
     private const val OPTION_FORMAT_LIMIT = "Soglia per formato"
     private const val OPTION_STOCK = "Tieni sempre una scorta"
     private const val OPTION_NOTIFY = "Avvisami sul telefono"
+    private const val OPTION_SWIPE = "Swipe sui giochi"
     private const val OPTION_COSTS = "Calcola il costo dei giochi"
 
     private const val OPTION_PRICE = "Prezzo dei pack"
@@ -264,6 +267,7 @@ object Transfer {
         ) + data.formats.filter { it.threshold != null }.map { listOf(OPTION_FORMAT_LIMIT, sizeText(it), it.threshold) } + listOf(
             listOf(OPTION_STOCK, null, yes(data.buyAtZero)),
             listOf(OPTION_NOTIFY, null, yes(data.notify)),
+            listOf(OPTION_SWIPE, null, yes(data.swipe)),
             listOf(OPTION_COSTS, null, yes(data.costs)),
             listOf(OPTION_PRICE, null, if (data.customPrices) PRICE_CUSTOM else PRICE_BASE),
         ) + listOfNotNull(data.basePrice?.let { listOf(OPTION_BASE_PRICE, null, decimals(it)) }) + listOf(
@@ -320,6 +324,7 @@ object Transfer {
                 key == ROW_BASE.lowercase() -> read.copy(baseThreshold = limit())
                 key == OPTION_STOCK.lowercase() -> read.copy(buyAtZero = yes())
                 key == OPTION_NOTIFY.lowercase() -> read.copy(notify = yes())
+                key == OPTION_SWIPE.lowercase() -> read.copy(swipe = yes())
                 key == OPTION_COSTS.lowercase() -> read.copy(costs = yes())
                 key == OPTION_PRICE.lowercase() -> read.copy(customPrices = when (text.lowercase()) {
                     PRICE_CUSTOM.lowercase() -> true

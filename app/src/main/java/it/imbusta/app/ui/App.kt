@@ -69,6 +69,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                         is Screen.Bgg -> BggStart(m, screen.first, actions)
                         is Screen.BggGuide -> BggGuide(m, actions)
                         is Screen.StartCosts -> StartCosts(m, actions)
+                        is Screen.StartSwipe -> StartSwipe(m, actions)
                         is Screen.BggChoice -> BggChoose(m, screen.first, actions)
                         Screen.Counts -> Counts(m)
                         Screen.Dashboard -> Dashboard(m, actions.openSurvey)
@@ -103,7 +104,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                     if (screen != Screen.Limits) holder.removeState(Screen.Limits.key())
                 }
                 m.message?.let {
-                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if ((screen is Screen.Edit || screen is Screen.Sleeved) && m.data.costs) 128.dp else if (screen == Screen.Games && m.data.costs && m.data.games.any { !it.bare }) 66.dp else if (screen is Screen.Edit || screen is Screen.Sleeved || screen is Screen.FormatForm || screen == Screen.Setup || screen == Screen.Counts || screen is Screen.Bgg || screen is Screen.BggGuide || screen is Screen.StartCosts) 73.dp else 0.dp))
+                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if ((screen is Screen.Edit || screen is Screen.Sleeved) && m.data.costs) 128.dp else if (screen == Screen.Games && m.data.costs && m.data.games.any { !it.bare }) 66.dp else if (screen is Screen.Edit || screen is Screen.Sleeved || screen is Screen.FormatForm || screen == Screen.Setup || screen == Screen.Counts || screen is Screen.Bgg || screen is Screen.BggGuide || screen is Screen.StartCosts || screen is Screen.StartSwipe) 73.dp else 0.dp))
                 }
             }
             when {
@@ -306,7 +307,7 @@ private fun optionsText(o: Options): String {
             o.limits.isNotEmpty() -> "soglie per formato"
             else -> null
         },
-        "scorta".takeIf { o.buyAtZero != null }, "avvisi".takeIf { o.notify != null }, "calcolo dei costi".takeIf { o.costs != null },
+        "scorta".takeIf { o.buyAtZero != null }, "avvisi".takeIf { o.notify != null }, "swipe".takeIf { o.swipe != null }, "calcolo dei costi".takeIf { o.costs != null },
         if (o.customPrices == true) "prezzi personalizzati" else "prezzo generale".takeIf { o.basePrice != null },
     )
     val text = if (all.size == 1) all[0] else all.dropLast(1).joinToString(", ") + " e " + all.last()

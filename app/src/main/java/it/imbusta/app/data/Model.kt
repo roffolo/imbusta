@@ -112,6 +112,8 @@ data class AppData(
     val buyAtZero: Boolean = true,
     /** Formati di base già proposti a questo telefono: se ne manca uno, è stato eliminato e non deve tornare da solo. */
     val offered: Set<String> = defaultFormats().map { it.id }.toSet(),
+    /** I giochi si segnano imbustati o si eliminano anche trascinandoli di lato; altrimenti solo aprendoli. */
+    val swipe: Boolean = true,
     /** Mostra quanto costa imbustare i giochi. */
     val costs: Boolean = false,
     /** Si è già scelto se calcolare i costi. false = acceso da un aggiornamento: in Giochi si chiede il prezzo di un pack. */

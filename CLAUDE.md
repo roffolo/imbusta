@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25), costo fisso in fondo ai giochi e prezzo generale dei pack (1.4.26), scelta di dove vale un prezzo cambiato in un gioco e giochi della collezione da correggere o togliere (1.4.27), costi chiesti al primo avvio e accesi per chi ha già l'app (1.4.28), importazione da BGG divisa in nuovi, lasciati fuori e già in Imbusta (1.4.29). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25), costo fisso in fondo ai giochi e prezzo generale dei pack (1.4.26), scelta di dove vale un prezzo cambiato in un gioco e giochi della collezione da correggere o togliere (1.4.27), costi chiesti al primo avvio e accesi per chi ha già l'app (1.4.28), importazione da BGG divisa in nuovi, lasciati fuori e già in Imbusta (1.4.29), swipe meno sensibile e disattivabile (1.4.30). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -113,7 +113,8 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
   nuovo deve avere un valore predefinito.
 - Lo swipe (`GameRow`) muove la scheda con uno stato diretto e una sola animazione di rilascio. Prima
   ogni movimento lanciava una coroutine e la scheda restava bloccata a metà: non tornare a quel modo.
-  Soglie: 72 dp, oppure 20 dp con un gesto veloce.
+  Il gesto (`swipeable`) sta sulla cornice, che non si muove. Vale spostando la scheda di un terzo, o di 64 dp con un gesto deciso; se
+  parte in diagonale è uno scorrimento e se il sistema lo interrompe non fa niente. Nella 1.4 bastava meno e partivano swipe per sbaglio.
 - La versione release non è minimizzata (R8 spento): attivarlo richiede una prova su un telefono.
 
 ## Scelte di design già approvate
@@ -136,7 +137,8 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - Giochi: ricerca, bottone "Filtra" per formato, ordinamento (inserimento, nome e, solo con il calcolatore acceso, prezzo). Toccando il gioco lo si modifica; niente matita.
 - Swipe: a destra "Imbustato", a sinistra "Elimina" (invertiti nella 1.4.10; nella 1.4 era il contrario), solo l'etichetta e l'icona, senza quantità. Sopra
   l'elenco due miniature della scheda mostrano il gesto e cosa fa.
-- Modifica gioco: Imbustato ed Elimina sono due icone in alto a destra.
+- Lo swipe si spegne (`AppData.swipe`, acceso di base, nel file delle opzioni): le schede stanno ferme e si fa tutto aprendo il gioco. In collezione lo swipe non c'è, di proposito.
+- Modifica gioco: Imbustato ed Elimina sono due bottoni con la scritta sotto il titolo, anche con lo swipe acceso.
 - Aggiungi gioco: griglia dei formati, non uno slider, con "Nuovo" in fondo; niente "lib." né "quante?".
 - "Riservate per", nella scheda di un formato, apre il gioco.
 - Calcolatore (`AppData.costs`, spento all'inizio): spento, l'app resta com'era, tranne la pagina Collezione senza prezzi.
@@ -164,7 +166,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
   cambiano prezzi. Rinominando un formato o una marca seguono il nome nuovo (`renameSleeved`): è il nome che le lega ai prezzi. Solo un prezzo che mancava si aggiunge dopo, quando lo si scrive (`completeCollection`,
   `CostLine.late`), e la scheda lo dice. Se poi quel prezzo cambia, l'app chiede se correggere anche quei giochi
   (`collectionFixes`); i prezzi salvati il giorno stesso non si toccano mai. Importando un file, anche al primo avvio, non si chiede niente. Annullando lo swipe il gioco ne esce.
-- Primo avvio: passo 1 il file del magazzino, passo 2 quello di BGG, tutti e due saltabili, passo 3 i costi (`Screen.StartCosts`), con il prezzo generale. Se il file delle opzioni dice già se calcolarli i passi sono 2 (`startSteps`). Dal secondo, dal terzo e dalla scelta dei giochi una freccia torna indietro senza perdere il file. Non si salva niente finché non si apre l'app.
+- Primo avvio: passo 1 il file del magazzino, passo 2 quello di BGG, tutti e due saltabili, passo 3 i costi (`Screen.StartCosts`), con il prezzo generale, passo 4 swipe o no (`Screen.StartSwipe`). Le domande a cui il file delle opzioni risponde già si saltano (`startSteps`). Dal secondo in poi e dalla scelta dei giochi una freccia torna indietro senza perdere il file. Non si salva niente finché non si apre l'app.
 - Costi per chi aveva già l'app: aggiornando si accendono una volta (`Backup`, `costsAsked`). Finché non c'è un prezzo in Giochi un avviso
   chiede quello generale (`asksPrice`); "Non mi serve" li spegne. Chi li spegne poi non li ritrova accesi.
 - Uscendo dall'app (`onStop`) il primo avvio, la scelta BGG e il gioco non salvato vanno in `in-corso.json` (`Session`): se Android la chiude si
