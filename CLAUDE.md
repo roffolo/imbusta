@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.

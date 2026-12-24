@@ -72,7 +72,7 @@ internal fun BggGuide(m: AppModel, actions: SystemActions, clock: Clock = rememb
     Box(Modifier.weight(1f)) {
         Page(gap = 12, top = 16) {
             BackTitle("Come avere il file", { m.back() })
-            T("Le figure mostrano il sito aperto dal telefono, in inglese. Disattiva la traduzione del browser.", color = C.muted)
+            T("Le schermate sono da mobile, in inglese. Disattiva la traduzione del browser.", color = C.muted)
             Step(1, "Tocca il tuo avatar", "Prima fai l'accesso su boardgamegeek.com. L'avatar è il cerchio in alto a destra.") { AccountFigure(clock) }
             Step(2, "Tocca “Collection”", "È la prima voce del menu.") { MenuFigure(clock) }
             Step(3, "Tocca “owned”", "È a destra, sopra l'elenco, vicino a “Download board games”. Se non lo vedi, scorri la pagina di lato.") { ListFigure(clock) }
@@ -80,7 +80,7 @@ internal fun BggGuide(m: AppModel, actions: SystemActions, clock: Clock = rememb
             Step(5, "Tocca il link nell'email", "L'oggetto è “[BGG] You have a new GeekMail message”.") { MailFigure(clock) }
             Step(6, "Scarica il file", "Nel messaggio “Collection Export Complete” tocca il link lungo. Il file “collection.csv” va nella cartella Download.") { FileFigure(clock) }
             Help()
-            T("Figure di dicembre 2026, dal sito per telefono. Da computer la pagina è disposta in modo diverso, e il sito può cambiare.", size = 15, color = C.muted)
+            T("Schermate da mobile, di dicembre 2026. Da computer la pagina è disposta in modo diverso, e il sito può cambiare.", size = 15, color = C.muted)
         }
     }
     Buttons {
