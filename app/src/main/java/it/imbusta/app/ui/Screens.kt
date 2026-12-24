@@ -1117,6 +1117,9 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
         var takeLoose by rememberSaveable { mutableStateOf(false) }
         var problem by rememberSaveable { mutableStateOf<String?>(null) }
         val loose = s.lots.firstOrNull { it.brand == null && (it.stock != 0 || it.reserved != 0) }
+        // Con zero sleeves senza marca non c'è una parte da scegliere: passano solo i giochi.
+        val choose = takeLoose && loose != null && loose.stock > 0
+        var part by rememberSaveable { mutableStateOf(loose?.stock) }
 
         T("Per il formato ${s.format.name}", color = C.muted)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1129,7 +1132,7 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
         ) {
             CheckMark(takeLoose)
             Column(Modifier.weight(1f)) {
-                T("Quelle che ho già sono di questa marca", weight = 600)
+                T("Ne ho già in casa, senza marca", weight = 600)
                 T(homeLine(loose.stock, loose.reserved), size = 15, color = C.muted)
             }
         }
@@ -1138,20 +1141,25 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
                 T("Sleeves per pack", weight = 600)
                 NumberInput(pack, { pack = it; problem = null }, "Sleeves per pack", MAX_PACK_SIZE, Modifier.fillMaxWidth())
             }
+            if (choose) Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+                T("Di questa marca", weight = 600)
+                NumberInput(part, { part = it; problem = null }, "Di questa marca", MAX_STOCK, Modifier.fillMaxWidth())
+            }
             if (brand == null && !takeLoose) Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
                 T("Sleeves in casa", weight = 600)
                 NumberInput(home, { home = it }, "Sleeves in casa", MAX_STOCK, Modifier.fillMaxWidth())
             }
         }
+        if (choose && loose != null) LooseLeft(loose, part ?: 0)
         if (m.data.costs) FormRow("Prezzo di un pack", "Serve per il costo dei giochi") {
             PriceInput(price, { price = it }, "Prezzo di un pack", Modifier.width(PRICE_WIDTH))
         }
         problem?.let { T(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, weight = 600, color = C.missing) }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Btn(if (brand == null) "Aggiungi marca" else "Salva modifiche", {
-                problem = m.brandProblem(s.id, name, pack, except = brand?.id)
+                problem = m.brandProblem(s.id, name, pack, except = brand?.id) ?: if (choose && loose != null) m.partProblem(part, loose.stock) else null
                 if (problem == null) {
-                    if (brand == null) added(m.addBrand(s.id, name, pack ?: PACK, home ?: 0, takeLoose && loose != null, price))
+                    if (brand == null) added(m.addBrand(s.id, name, pack ?: PACK, home ?: 0, takeLoose && loose != null, price, part.takeIf { choose }))
                     else m.editBrand(s.id, brand.copy(name = name, pack = pack ?: PACK, price = price))
                     close()
                 }
@@ -1159,6 +1167,27 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
             LinkBtn("Annulla", C.felt, close)
         }
     }
+
+/** Che cosa resta senza marca se [part] sleeves passano alla marca nuova. */
+@Composable
+private fun LooseLeft(loose: Lot, part: Int) {
+    val left = loose.stock - part
+    if (left < 0) return
+    val short = loose.reserved - left
+    T(
+        when {
+            left == 0 && loose.reserved > 0 -> "Passano tutte a questa marca, con i giochi che le usano."
+            left == 0 -> "Passano tutte a questa marca."
+            left == 1 -> "Ne resta 1 senza marca."
+            else -> "Ne restano ${left.it()} senza marca."
+        },
+        color = C.muted,
+    )
+    if (left > 0 && short > 0) T(
+        "I giochi senza marca ne usano ${loose.reserved.it()}: ne ${if (short == 1) "mancherà 1" else "mancheranno ${short.it()}"}. Dalla scheda del gioco puoi scegliere la marca.",
+        weight = 600, color = C.missing,
+    )
+}
 
 /** Chiede che cosa fare delle sleeves di una marca prima di eliminarla. */
 @Composable

@@ -466,7 +466,8 @@ class AppTest : ScreenTest() {
         tap("Aggiungi una marca"); tap("Aggiungi marca")
         ui.onNodeWithText("Scrivi il nome della marca").assertExists()
         field("Marca").performTextInput("Mayday")
-        tap("Quelle che ho già sono di questa marca")
+        tap("Ne ho già in casa, senza marca")
+        ui.onNodeWithText("Passano tutte a questa marca.").assertExists()
         shot("34-aggiungi-marca")
         tap("Aggiungi marca")
         saved { it.brands(0) == listOf("Mayday" to 85) && it.formats[0].stock == 0 }
@@ -486,6 +487,41 @@ class AppTest : ScreenTest() {
         ui.waitForIdle()
         ui.onNodeWithContentDescription("Elimina Ultimate Guard").performClick()
         saved { it.brands(0) == listOf("Mayday" to 85) }
+    }
+
+    @Test fun soloUnaParteDelleSleevesPassaAllaMarca() {
+        start(sample()) // 45 × 68: 230 in casa, 266 riservate; 63,5 × 88: 420 in casa, 269 riservate
+        tab("Magazzino"); tap("63,5 × 88")
+        tap("Aggiungi una marca")
+        field("Marca").performTextInput("Mayday")
+        tap("Ne ho già in casa, senza marca")
+        val part = field("Di questa marca")
+        part.performTextReplacement("0"); tap("Aggiungi marca")
+        ui.onNodeWithText("Scrivi quante sleeves sono di questa marca").assertExists()
+        part.performTextReplacement("421"); tap("Aggiungi marca")
+        ui.onNodeWithText("Senza marca ne hai solo 420").assertExists()
+        part.performTextReplacement("200")
+        ui.onNodeWithText("Ne restano 220 senza marca.").assertExists()
+        ui.onNodeWithText("ne mancheranno 49.", substring = true).assertExists()
+        shot("190-marca-parte-manca")
+        part.performTextReplacement("120")
+        ui.onNodeWithText("ne mancher", substring = true).assertDoesNotExist()
+        shot("191-marca-parte")
+        tap("Aggiungi marca")
+        saved { it.brands(10) == listOf("Mayday" to 120) && it.formats[10].stock == 300 }
+        shot("192-marca-parte-fatta")
+        tap("Annulla")
+        saved { it == sample() }
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun parteDiMarcaConSchermoPiccolo() {
+        start(sample())
+        tab("Magazzino"); tap("63,5 × 88")
+        ui.onNodeWithText("Aggiungi una marca").performScrollTo().performClick()
+        tap("Ne ho già in casa, senza marca")
+        field("Di questa marca").performScrollTo().performTextReplacement("200")
+        shot("193-piccolo-marca-parte")
+        ui.onNodeWithText("Annulla").performScrollTo(); shot("194-piccolo-marca-parte-fondo")
     }
 
     @Test fun marcaPerUnGioco() {

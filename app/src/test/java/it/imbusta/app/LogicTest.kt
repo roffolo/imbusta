@@ -40,6 +40,17 @@ class LogicTest {
         assertNull(AppData(games = listOf(Game("a", "???", emptyMap(), 1))).twin("!!!"))
     }
 
+    @Test fun unaParteDelleSleevesPassaAllaMarca() {
+        val before = sample().setPrice("63_5x88", null, 350)
+        val after = before.addBrand("63_5x88", Brand("b", "Mayday"), takeLoose = true, part = 120)
+        val f = after.formats.first { it.id == "63_5x88" }
+        assertEquals(listOf(300, 120), listOf(f.stock, f.brands.single().stock))
+        assertNull("il prezzo resta alle altre", f.brands.single().price)
+        assertEquals("i giochi restano senza marca", before.games, after.games)
+        assertEquals("il totale non cambia", before.status().first { it.id == f.id }.stock, after.status().first { it.id == f.id }.stock)
+        assertEquals(before.addBrand("63_5x88", Brand("b", "Mayday"), takeLoose = true), before.addBrand("63_5x88", Brand("b", "Mayday"), takeLoose = true, part = 420))
+    }
+
     @Test fun unGiocoGiaImbustatoNonToccaIlMagazzino() {
         val before = priced()
         val game = Game("n", "Isole", mapOf("45x68" to 50, "63_5x88" to 100), 1, mapOf("63_5x88" to "gam"), mapOf("63_5x88" to 450))

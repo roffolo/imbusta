@@ -223,10 +223,17 @@ fun AppData.restoreDefaults(): AppData =
 
 // --- marche ---
 
-/** Con [takeLoose] le sleeves senza marca, e i giochi che le usano, passano a questa marca; anche il prezzo, se non ne ha uno. */
-fun AppData.addBrand(formatId: String, brand: Brand, takeLoose: Boolean = false): AppData {
+/**
+ * Con [takeLoose] le sleeves senza marca, e i giochi che le usano, passano a questa marca; anche il prezzo, se non ne ha uno.
+ * Con [part] ne passa solo una parte: le altre, i giochi e il prezzo restano senza marca.
+ */
+fun AppData.addBrand(formatId: String, brand: Brand, takeLoose: Boolean = false, part: Int? = null): AppData {
     val format = formats.firstOrNull { it.id == formatId } ?: return this
     if (!takeLoose) return mapFormat(formatId) { it.copy(brands = it.brands + brand) }
+    if (part != null && part < format.stock) {
+        val taken = part.coerceAtLeast(0)
+        return mapFormat(formatId) { it.copy(stock = it.stock - taken, brands = it.brands + brand.copy(stock = taken)) }
+    }
     fun Game.moved() = if (formatId in needs && brandIn(format) == null) copy(brands = brands + (formatId to brand.id)) else this
     return mapFormat(formatId) { it.copy(stock = 0, brands = it.brands + brand.copy(stock = it.stock, price = brand.price ?: it.price)) }
         .copy(games = games.map { it.moved() }, history = history.map { it.copy(game = it.game.moved()) })

@@ -411,11 +411,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         else -> null
     }
 
+    /** Quante delle [loose] sleeves senza marca passano alla marca nuova: null se va bene. */
+    fun partProblem(part: Int?, loose: Int): String? = when {
+        part == null || part == 0 -> "Scrivi quante sleeves sono di questa marca"
+        part > loose -> if (loose == 1) "Senza marca ne hai solo 1" else "Senza marca ne hai solo ${loose.it()}"
+        else -> null
+    }
+
     /** Restituisce l'id della marca nuova. */
-    fun addBrand(id: String, name: String, pack: Int, stock: Int, takeLoose: Boolean, price: Int? = null): String {
+    fun addBrand(id: String, name: String, pack: Int, stock: Int, takeLoose: Boolean, price: Int? = null, part: Int? = null): String {
         val before = data
         val brand = Brand(UUID.randomUUID().toString(), name.trim(), stock, pack, price)
-        update(data.addBrand(id, brand, takeLoose), notify = false)
+        update(data.addBrand(id, brand, takeLoose, part), notify = false)
         message = Message("${brand.name} aggiunta", undo = { _ -> before })
         return brand.id
     }

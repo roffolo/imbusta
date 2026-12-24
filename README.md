@@ -24,7 +24,7 @@ Funziona senza rete e senza account.
   - Nell'APK 1.4 le due direzioni sono ancora invertite.
   - Gli ultimi 5 swipe si possono annullare.
 - **Marche** (dalla prossima versione, non ancora nell'APK 1.4): un formato si può dividere per marca,
-  con pack di qualsiasi misura. Le marche non si mescolano: per ogni gioco se ne sceglie una e
+  con pack di qualsiasi misura. Creandola puoi darle una parte delle sleeves che hai già. Le marche non si mescolano: per ogni gioco se ne sceglie una e
   l'app dice se basta. Chi non le usa non vede differenze.
 - **Legenda** (dalla prossima versione): la "i" in dashboard e magazzino spiega colori e bordi.
 - **Formati** (dalla prossima versione): crei quelli che ti mancano, anche mentre aggiungi un gioco, e puoi
