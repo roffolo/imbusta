@@ -53,25 +53,15 @@ class CostTest {
     @Test fun prezzoCambiatoNelGioco() {
         val d = priced()
         val game = d.game("g4").copy(prices = mapOf("63_5x88" to 400))
-        assertEquals(listOf(PriceChange("63_5x88", "may", "63,5 × 88, Mayday", 350, 400)), d.priceChanges(game))
-
-        val only = d.savePriced(game, update = false)
-        assertEquals(350, only.price("63_5x88", "may"))
+        val only = d.savePriced(game)
+        assertEquals("in Impostazioni non cambia", 350, only.price("63_5x88", "may"))
         assertEquals(Cost(330 + 144, 2, 2), only.cost("g4"))
-        assertTrue("già deciso: non si richiede", only.priceChanges(only.game("g4")).isEmpty())
-
-        val all = d.savePriced(game, update = true)
-        assertEquals(400, all.price("63_5x88", "may"))
-        assertEquals("la marca accanto non cambia", 499, all.price("63_5x88", "gam"))
-        assertTrue(all.game("g4").prices.isEmpty())
-        assertEquals(330 + 144, all.cost("g4").total)
+        assertTrue("uguale al predefinito: non è suo", d.savePriced(d.game("g4").copy(prices = mapOf("63_5x88" to 350))).game("g4").prices.isEmpty())
     }
 
-    @Test fun prezzoCheMancavaVaNelleImpostazioniSenzaChiedere() {
+    @Test fun prezzoCheMancavaVaNelleImpostazioni() {
         val d = priced()
-        val game = d.game("g2").copy(prices = mapOf("57_5x89" to 320))
-        assertTrue(d.priceChanges(game).isEmpty())
-        val after = d.savePriced(game, update = false)
+        val after = d.savePriced(d.game("g2").copy(prices = mapOf("57_5x89" to 320)))
         assertEquals(320, after.price("57_5x89"))
         assertTrue(after.game("g2").prices.isEmpty())
     }
@@ -120,7 +110,7 @@ class CostTest {
     }
 
     @Test fun marcaEliminataOFormatoEliminatoTolgonoIlPrezzoDelGioco() {
-        val d = priced().let { it.savePriced(it.game("g4").copy(prices = mapOf("63_5x88" to 400, "45x68" to 250)), update = false) }
+        val d = priced().let { it.savePriced(it.game("g4").copy(prices = mapOf("63_5x88" to 400, "45x68" to 250))) }
         assertEquals(mapOf("45x68" to 250), d.removeBrand("63_5x88", "may", keep = false).game("g4").prices)
         assertEquals(mapOf("63_5x88" to 400), d.removeFormat("45x68").game("g4").prices)
     }
@@ -165,7 +155,7 @@ class CostTest {
 
     @Test fun esportaPrezziECollezione() {
         // Il formato della collezione non esiste più, e un gioco ha un prezzo solo suo.
-        val d = priced().let { it.savePriced(it.game("g1").copy(prices = mapOf("63_5x88" to 550)), update = false) }
+        val d = priced().let { it.savePriced(it.game("g1").copy(prices = mapOf("63_5x88" to 550))) }
             .removeGame("g4", used = true, swipeId = "s1", now = 1_796_600_000_000)
             .removeGame("g2", used = true, swipeId = "s2", now = 1_796_700_000_000).removeFormat("57_5x89")
         fun AppData.prices() = formats.map { f -> Triple(f.name, f.price, f.brands.map { Triple(it.name, it.pack, it.price) }) }
@@ -252,14 +242,9 @@ class CostTest {
     @Test fun conIlGeneraleIlPrezzoDiUnGiocoRestaSuo() {
         val d = priced().copy(basePrice = 350, customPrices = false)
         val game = d.game("g4").copy(prices = mapOf("45x68" to 400))
-        assertTrue(d.priceChanges(game).isEmpty())
-        val saved = d.savePriced(game, update = false)
+        val saved = d.savePriced(game)
         assertEquals(mapOf("45x68" to 400), saved.game("g4").prices)
         assertFalse(saved.customPrices)
-        // Personalizzati: cambiare un pack che usa il generale chiede, e aggiornando prende il suo.
-        val custom = d.copy(customPrices = true).setPrice("45x68", null, null)
-        assertEquals(350, custom.priceChanges(game).single().from)
-        assertEquals(400, custom.savePriced(game, update = true).price("45x68"))
     }
 
     @Test fun ilGeneraleCompletaLaCollezioneESiCorregge() {
@@ -291,5 +276,49 @@ class CostTest {
         assertTrue(old(priced()).customPrices)
         assertFalse("nessun prezzo scritto", old(sample()).customPrices)
         assertNull(old(priced()).basePrice)
+    }
+
+    // --- correggere e togliere dalla collezione ---
+
+    /** g4 imbustato: 110 × 45 × 68 senza marca e 36 × 63,5 × 88 Mayday. */
+    private fun sleeved() = priced().removeGame("g4", used = true, swipeId = "s1")
+    private fun AppData.stock(id: String, brand: String? = null) = formats.first { it.id == id }.let { f -> f.brands.firstOrNull { it.id == brand }?.stock ?: f.stock }
+
+    @Test fun correggereNonToccaIlRestoESiEsporta() {
+        val d = sleeved()
+        val game = d.collection.single()
+        val fixed = game.copy(name = "Altro", lines = game.lines.map { it.copy(price = 222, late = false) })
+        val next = d.editSleeved(fixed)
+        assertEquals(listOf(fixed), next.collection)
+        assertEquals(d.copy(collection = emptyList()), next.copy(collection = emptyList()))
+        assertEquals("un prezzo corretto non segue le impostazioni", next.collection, next.setPrice("45x68", null, 999).completeCollection().collection)
+        FileKind.entries.forEach { assertEquals(fixed.lines, move(next, it, AppData()).collection.single().lines) }
+    }
+
+    @Test fun toglieERimetteLeSleevesInCasa() {
+        val d = sleeved()
+        val all = d.removeSleeved("s1", listOf(110, 30), again = false, newId = "n")
+        assertEquals(listOf(d.stock("45x68") + 110, d.stock("63_5x88", "may") + 30, d.stock("63_5x88", "gam")), listOf(all.stock("45x68"), all.stock("63_5x88", "may"), all.stock("63_5x88", "gam")))
+        assertTrue(all.collection.isEmpty() && all.games == d.games)
+        assertEquals("annullare lo swipe le rimetterebbe due volte", all, all.undoSwipe("s1"))
+        assertEquals("mai più di quelle usate", d.stock("45x68") + 110, d.removeSleeved("s1", listOf(900, 0), false, "n").stock("45x68"))
+        assertEquals("non tornano", d.formats, d.removeSleeved("s1", listOf(0, 0), again = false, newId = "n").formats)
+    }
+
+    @Test fun rimetteIlGiocoTraQuelliDaImbustare() {
+        val before = priced()
+        val d = sleeved().removeSleeved("s1", listOf(110, 36), again = true, newId = "n", now = 5)
+        val game = d.games.last()
+        assertEquals(listOf<Any?>("n", before.game("g4").needs, "may"), listOf<Any?>(game.id, game.needs, game.brands["63_5x88"]))
+        assertEquals(before.formats.map { it.stock to it.brands }, d.formats.map { it.stock to it.brands })
+        assertTrue(d.collection.isEmpty())
+    }
+
+    @Test fun formatoOMarcaEliminatiNonTornano() {
+        val d = sleeved().removeBrand("63_5x88", "may", keep = false)
+        assertNull(d.placeOf(d.collection.single().lines[1]))
+        val next = d.removeSleeved("s1", listOf(110, 36), again = true, newId = "n")
+        assertEquals(d.formats.first { it.id == "63_5x88" }, next.formats.first { it.id == "63_5x88" })
+        assertEquals(mapOf("45x68" to 110), next.games.last().needs)
     }
 }

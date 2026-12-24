@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25), costo fisso in fondo ai giochi e prezzo generale dei pack (1.4.26). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25), costo fisso in fondo ai giochi e prezzo generale dei pack (1.4.26), scelta di dove vale un prezzo cambiato in un gioco e giochi della collezione da correggere o togliere (1.4.27). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -102,6 +102,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 | `ui/Guide.kt` | guida per esportare da BoardGameGeek, con le figure animate |
 | `ui/Support.kt` | banner delle donazioni e del sondaggio |
 | `ui/Costs.kt` | prezzi, costo nelle schede, collezione |
+| `ui/Sleeved.kt` | scheda, modifica e rimozione di un gioco della collezione |
 | `ui/App.kt` | struttura, barra in basso, fogli di esporta e importa |
 
 - Una regola nuova va in `Logic.kt` con un test, non nelle schermate.
@@ -116,6 +117,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 ## Scelte di design già approvate
 
 - Si scrive "sleeve" al singolare e "sleeves" al plurale, mai "bustina" o "bustine".
+- Toccare un formato già scelto in un gioco porta alla sua quantità: per toglierlo c'è solo la ✕.
 - Formati come carte da gioco tutte della stessa misura, con meeple. Niente altezze diverse.
 - Rosso a zero e in negativo; a zero anche il bordo tratteggiato bianco.
 - Bordo rosso tratteggiato quando è finita una marca ma non tutte. La carta è rossa solo se sono finite tutte.
@@ -138,12 +140,12 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - Calcolatore (`AppData.costs`, spento all'inizio): spento, l'app resta com'era, tranne la pagina Collezione senza prezzi.
 - I prezzi sono in centesimi; null vuol dire "non scritto", mai zero. Il costo conta le sleeves usate, non i pack interi;
   ogni riga si arrotonda al centesimo e il totale somma le righe arrotondate.
-- Un prezzo cambiato in un gioco: al salvataggio, o segnandolo imbustato, si chiede se aggiornarlo in Impostazioni o
-  tenerlo solo per il gioco. Un prezzo che manca si scrive invece subito in Impostazioni, senza domande.
+- Un prezzo cambiato in un gioco: nel foglio del prezzo si sceglie se vale solo per il gioco (proposto) o anche in Impostazioni, che cambia
+  subito (`setPriceEverywhere`). Al salvataggio non si chiede più niente. Un prezzo che manca si scrive subito in Impostazioni.
 - Prezzo dei pack generale o personalizzato, come la soglia (`AppData.basePrice`, `customPrices`). Quanto costa un pack lo dice sempre
   `AppData.priceOf`: `SleeveFormat.ownPrice` è solo quello scritto. Formati e marche nuovi restano senza prezzo proprio, quindi seguono il
   generale. Con "Generale" i prezzi propri restano salvati ma non contano; scriverne uno diverso in una marca o in un formato (`learnPrice`) passa ai
-  personalizzati, mentre cambiarlo in un gioco vale solo per il gioco, senza domande. Una nuova installazione parte da "Generale", chi aveva
+  personalizzati, anche da un gioco se si sceglie "Anche in Impostazioni". Una nuova installazione parte da "Generale", chi aveva
   già dei prezzi da "Personalizzato". Il prezzo vale per un pack intero, qualunque sia la sua misura.
 - In Impostazioni e in "Prezzi dei pack" si salva a ogni cifra: la collezione si aggiorna, e si chiede, solo uscendo (`typesPrices`).
 - "Costo per imbustarli" è una barra fissa in fondo a Giochi (`CostBar`) e segue ricerca e filtri.
@@ -151,8 +153,12 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - Doppioni (`twin`): scrivendo un nome che c'è già, in Collezione o tra i giochi, si avvisa sotto il campo e non si blocca nulla.
 - "Aggiungi" in Collezione (`Screen.Edit.owned`, `addSleeved`): un gioco già imbustato, basta il nome. Non riserva, non scala e un prezzo
   cambiato vale solo per lui, senza domande.
-- Mockup approvati per una versione futura: correggere la collezione, lista della spesa, "Imbusta per primo".
-- Collezione: dopo averlo messo, un gioco si guarda e basta. Le righe sono una copia (nomi, pack e prezzo del giorno) e non cambiano se poi
+- Mockup approvati per una versione futura: lista della spesa, "Imbusta per primo".
+- Toccando un gioco in Collezione si corregge (`Screen.Sleeved`, `editSleeved`): nome, formati, quantità e prezzo pagato, senza toccare
+  magazzino e impostazioni; un prezzo corretto a mano non è più `late`. Oppure si toglie (`removeSleeved`): si sceglie se il gioco torna in Giochi e
+  quante sleeves tornano in casa, e il riquadro "Cosa succede" dice il risultato prima. Lo swipe corrispondente sparisce, altrimenti annullandolo
+  le sleeves tornerebbero due volte. Formati e marche eliminati non hanno più un posto (`placeOf`).
+- Collezione: le righe sono una copia (nomi, pack e prezzo del giorno) e non cambiano se poi
   cambiano prezzi. Rinominando un formato o una marca seguono il nome nuovo (`renameSleeved`): è il nome che le lega ai prezzi. Solo un prezzo che mancava si aggiunge dopo, quando lo si scrive (`completeCollection`,
   `CostLine.late`), e la scheda lo dice. Se poi quel prezzo cambia, l'app chiede se correggere anche quei giochi
   (`collectionFixes`); i prezzi salvati il giorno stesso non si toccano mai. Importando un file, anche al primo avvio, non si chiede niente. Annullando lo swipe il gioco ne esce.
@@ -184,7 +190,7 @@ l'interfaccia, chiedi se aggiornare anche i mockup.
 ./gradlew testDebugUnitTest
 ```
 
-- `LogicTest`: regole. `TransferTest`: file. `CostTest`: costi e collezione. `BggTest`: file BGG e formati mai usati. `AppTest`, `CostScreenTest` e `StartTest`: schermate e gesti con Compose su Robolectric.
+- `LogicTest`: regole. `TransferTest`: file. `CostTest`: costi e collezione. `BggTest`: file BGG e formati mai usati. `AppTest`, `CostScreenTest`, `SleevedScreenTest` e `StartTest`: schermate e gesti con Compose su Robolectric.
 - Gli attrezzi comuni sono in `ScreenTest`, che salva le schermate in `app/build/schermate/`: guardale dopo ogni modifica visiva, comprese
   quelle "piccolo" (360 dp, testo al 150%). Sfondo nero dietro i fogli dal basso: è normale nei test.
 - `docs/` contiene le schermate del README: aggiornale se l'interfaccia cambia molto.

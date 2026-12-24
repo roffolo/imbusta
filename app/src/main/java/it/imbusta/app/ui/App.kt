@@ -80,6 +80,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                         Screen.Limits -> Limits(m)
                         Screen.Prices -> Prices(m)
                         Screen.Collection -> Collection(m, actions.openKofi)
+                        is Screen.Sleeved -> EditSleeved(m)
                         Screen.Settings -> Settings(m, { exporting = true }, actions.import, actions.notify, actions.openKofi, actions.openSurvey) {
                             m.message?.let(m::dismiss)
                             startingOver = true
@@ -93,6 +94,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                     // Creando un formato da un gioco poi si torna al gioco.
                     if (screen !is Screen.Edit && (screen as? Screen.FormatForm)?.from !is Screen.Edit) holder.removeState("edit")
                     if ((screen as? Screen.Edit)?.simulate != true) holder.removeState("simulate")
+                    if (screen !is Screen.Sleeved) holder.removeState("sleeved")
                     if (screen != Screen.Prices) holder.removeState(Screen.Prices.key())
                     if (screen != Screen.Counts) holder.removeState(Screen.Counts.key())
                     if (screen !is Screen.BggGuide) holder.removeState("bgg-guide")
@@ -100,7 +102,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                     if (screen != Screen.Limits) holder.removeState(Screen.Limits.key())
                 }
                 m.message?.let {
-                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (screen is Screen.Edit && m.data.costs) 128.dp else if (screen == Screen.Games && m.data.costs && m.data.games.any { !it.bare }) 66.dp else if (screen is Screen.Edit || screen is Screen.FormatForm || screen == Screen.Setup || screen == Screen.Counts || screen is Screen.Bgg || screen is Screen.BggGuide) 73.dp else 0.dp))
+                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if ((screen is Screen.Edit || screen is Screen.Sleeved) && m.data.costs) 128.dp else if (screen == Screen.Games && m.data.costs && m.data.games.any { !it.bare }) 66.dp else if (screen is Screen.Edit || screen is Screen.Sleeved || screen is Screen.FormatForm || screen == Screen.Setup || screen == Screen.Counts || screen is Screen.Bgg || screen is Screen.BggGuide) 73.dp else 0.dp))
                 }
             }
             when {
@@ -333,6 +335,7 @@ private fun Screen.key() = when (this) {
     is Screen.Bgg -> "bgg"
     is Screen.BggGuide -> "bgg-guide"
     is Screen.BggChoice -> "bgg-choice"
+    is Screen.Sleeved -> "sleeved"
     else -> this::class.java.name
 }
 
@@ -363,6 +366,7 @@ private fun NavBar(screen: Screen, go: (Screen) -> Unit) = Column(Modifier.backg
         is Screen.FormatForm -> (screen.from as? Screen.Edit)?.root ?: Screen.Stock
         Screen.Limits, Screen.Prices, is Screen.Bgg, is Screen.BggGuide, is Screen.BggChoice -> Screen.Settings
         Screen.Counts -> Screen.Dashboard
+        is Screen.Sleeved -> Screen.Collection
         else -> screen
     }
     Row(Modifier.navigationBarsPadding()) {

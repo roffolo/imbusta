@@ -58,6 +58,9 @@ sealed interface Screen {
     /** I giochi già imbustati. */
     @Serializable
     data object Collection : Screen
+    /** Corregge il gioco della collezione con questo [id]. */
+    @Serializable
+    data class Sleeved(val id: String) : Screen
     @Serializable
     data object Settings : Screen
     /** Le soglie formato per formato. */
@@ -95,10 +98,8 @@ data class Draft(
 data class Session(
     val screen: Screen, val draft: Draft = Draft(), val incoming: Incoming? = null,
     val bgg: BggFile? = null, val places: Map<String, BggPlace> = emptyMap(), val different: Set<String> = emptySet(),
+    val sleeved: SleevedGame? = null,
 )
-
-/** I prezzi cambiati in un gioco, in attesa di sapere se aggiornarli ovunque. [use] = lo si stava segnando come imbustato. */
-data class PriceQuestion(val changes: List<PriceChange>, val use: Boolean)
 
 data class Message(val text: String, val undo: ((AppData) -> AppData)? = null, val key: Long = System.nanoTime())
 
@@ -128,7 +129,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val gameSort get() = if (!data.costs && sort.key == SortKey.PRICE) Sort() else sort
     var collectionQuery by mutableStateOf("")
     var collectionSort by mutableStateOf(CollectionSort())
-    var priceQuestion by mutableStateOf<PriceQuestion?>(null)
+    /** Il gioco della collezione che si sta correggendo, con le modifiche. Zero sleeves = quantità ancora da scrivere. */
+    var sleeved by mutableStateOf<SleevedGame?>(null)
         private set
 
     /** Giochi della collezione da correggere dopo un cambio di prezzo, se l'utente vuole. */
@@ -189,6 +191,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             when {
                 now.starting || now is Screen.BggChoice || now is Screen.BggGuide -> Session(now, incoming = pendingImport, bgg = bgg, places = bggPlaces, different = bggDifferent)
                 edit != null && draftChanged() -> Session(edit, draft)
+                now is Screen.Sleeved && sleevedChanged() -> Session(now, sleeved = sleeved)
                 else -> null
             },
         )
@@ -202,6 +205,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         // Il primo avvio vale solo finché non c'è niente di salvato, il resto solo dopo.
         if (next.starting != (screen == Screen.Setup) || next is Screen.BggChoice && session.bgg == null) return
         val ids = data.formats.map { it.id }.toSet()
+        if (next is Screen.Sleeved && (session.sleeved == null || data.collection.none { it.id == next.id })) return
+        sleeved = session.sleeved
         if (session.draft.id != null && data.games.none { it.id == session.draft.id }) return
         draft = session.draft.copy(needs = session.draft.needs.filterKeys { it in ids })
         pendingImport = session.incoming
@@ -270,7 +275,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         beforePrices = if (!next.typesPrices) null else if (still) old ?: data else data
         message = null
-        priceQuestion = null
         leaving = null
         after = null
     }
@@ -285,7 +289,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Come [go], ma se il gioco che si sta scrivendo si perderebbe prima chiede. */
     fun leave(next: Screen) {
         val edit = editing
-        if (edit != null && !edit.simulate && next !is Screen.Edit && draftChanged()) leaving = next else go(next)
+        val lost = if (screen is Screen.Sleeved) sleevedChanged() else edit != null && !edit.simulate && next !is Screen.Edit && draftChanged()
+        if (lost) leaving = next else go(next)
     }
 
     fun stay() {
@@ -297,9 +302,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (!save) return go(to)
         leaving = null
         after = to
-        saveDraft()
-        // Se chiede dei prezzi, si esce dopo la risposta.
-        if (priceQuestion == null) after = null
+        if (screen is Screen.Sleeved) saveEdited() else saveDraft()
+        after = null
     }
 
     fun openFormat(id: String) = go(Screen.Format(id, screen))
@@ -314,6 +318,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Screen.BggChoice -> Screen.Bgg(s.first)
             is Screen.BggGuide -> Screen.Bgg(s.first)
             Screen.Limits, Screen.Prices -> Screen.Settings
+            is Screen.Sleeved -> Screen.Collection
             Screen.Dashboard, Screen.Setup -> return false
             else -> Screen.Dashboard
         }
@@ -566,6 +571,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         draft = draft.copy(prices = if (price == data.priceOf(format(formatId), brand)) draft.prices - key else draft.prices + (key to price))
     }
 
+    /** Un prezzo cambiato in un gioco che diventa quello di tutti: vale subito, non aspetta che si salvi il gioco. */
+    fun setPriceEverywhere(id: String, brand: String?, price: Int) {
+        val before = data
+        draft = draft.copy(prices = draft.prices - (id to brand))
+        update(data.learnPrice(id, brand, price), notify = false)
+        message = Message("Prezzo aggiornato anche in Impostazioni", undo = { d ->
+            d.copy(customPrices = before.customPrices, collection = before.collection).setPrice(id, brand, before.formats.firstOrNull { it.id == id }?.ownPrice(brand))
+        })
+    }
+
     fun changeDraft(next: Draft) {
         draft = next
     }
@@ -595,24 +610,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** true se bisogna prima chiedere che cosa fare dei prezzi cambiati. */
-    private fun asksPrices(game: Game, use: Boolean): Boolean {
-        val changes = if (data.costs) data.priceChanges(game) else emptyList()
-        if (changes.isNotEmpty()) priceQuestion = PriceQuestion(changes, use)
-        return changes.isNotEmpty()
-    }
-
-    fun closePriceQuestion() {
-        after = null
-        priceQuestion = null
-    }
-
-    /** La risposta: [update] = cambia i prezzi nelle impostazioni, altrimenti valgono solo per il gioco. */
-    fun answerPrices(update: Boolean) {
-        val question = priceQuestion ?: return
-        if (question.use) useDraft(update) else saveDraft(update)
-    }
-
     /** Rimette i prezzi, anche della collezione, che il salvataggio di [game] può avere cambiato. */
     private fun restorePrices(game: Game): (AppData) -> AppData {
         val old = data.formats.filter { it.id in game.prices }.map { Triple(it.id, game.brandIn(it), it.ownPrice(game.brandIn(it))) }
@@ -621,45 +618,38 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return { d -> old.fold(d.copy(collection = collection, customPrices = d.customPrices && !general)) { all, (id, brand, price) -> all.setPrice(id, brand, price) } }
     }
 
-    private fun updatedText(update: Boolean?) = if (update != true) "" else if ((priceQuestion?.changes?.size ?: 0) > 1) ". Prezzi aggiornati" else ". Prezzo aggiornato"
-
-    /** [updatePrices] null = se ci sono prezzi cambiati, chiede. */
-    fun saveDraft(updatePrices: Boolean? = null) {
+    fun saveDraft() {
         draftProblem()?.let { return say(it) }
         if (editing?.owned == true) return saveSleeved()
         val before = data.games.firstOrNull { it.id == draft.id }
         val game = draftGame()
-        if (updatePrices == null && asksPrices(game, use = false)) return
         val prices = restorePrices(game)
-        val more = updatedText(updatePrices)
-        update(data.savePriced(game, updatePrices == true))
+        update(data.savePriced(game))
         leaveGame()
         message = if (before != null) {
-            Message("Modifiche salvate$more", undo = { prices(it).saveGame(before) })
+            Message("Modifiche salvate", undo = { prices(it).saveGame(before) })
         } else {
             // Il gioco appena aggiunto si deve vedere.
             gameQuery = ""
             gameFormats = emptySet()
-            Message("Sleeves riservate per ${game.name}$more", undo = { d -> prices(d).copy(games = d.games.filter { it.id != game.id }) })
+            Message("Sleeves riservate per ${game.name}", undo = { d -> prices(d).copy(games = d.games.filter { it.id != game.id }) })
         }
     }
 
     /** Già imbustato: salva (anche le modifiche in corso) e scala subito. */
-    fun useDraft(updatePrices: Boolean? = null) {
+    fun useDraft() {
         draftProblem()?.let { return say(it) }
         val game = draftGame()
         if (game.bare) return collectDraft()
-        if (updatePrices == null && asksPrices(game, use = true)) return
         val prices = restorePrices(game)
-        val more = updatedText(updatePrices)
         val before = data
         val swipe = UUID.randomUUID().toString()
-        val next = data.savePriced(game, updatePrices == true).removeGame(game.id, used = true, swipeId = swipe)
+        val next = data.savePriced(game).removeGame(game.id, used = true, swipeId = swipe)
         update(next)
         leaveGame()
         // Un gioco mai riservato, annullando, non deve comparire tra quelli da imbustare.
         val known = before.games.any { it.id == game.id }
-        message = Message(usedText(game, swipe) + more, undo = { d ->
+        message = Message(usedText(game, swipe), undo = { d ->
             val restored = prices(d.undoSwipe(swipe))
             if (known) restored else restored.copy(games = restored.games.filter { it.id != game.id })
         })
@@ -698,6 +688,52 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         update(data.uncollect(game.id), notify = false)
         message = Message("${game.name} è da imbustare", undo = { d -> d.copy(games = before.games, collection = before.collection, history = before.history) })
     }
+
+    // --- collezione ---
+
+    fun openSleeved(game: SleevedGame) {
+        sleeved = game
+        go(Screen.Sleeved(game.id))
+    }
+
+    fun changeSleeved(next: SleevedGame) {
+        sleeved = next
+    }
+
+    private fun sleevedChanged() = sleeved?.let { s -> s.copy(name = s.name.trim()) != data.collection.firstOrNull { it.id == s.id } } ?: false
+
+    private fun sleevedProblem(): String? = when {
+        sleeved?.name.isNullOrBlank() -> "Scrivi il nome del gioco"
+        sleeved?.lines?.any { it.count == 0 } == true -> "Scrivi quante sleeves usa, o togli il formato"
+        else -> null
+    }
+
+    fun saveEdited() {
+        sleevedProblem()?.let { return say(it) }
+        val game = sleeved?.let { it.copy(name = it.name.trim()) } ?: return
+        val old = data.collection
+        update(data.editSleeved(game), notify = false)
+        go(after ?: Screen.Collection)
+        message = Message("Modifiche salvate", undo = { it.copy(collection = old) })
+    }
+
+    /** [back] = quante sleeves tornano in casa, riga per riga; [again] = il gioco torna tra quelli da imbustare. */
+    fun removeSleeved(game: SleevedGame, back: List<Int>, again: Boolean) {
+        val before = data
+        val total = back.sum()
+        update(data.removeSleeved(game.id, back, again, UUID.randomUUID().toString()), notify = false)
+        message = Message(
+            game.name + (if (again) " è di nuovo in Giochi" else " tolto") + when (total) {
+                0 -> ""
+                1 -> ", 1 sleeve di nuovo in casa"
+                else -> ", ${total.it()} sleeves di nuovo in casa"
+            },
+            undo = { _ -> before },
+        )
+    }
+
+    /** Il nome di ciò che si perderebbe uscendo, e perché non si può ancora salvare. */
+    val unsaved get() = if (screen is Screen.Sleeved) (sleeved?.name.orEmpty() to sleevedProblem()) else (draft.name to draftProblem())
 
     private fun usedText(game: Game, swipe: String): String {
         val cost = data.collection.firstOrNull { it.id == swipe }?.cost?.takeIf { data.costs && it.known > 0 }

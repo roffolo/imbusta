@@ -1,5 +1,9 @@
 package it.imbusta.app.ui
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -968,6 +972,7 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
     val lots = all.associate { it.id to it.availableFor(saved) }
     val available = lots.mapValues { combine(it.value.values.toList()) }
     var focus by remember { mutableStateOf<String?>(null) }
+    val keyboard = LocalSoftwareKeyboardController.current
     val costs = m.data.costs
     /** Il prezzo che si sta cambiando: formato e marca. */
     var pricing by remember { mutableStateOf<Pair<String, String?>?>(null) }
@@ -1014,9 +1019,15 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
                 all.filter { it.id in d.needs }.forEach { s ->
                     key(s.id) {
                         val requester = remember { FocusRequester() }
+                        val view = remember { BringIntoViewRequester() }
                         LaunchedEffect(focus) {
                             if (focus == s.id) {
                                 requester.requestFocus()
+                                // Se il campo era già attivo la tastiera può essere chiusa; quando si apre lo spazio cambia.
+                                keyboard?.show()
+                                view.bringIntoView()
+                                delay(350)
+                                view.bringIntoView()
                                 focus = null
                             }
                         }
@@ -1024,7 +1035,7 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
                         val brand = d.brandFor(s, mine)
                         val needed = d.needs[s.id] ?: 0
                         val left = mine.getValue(brand) - needed
-                        Card(padding = PaddingValues(start = 16.dp, top = 12.dp, end = 2.dp, bottom = 12.dp)) {
+                        Card(Modifier.bringIntoViewRequester(view), padding = PaddingValues(start = 16.dp, top = 12.dp, end = 2.dp, bottom = 12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Column(Modifier.weight(1f)) {
                                     T(s.format.name, weight = 700)
@@ -1066,7 +1077,6 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
         }
     }
     pricing?.let { (id, brand) -> PriceSheet(m, id, brand, simulate, owned) { pricing = null } }
-    m.priceQuestion?.let { PriceQuestionSheet(m, it) }
     Rule(C.rule)
     if (costs && !(owned && d.needs.isEmpty())) DraftCost(
         all.filter { it.id in d.needs }.map { s -> d.brandFor(s, lots.getValue(s.id)).let { m.data.costLine(s.format, it, d.needs[s.id] ?: 0, d.prices[s.id to it]) } },
@@ -1155,7 +1165,7 @@ private fun RowScope.UnitChoice(text: String, on: Boolean, pick: () -> Unit) = R
 }
 
 @Composable
-private fun Radio(on: Boolean) =
+internal fun Radio(on: Boolean) =
     Box(Modifier.size(22.dp).border(if (on) 7.dp else 1.5.dp, if (on) C.felt else C.border, RoundedCornerShape(11.dp)))
 
 /** Aggiunge una marca, oppure modifica [brand]. */
@@ -1330,7 +1340,7 @@ private fun BrandRemover(m: AppModel, s: FormatStatus, lot: Lot, close: () -> Un
 
 /** I formati come piccole carte, cinque per riga. */
 @Composable
-private fun TileGrid(formats: List<SleeveFormat>, last: (@Composable RowScope.() -> Unit)? = null, tile: @Composable RowScope.(SleeveFormat) -> Unit) =
+internal fun TileGrid(formats: List<SleeveFormat>, last: (@Composable RowScope.() -> Unit)? = null, tile: @Composable RowScope.(SleeveFormat) -> Unit) =
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         // null = la casella in più, dopo i formati.
         (formats + if (last == null) emptyList() else listOf(null)).chunked(5).forEach { row ->
@@ -1358,7 +1368,7 @@ private fun RowScope.NewTile(onClick: () -> Unit) = Column(
 }
 
 @Composable
-private fun RowScope.Tile(label: String, note: String, noteColor: Color, on: Boolean, description: String, onClick: () -> Unit) {
+internal fun RowScope.Tile(label: String, note: String, noteColor: Color, on: Boolean, description: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(7.dp)
     Column(
         Modifier.weight(1f).height(62.dp).clip(shape).background(if (on) C.felt else Color.White)

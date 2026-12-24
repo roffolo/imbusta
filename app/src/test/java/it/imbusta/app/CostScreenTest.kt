@@ -63,24 +63,29 @@ class CostScreenTest : ScreenTest() {
         change("63,5 × 88, Mayday")
         field("Quanto lo paghi?").performTextReplacement("4")
         shot("89-prezzo-pack")
+        assertTrue(shown("Dove vale?") && shown("In Impostazioni resta 3,50\u00A0€"))
         tap("Usa questo prezzo")
         ui.onNodeWithText("Prezzo solo per questo gioco. In Impostazioni è 3,50\u00A0€.").assertExists()
         tap("Salva modifiche")
-        ui.onNodeWithText("da 3,50\u00A0€ a 4,00\u00A0€").assertExists()
-        shot("90-aggiorno-prezzo")
-        tap("Solo per questo gioco")
         saved { d -> d.games.any { it.prices == mapOf("63_5x88" to 400) } }
-        // Un prezzo già deciso non fa più domande; uno nuovo sì.
-        tap("Le case della follia"); tap("Salva modifiche")
-        ui.onNodeWithText("Aggiorno il prezzo?").assertDoesNotExist()
+        // Torna al predefinito.
         tap("Le case della follia")
+        change("63,5 × 88, Mayday"); tap("Torna al predefinito, 3,50\u00A0€")
+        assertFalse(shown("Dove vale?"))
+        tap("Usa questo prezzo")
+        assertFalse(shown("Prezzo solo per questo gioco", substring = true))
+        scenario!!.onActivity { it.model.setDraftPrice("63_5x88", "may", 400) }
+        // Per tutti: vale subito, e si può annullare.
         change("63,5 × 88, Mayday")
         field("Quanto lo paghi?").performTextReplacement("4,50")
-        tap("Usa questo prezzo"); tap("Salva modifiche"); tap("Aggiorna il prezzo")
-        saved { d -> d.formats.first { it.id == "63_5x88" }.brands[0].price == 450 && d.games.all { it.prices.isEmpty() } }
-        ui.onNodeWithText("Modifiche salvate. Prezzo aggiornato").assertExists()
+        tap("Anche in Impostazioni"); shot("90-prezzo-dove"); tap("Usa questo prezzo")
+        saved { d -> d.formats.first { it.id == "63_5x88" }.brands[0].price == 450 }
         tap("Annulla")
-        saved { d -> d.formats.first { it.id == "63_5x88" }.brands[0].price == 350 && d.games.any { it.prices == mapOf("63_5x88" to 400) } }
+        saved { d -> d.formats.first { it.id == "63_5x88" }.brands[0].price == 350 }
+        change("63,5 × 88, Mayday")
+        field("Quanto lo paghi?").performTextReplacement("4,50")
+        tap("Anche in Impostazioni"); tap("Usa questo prezzo"); tap("Salva modifiche")
+        saved { d -> d.formats.first { it.id == "63_5x88" }.brands[0].price == 450 && d.games.all { it.prices.isEmpty() } }
     }
 
     @Test fun prezzoCheMancaSiScriveDalGioco() {
@@ -94,7 +99,6 @@ class CostScreenTest : ScreenTest() {
         saved { d -> d.formats.first { it.id == "57_5x89" }.price == 300 }
         ui.onNodeWithText("212 × 0,03\u00A0€").assertExists()
         tap("Salva modifiche")
-        ui.onNodeWithText("Aggiorno il prezzo?").assertDoesNotExist()
         ui.onNodeWithText("4 giochi").assertExists()
     }
 
@@ -128,7 +132,6 @@ class CostScreenTest : ScreenTest() {
         assertFalse(shown("bastano") || shown("mancano", substring = true))
         shot("163-imbustato-sleeves")
         add()
-        assertFalse("il prezzo vale solo per lui, senza chiedere", shown("Aggiorno il prezzo?"))
         val after = saved { it.collection.size == 1 }
         assertEquals("magazzino, prezzi e giochi non cambiano", before.formats to before.games, after.formats to after.games)
         assertEquals(CostLine("63,5 × 88", "Gamegenic", 100, 450, 50), after.collection.single().lines.single())
@@ -165,7 +168,7 @@ class CostScreenTest : ScreenTest() {
         assertFalse("riaprendolo non avvisa più", shown("Hai già Isole in Collezione"))
     }
 
-    @Test fun imbustatoDalGiocoChiedeIlPrezzoEFinisceInCollezione() {
+    @Test fun imbustatoDalGiocoConIlSuoPrezzoFinisceInCollezione() {
         start(priced())
         tab("Collezione")
         ui.onNodeWithText("Ancora nessuno", substring = true).assertExists()
@@ -174,8 +177,7 @@ class CostScreenTest : ScreenTest() {
         field("Quanto lo paghi?").performTextReplacement("5,50")
         tap("Usa questo prezzo")
         icon("Imbustato: scala 233 sleeves")
-        tap("Aggiorna il prezzo")
-        saved { d -> d.collection.singleOrNull()?.cost?.total == 2563 && d.formats.first { it.id == "63_5x88" }.brands[1].price == 550 }
+        saved { d -> d.collection.singleOrNull()?.cost?.total == 2563 && d.formats.first { it.id == "63_5x88" }.brands[1].price == 499 }
         ui.onAllNodesWithText("Annulla").onLast().performClick() // il messaggio, non "Ultimi swipe"
         saved { d -> d.collection.isEmpty() && d.games.size == 4 && d.formats.first { it.id == "63_5x88" }.brands[1].price == 499 }
     }
@@ -197,7 +199,7 @@ class CostScreenTest : ScreenTest() {
         ui.onNodeWithText("Nuovo gioco").assertIsDisplayed()
         shot("94-da-simulazione")
         field("Nome del gioco").performTextInput("Azul")
-        tap("Riserva 120 sleeves"); tap("Solo per questo gioco")
+        tap("Riserva 120 sleeves")
         saved { d -> d.games.last().let { it.name == "Azul" && it.prices == mapOf("45x68" to 500) } }
     }
 
@@ -407,9 +409,9 @@ class CostScreenTest : ScreenTest() {
         tap("Le case della follia"); shot("100-piccolo-gioco-costo")
         change("63,5 × 88, Mayday"); shot("101-piccolo-prezzo")
         field("Quanto lo paghi?").performTextReplacement("123,45")
+        shot("103-piccolo-dove")
         tap("Usa questo prezzo"); shot("102-piccolo-gioco-prezzo")
-        tap("Salva modifiche"); shot("103-piccolo-domanda")
-        tap("Aggiorna il prezzo")
+        tap("Salva modifiche")
         tab("Impostazioni"); tap("Prezzi per formato e marca"); shot("104-piccolo-prezzi")
     }
 
@@ -444,13 +446,11 @@ class CostScreenTest : ScreenTest() {
         assertTrue(shown("Aggiungi gioco"))
     }
 
-    @Test fun uscendoConUnPrezzoCambiatoPrimaChiedeDelPrezzo() {
+    @Test fun uscendoConUnPrezzoCambiatoSiSalva() {
         start(priced())
         tab("Giochi"); seek("Le case della follia"); tap("Le case della follia")
         scenario!!.onActivity { it.model.setDraftPrice("45x68", null, 444) }
         tab("Collezione"); tap("Salva ed esci")
-        assertTrue(shown("Aggiorno il prezzo?"))
-        tap("Solo per questo gioco")
         saved { d -> d.games.any { it.prices["45x68"] == 444 } }
         assertTrue(shown("I giochi che hai già imbustato"))
     }

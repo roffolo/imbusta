@@ -104,40 +104,18 @@ fun AppData.costLines(game: Game): List<CostLine> = formats.mapNotNull { f ->
 fun AppData.costLine(format: SleeveFormat, brandId: String?, count: Int, own: Int? = null) =
     CostLine(format.name, format.brands.firstOrNull { it.id == brandId }?.name, count, own ?: priceOf(format, brandId), format.packOf(brandId))
 
-/** Un prezzo scritto in un gioco e diverso da quello delle impostazioni. */
-data class PriceChange(val formatId: String, val brandId: String?, val name: String, val from: Int, val to: Int)
-
 /**
- * I prezzi di [game] su cui chiedere: solo quelli appena cambiati e che nelle impostazioni ci sono già.
- * Con il prezzo generale non si chiede: cambiarlo da un gioco lo cambierebbe a tutti i pack.
+ * Salva il gioco con i suoi prezzi: restano solo suoi, e uno uguale a quello delle impostazioni non serve.
+ * Un prezzo che nelle impostazioni mancava ci va sempre.
  */
-fun AppData.priceChanges(game: Game): List<PriceChange> {
-    if (!customPrices) return emptyList()
-    val old = games.firstOrNull { it.id == game.id }
-    return formats.mapNotNull { f ->
-        val to = game.prices[f.id]?.takeIf { f.id in game.needs } ?: return@mapNotNull null
-        val brand = game.brandIn(f)
-        val from = priceOf(f, brand) ?: return@mapNotNull null
-        val known = old != null && old.prices[f.id] == to && old.brandIn(f) == brand
-        if (from == to || known) null else PriceChange(f.id, brand, costLine(f, brand, 0).name, from, to)
-    }
-}
-
-/**
- * Salva il gioco con i suoi prezzi. Con [update] quelli cambiati passano nelle impostazioni, altrimenti restano
- * solo del gioco. Un prezzo che nelle impostazioni mancava ci va sempre.
- */
-fun AppData.savePriced(game: Game, update: Boolean): AppData {
-    val changed = if (update) priceChanges(game).map { it.formatId }.toSet() else emptySet()
+fun AppData.savePriced(game: Game): AppData {
     var next = this
     val own = game.prices.filter { (id, price) ->
         val format = formats.firstOrNull { it.id == id }?.takeIf { id in game.needs } ?: return@filter false
         val brand = game.brandIn(format)
         val general = priceOf(format, brand)
-        if (general == null || id in changed) {
-            next = next.learnPrice(id, brand, price)
-            false
-        } else general != price
+        if (general == null) next = next.learnPrice(id, brand, price)
+        general != null && general != price
     }
     return next.saveGame(game.copy(prices = own))
 }
@@ -153,10 +131,41 @@ fun AppData.completeCollection(): AppData {
     return copy(collection = collection.map { g -> g.copy(lines = g.lines.map { if (it.price == null) today(it) ?: it else it }) })
 }
 
+/** Il formato e la marca (null = senza marca) di una riga della collezione, se in magazzino ci sono ancora. */
+fun AppData.placeOf(line: CostLine): Pair<SleeveFormat, String?>? {
+    val format = formats.firstOrNull { it.name == line.format } ?: return null
+    if (line.brand == null) return format to null
+    return format.brands.firstOrNull { it.name.equals(line.brand, ignoreCase = true) }?.let { format to it.id }
+}
+
+/** Un gioco della collezione corretto a mano: magazzino, impostazioni e altri giochi non cambiano. */
+fun AppData.editSleeved(game: SleevedGame) = copy(collection = collection.map { if (it.id == game.id) game else it })
+
+/**
+ * Toglie un gioco dalla collezione. [back] dice, riga per riga, quante sleeves tornano in casa; con [again] il gioco torna tra
+ * quelli da imbustare, in fondo, e riserva tutte quelle che gli servono. Le righe di un formato o di una marca eliminati si perdono.
+ */
+fun AppData.removeSleeved(id: String, back: List<Int>, again: Boolean, newId: String, now: Long = System.currentTimeMillis()): AppData {
+    val game = collection.firstOrNull { it.id == id } ?: return this
+    val places = game.lines.map { line -> placeOf(line)?.let { line to it } }
+    var next = this
+    places.forEachIndexed { i, place ->
+        val (line, at) = place ?: return@forEachIndexed
+        val n = (back.getOrNull(i) ?: 0).coerceIn(0, line.count)
+        if (n > 0) next = next.addSleeves(at.first.id, n, at.second)
+    }
+    val used = places.filterNotNull()
+    val games = if (!again) games else games + Game(
+        newId, game.name, used.associate { (line, at) -> at.first.id to line.count }, now,
+        brands = used.mapNotNull { (_, at) -> at.second?.let { at.first.id to it } }.toMap(), bgg = game.bgg,
+    )
+    // Lo swipe non si può più annullare: rimetterebbe le sleeves una seconda volta.
+    return next.copy(games = games, collection = collection - game, history = history.filter { it.id != id })
+}
+
 /** La riga con il prezzo di oggi, e il pack di oggi, che può avere un'altra misura. null = oggi non c'è un prezzo. */
 private fun AppData.today(line: CostLine): CostLine? {
-    val format = formats.firstOrNull { it.name == line.format } ?: return null
-    val id = if (line.brand == null) null else (format.brands.firstOrNull { it.name.equals(line.brand, ignoreCase = true) } ?: return null).id
+    val (format, id) = placeOf(line) ?: return null
     return priceOf(format, id)?.let { line.copy(price = it, pack = format.packOf(id), late = true) }
 }
 

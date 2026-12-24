@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -33,7 +34,7 @@ internal fun date(time: Long) = SimpleDateFormat("d MMM yyyy", Locale.ITALIAN).f
 
 /** Il titolo a sinistra e un totale grande a destra. */
 @Composable
-private fun Total(title: String, note: String?, cents: Int?, wrong: Boolean = false) =
+internal fun Total(title: String, note: String?, cents: Int?, wrong: Boolean = false) =
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             T(title, weight = 700)
@@ -173,6 +174,30 @@ internal fun Prices(m: AppModel) = Page(gap = 16, top = 16) {
     T(if (base == null) "Quanto paghi un pack. Lascia vuoti quelli che non usi." else "Svuota il campo per tornare al prezzo generale.", size = 15, color = C.muted)
 }
 
+/** Il prezzo del pack, che si tocca per cambiarlo, e quanto costano le sleeves della riga. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PriceRow(line: CostLine, change: () -> Unit) =
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
+        val shape = RoundedCornerShape(8.dp)
+        Row(
+            Modifier.align(Alignment.CenterVertically).heightIn(min = 44.dp).clip(shape).border(1.5.dp, C.felt, shape)
+                .clickable(role = Role.Button, onClick = change).semantics { contentDescription = "Cambia il prezzo di un pack ${line.name}" }
+                .padding(12.dp, 6.dp),
+            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        ) {
+            T(line.price?.let { "Pack a ${euro(it)}" } ?: "Scrivi il prezzo", size = 15, weight = 700, color = C.felt)
+            Icon(Icons.EDIT, C.felt, size = 18.dp)
+        }
+        val cost = line.cost
+        val price = line.price
+        if (cost == null || price == null) T("Manca il prezzo", Modifier.align(Alignment.CenterVertically), size = 15, weight = 600, color = C.missing)
+        else Column(Modifier.align(Alignment.CenterVertically), horizontalAlignment = Alignment.End) {
+            T(euro(cost), size = 18, weight = 700)
+            T("${line.count.it()} × ${single(price, line.pack)}", size = 15, color = C.muted)
+        }
+    }
+
 /** Il costo di un formato nella scheda di un gioco, con il prezzo che si può cambiare. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -181,25 +206,7 @@ internal fun GameCost(m: AppModel, format: SleeveFormat, brand: String?, count: 
         val line = m.data.costLine(format, brand, count, own)
         val general = m.data.priceOf(format, brand)
         Rule()
-        FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
-            val shape = RoundedCornerShape(8.dp)
-            Row(
-                Modifier.align(Alignment.CenterVertically).heightIn(min = 44.dp).clip(shape).border(1.5.dp, C.felt, shape)
-                    .clickable(role = Role.Button, onClick = change).semantics { contentDescription = "Cambia il prezzo di un pack ${line.name}" }
-                    .padding(12.dp, 6.dp),
-                Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-            ) {
-                T(line.price?.let { "Pack a ${euro(it)}" } ?: "Scrivi il prezzo", size = 15, weight = 700, color = C.felt)
-                Icon(Icons.EDIT, C.felt, size = 18.dp)
-            }
-            val cost = line.cost
-            val price = line.price
-            if (cost == null || price == null) T("Manca il prezzo", Modifier.align(Alignment.CenterVertically), size = 15, weight = 600, color = C.missing)
-            else Column(Modifier.align(Alignment.CenterVertically), horizontalAlignment = Alignment.End) {
-                T(euro(cost), size = 18, weight = 700)
-                T("${count.it()} × ${single(price, line.pack)}", size = 15, color = C.muted)
-            }
-        }
+        PriceRow(line, change)
         if (own != null) {
             val text = when {
                 simulate -> "Prezzo solo per questa simulazione."
@@ -225,6 +232,7 @@ internal fun DraftCost(lines: List<CostLine>, simulate: Boolean, owned: Boolean 
     )
 }
 
+/** Il prezzo di un pack dentro un gioco. Se è diverso da quello delle impostazioni si sceglie dove vale. */
 @Composable
 internal fun PriceSheet(m: AppModel, id: String, brand: String?, simulate: Boolean, owned: Boolean = false, close: () -> Unit) {
     val format = m.data.formats.firstOrNull { it.id == id } ?: return
@@ -232,23 +240,37 @@ internal fun PriceSheet(m: AppModel, id: String, brand: String?, simulate: Boole
     val line = m.data.costLine(format, brand, 0)
     Sheet("Prezzo di un pack", close) {
         var price by rememberSaveable { mutableStateOf(m.draft.prices[id to brand] ?: general) }
+        var everywhere by rememberSaveable { mutableStateOf(false) }
         T("${line.name}, ${sleeves(line.pack)}", color = C.muted)
         FormRow("Quanto lo paghi?", price?.let { "${single(it, line.pack)} l'una" } ?: "Per un pack intero") {
             PriceInput(price, { price = it }, "Quanto lo paghi?", Modifier.width(130.dp))
         }
-        T(
+        val choose = general != null && price != null && price != general && !simulate && !owned
+        if (choose && general != null) {
+            Column(Modifier.selectableGroup(), Arrangement.spacedBy(10.dp)) {
+                T("Dove vale?", weight = 700)
+                Place("Solo per questo gioco", "In Impostazioni resta ${euro(general)}", !everywhere) { everywhere = false }
+                Place(
+                    "Anche in Impostazioni", if (m.data.customPrices) "Diventa il predefinito per ${line.name}" else "Solo per ${line.name}: gli altri tengono il generale",
+                    everywhere,
+                ) { everywhere = true }
+            }
+        } else T(
             when {
                 simulate -> "Vale solo per questa simulazione."
                 general == null -> "Vale per tutti i giochi: lo ritrovi in Impostazioni."
-                owned || !m.data.customPrices -> "Vale solo per questo gioco. In Impostazioni resta ${euro(general)}."
-                else -> "In Impostazioni è ${euro(general)}. Quando salvi il gioco scegli se aggiornarlo."
+                owned -> "Vale solo per questo gioco. In Impostazioni resta ${euro(general)}."
+                else -> "È quello delle Impostazioni. Se lo cambi scegli dove vale."
             }, size = 15, color = C.muted,
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val everywhere = general == null && !simulate
-            Btn(if (everywhere) "Salva prezzo" else "Usa questo prezzo", {
+            if (general != null && price != general) Btn(
+                "Torna al predefinito, ${euro(general)}", { price = general; everywhere = false }, Modifier.fillMaxWidth().padding(bottom = 10.dp), 48.dp, Color.White, C.felt, C.felt, size = 16,
+            )
+            val missing = general == null && !simulate
+            Btn(if (missing) "Salva prezzo" else "Usa questo prezzo", {
                 price?.let {
-                    if (everywhere) m.setPrice(id, brand, it) else m.setDraftPrice(id, brand, it)
+                    if (missing) m.setPrice(id, brand, it) else if (choose && everywhere) m.setPriceEverywhere(id, brand, it) else m.setDraftPrice(id, brand, it)
                     close()
                 }
             }, Modifier.fillMaxWidth(), height = 54.dp)
@@ -257,37 +279,20 @@ internal fun PriceSheet(m: AppModel, id: String, brand: String?, simulate: Boole
     }
 }
 
-/** Al salvataggio: i prezzi cambiati valgono per tutti o solo per questo gioco? */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PriceQuestionSheet(m: AppModel, question: PriceQuestion) {
-    val changes = question.changes
-    val one = changes.size == 1
-    Sheet(if (one) "Aggiorno il prezzo?" else "Aggiorno i prezzi?", m::closePriceQuestion) {
-        T(if (one) "In questo gioco hai cambiato il prezzo di un pack." else "In questo gioco hai cambiato il prezzo di ${changes.size} pack.", color = C.muted)
-        Column {
-            changes.forEach {
-                FlowRow(Modifier.fillMaxWidth().padding(vertical = 11.dp), Arrangement.SpaceBetween) {
-                    T(it.name, Modifier.padding(end = 10.dp), weight = 700)
-                    T("da ${euro(it.from)} a ${euro(it.to)}")
-                }
-                Rule()
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Answer(if (one) "Aggiorna il prezzo" else "Aggiorna i prezzi", "Cambia in Impostazioni e negli altri giochi da imbustare", true) { m.answerPrices(true) }
-            Answer("Solo per questo gioco", if (one) "In Impostazioni resta ${euro(changes[0].from)}" else "In Impostazioni restano quelli di prima", false) { m.answerPrices(false) }
-            LinkBtn("Annulla", C.felt, m::closePriceQuestion)
-        }
+private fun Place(title: String, note: String, on: Boolean, pick: () -> Unit) = ChoiceRow(on, pick) {
+    Column(Modifier.weight(1f)) {
+        T(title, weight = 700)
+        T(note, size = 15, color = C.muted)
     }
 }
 
 /** Uscendo da un gioco con modifiche non salvate. */
 @Composable
 internal fun LeaveSheet(m: AppModel) = Sheet("Esci senza salvare?", m::stay) {
-    val name = m.draft.name.trim()
     // Se manca qualcosa non si può ancora salvare: si dice cosa.
-    val problem = m.draftProblem()
+    val (written, problem) = m.unsaved
+    val name = written.trim()
     T(
         (if (name.isEmpty()) "Quello che hai scritto non è ancora salvato." else "Quello che hai scritto per $name non è ancora salvato.") +
             if (problem == null) "" else " Per salvarlo: ${problem.replaceFirstChar(Char::lowercase)}.",
@@ -342,7 +347,7 @@ internal fun CollectionFixSheet(m: AppModel, fixes: List<CollectionFix>) {
     }
 }
 
-/** I giochi già imbustati: si guardano e basta. */
+/** I giochi già imbustati. Toccandone uno si corregge o si toglie. */
 @Composable
 internal fun Collection(m: AppModel, openKofi: () -> Unit) {
     val costs = m.data.costs
@@ -356,7 +361,7 @@ internal fun Collection(m: AppModel, openKofi: () -> Unit) {
         if (shown.isEmpty() && all.isNotEmpty()) item { T("Nessun gioco trovato. Controlla il nome o cancella la ricerca.") }
         items(shown, key = { it.id }) { SleevedRow(m, it, costs) { open = it.id } }
     }
-    all.firstOrNull { it.id == open }?.let { SleevedSheet(it, costs) { open = null } }
+    all.firstOrNull { it.id == open }?.let { SleevedSheet(m, it) { open = null } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -390,7 +395,7 @@ private fun CollectionTop(m: AppModel, costs: Boolean, all: List<SleevedGame>, s
 private fun SleevedRow(m: AppModel, g: SleevedGame, costs: Boolean, open: () -> Unit) =
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
-            .then(if (g.bare) Modifier else Modifier.clickable(onClickLabel = "Vedi i dettagli", role = Role.Button) { open() }).padding(16.dp, 13.dp),
+            .clickable(onClickLabel = "Vedi i dettagli", role = Role.Button) { open() }.padding(16.dp, 13.dp),
         Arrangement.spacedBy(2.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -409,31 +414,3 @@ private fun SleevedRow(m: AppModel, g: SleevedGame, costs: Boolean, open: () -> 
             44.dp, Color.White, C.felt, C.felt, size = 15,
         )
     }
-
-@Composable
-private fun SleevedSheet(g: SleevedGame, costs: Boolean, close: () -> Unit) = Sheet(g.name, close) {
-    T("In collezione dal ${date(g.at)}", color = C.muted)
-    Column {
-        g.lines.forEach { line ->
-            Row(Modifier.padding(vertical = 11.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    T(line.name, weight = 700)
-                    if (costs) T(line.price?.let { "${line.count.it()} × ${single(it, line.pack)}" + if (line.late) ", prezzo aggiunto dopo" else "" } ?: "${sleeves(line.count)}, senza prezzo", size = 15, color = C.muted)
-                }
-                if (!costs) T(line.count.it(), weight = 700) else line.cost?.let { T(euro(it), size = 18, weight = 700) }
-            }
-            Rule()
-        }
-    }
-    if (costs) {
-        if (g.cost.known > 0) Total("Prezzo pagato", if (g.cost.complete) null else "Manca qualche prezzo", g.cost.total)
-        T(
-            when {
-                !g.cost.complete -> "Quando l'hai messo in collezione non tutti i prezzi erano scritti. Scrivili in Prezzi dei pack e li aggiungo qui."
-                g.lines.any { it.late } -> "Quando l'hai messo in collezione non tutti i prezzi erano scritti: quelli aggiunti dopo possono essere diversi da quanto hai pagato."
-                else -> "È il prezzo dei pack del giorno in cui l'hai messo in collezione: non cambia più."
-            }, size = 15, color = C.muted,
-        )
-    }
-    Btn("Chiudi", close, Modifier.fillMaxWidth(), height = 54.dp)
-}
