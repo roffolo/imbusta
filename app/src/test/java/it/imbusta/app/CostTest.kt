@@ -11,7 +11,7 @@ fun priced(): AppData = branded().copy(costs = true)
 class CostTest {
     private fun AppData.game(id: String) = games.first { it.id == id }
     private fun AppData.cost(id: String) = costLines(game(id)).cost()
-    private fun AppData.price(id: String, brand: String? = null) = formats.first { it.id == id }.priceOf(brand)
+    private fun AppData.price(id: String, brand: String? = null) = priceOf(formats.first { it.id == id }, brand)
 
     @Test fun giochiInOrdineDiPrezzo() {
         val d = priced() // g1 23,25 €, g3 4,68 €, g4 4,56 €, g2 senza prezzo
@@ -221,5 +221,75 @@ class CostTest {
         assertEquals(listOf("Perù"), d.gameStatus().search("PERÙ", d.formats).map { it.game.name })
         assertEquals(1, d.collection.named(" citta").size)
         assertEquals(1, d.status().search("63.5 x 88 perf").size)
+    }
+
+    // --- prezzo generale ---
+
+    @Test fun prezzoGeneralePerChiNonHaIlSuo() {
+        val d = priced().copy(basePrice = 500)
+        assertEquals("il suo vince", 350, d.price("63_5x88", "may"))
+        assertEquals("gli altri usano il generale", 500, d.price("57_5x89"))
+        val all = d.copy(customPrices = false)
+        assertEquals("generale: uguale per tutti", listOf(500, 500), listOf(all.price("63_5x88", "may"), all.price("57_5x89")))
+        assertEquals("i prezzi scritti restano", 350, all.copy(customPrices = true).price("63_5x88", "may"))
+        assertNull(d.copy(customPrices = false, basePrice = null).price("63_5x88", "may"))
+        assertTrue(d.games.all { d.costLines(it).cost().complete })
+        // Marca nuova senza prezzo.
+        val new = d.addBrand("57_5x89", Brand("n", "Nuova", 0, 50, null))
+        assertEquals(500, new.price("57_5x89", "n"))
+        assertEquals(600, new.setPrice("57_5x89", "n", 600).price("57_5x89", "n"))
+    }
+
+    @Test fun unPrezzoDiversoDalGeneralePassaAiPersonalizzati() {
+        val d = AppData(customPrices = false, basePrice = 350)
+        assertSame(d, d.learnPrice("45x68", null, null))
+        assertSame(d, d.learnPrice("45x68", null, 350))
+        val own = d.learnPrice("45x68", null, 400)
+        assertTrue(own.customPrices)
+        assertEquals(listOf(400, 350), listOf(own.price("45x68"), own.price("41x63")))
+    }
+
+    @Test fun conIlGeneraleIlPrezzoDiUnGiocoRestaSuo() {
+        val d = priced().copy(basePrice = 350, customPrices = false)
+        val game = d.game("g4").copy(prices = mapOf("45x68" to 400))
+        assertTrue(d.priceChanges(game).isEmpty())
+        val saved = d.savePriced(game, update = false)
+        assertEquals(mapOf("45x68" to 400), saved.game("g4").prices)
+        assertFalse(saved.customPrices)
+        // Personalizzati: cambiare un pack che usa il generale chiede, e aggiornando prende il suo.
+        val custom = d.copy(customPrices = true).setPrice("45x68", null, null)
+        assertEquals(350, custom.priceChanges(game).single().from)
+        assertEquals(400, custom.savePriced(game, update = true).price("45x68"))
+    }
+
+    @Test fun ilGeneraleCompletaLaCollezioneESiCorregge() {
+        val d = priced().setPrice("45x68", null, null).removeGame("g3", used = true, swipeId = "s1")
+        val done = d.copy(basePrice = 3500).completeCollection()
+        assertTrue(done.collection[0].cost.complete)
+        assertEquals(1, done.copy(basePrice = 350).collectionFixes(done).size)
+    }
+
+    @Test fun ilGeneralePassaDaUnTelefonoAllAltro() {
+        val new = AppData(customPrices = false)
+        listOf(priced().copy(basePrice = 420), priced().copy(basePrice = 420, customPrices = false), new).forEach { d ->
+            FileKind.entries.forEach { kind ->
+                val back = move(d, kind, AppData(basePrice = 999))
+                assertEquals(listOf<Any?>(d.basePrice, d.customPrices), listOf<Any?>(back.basePrice, back.customPrices))
+            }
+            val back = Backup.decode(Backup.encode(d))
+            assertEquals(listOf<Any?>(d.basePrice, d.customPrices), listOf<Any?>(back.basePrice, back.customPrices))
+        }
+        // Solo il magazzino, su un telefono nuovo: i prezzi che contiene devono contare.
+        val data = Transfer.encode(priced(), FileKind.CSV).getValue(Part.DATA)
+        assertTrue(Transfer.decode(data, new.formats).applyTo(new).customPrices)
+        assertFalse("il generale di qui resta", Transfer.decode(data, new.formats).applyTo(new.copy(basePrice = 300)).customPrices)
+        assertFalse(Transfer.decode(Transfer.encode(new, FileKind.CSV).getValue(Part.DATA), new.formats).applyTo(new).customPrices)
+    }
+
+    @Test fun chiAvevaGiaLAppRitrovaISuoiPrezzi() {
+        fun old(d: AppData) = Backup.decode(Backup.encode(d).lines().filter { "customPrices" !in it && "basePrice" !in it }.joinToString("\n"))
+        assertTrue(old(priced()).customPrices)
+        assertFalse("nessun prezzo scritto", old(sample()).customPrices)
+        assertNull(old(priced()).basePrice)
     }
 }

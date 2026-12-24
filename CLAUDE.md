@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25), costo fisso in fondo ai giochi e prezzo generale dei pack (1.4.26). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -140,6 +140,13 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
   ogni riga si arrotonda al centesimo e il totale somma le righe arrotondate.
 - Un prezzo cambiato in un gioco: al salvataggio, o segnandolo imbustato, si chiede se aggiornarlo in Impostazioni o
   tenerlo solo per il gioco. Un prezzo che manca si scrive invece subito in Impostazioni, senza domande.
+- Prezzo dei pack generale o personalizzato, come la soglia (`AppData.basePrice`, `customPrices`). Quanto costa un pack lo dice sempre
+  `AppData.priceOf`: `SleeveFormat.ownPrice` è solo quello scritto. Formati e marche nuovi restano senza prezzo proprio, quindi seguono il
+  generale. Con "Generale" i prezzi propri restano salvati ma non contano; scriverne uno diverso in una marca o in un formato (`learnPrice`) passa ai
+  personalizzati, mentre cambiarlo in un gioco vale solo per il gioco, senza domande. Una nuova installazione parte da "Generale", chi aveva
+  già dei prezzi da "Personalizzato". Il prezzo vale per un pack intero, qualunque sia la sua misura.
+- In Impostazioni e in "Prezzi dei pack" si salva a ogni cifra: la collezione si aggiorna, e si chiede, solo uscendo (`typesPrices`).
+- "Costo per imbustarli" è una barra fissa in fondo a Giochi (`CostBar`) e segue ricerca e filtri.
 - La simulazione non salva niente, nemmeno i prezzi, finché non diventa un gioco.
 - Doppioni (`twin`): scrivendo un nome che c'è già, in Collezione o tra i giochi, si avvisa sotto il campo e non si blocca nulla.
 - "Aggiungi" in Collezione (`Screen.Edit.owned`, `addSleeved`): un gioco già imbustato, basta il nome. Non riserva, non scala e un prezzo

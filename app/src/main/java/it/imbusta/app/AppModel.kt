@@ -163,7 +163,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val saved = store.load()
         if (saved == null) {
             screen = Screen.Setup
-            data = AppData(greyUnused = true)
+            data = AppData(greyUnused = true, customPrices = false)
         } else data = saved.completeCollection()
         store.takeSession()?.let(::resume)
         // Fuori da viewModelScope: chiudendo l'app l'ultimo salvataggio deve comunque finire.
@@ -209,6 +209,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         bggPlaces = session.places
         bggDifferent = session.different
         screen = next
+        if (next.typesPrices) beforePrices = data
     }
 
     override fun onCleared() {
@@ -219,8 +220,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val before = data
         // Creando, modificando o importando un formato l'ordine può cambiare: si rimette a posto qui, per tutte le schermate.
         val next = changed.copy(formats = changed.formats.bySize()).markOwned()
-            // In "Prezzi dei pack" si salva a ogni cifra: la collezione aspetta che si esca, con il prezzo intero.
-            .let { if (screen == Screen.Prices) it else it.completeCollection() }
+            // Dove si scrivono i prezzi si salva a ogni cifra: la collezione aspetta che si esca, con il prezzo intero.
+            .let { if (screen.typesPrices) it else it.completeCollection() }
         data = next
         store.latest = next
         store.erased = false
@@ -229,13 +230,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (!ids.containsAll(gameFormats)) gameFormats = gameFormats intersect ids
         if (!ids.containsAll(draft.needs.keys)) draft = draft.copy(needs = draft.needs.filterKeys { it in ids })
         saves.trySend(next)
-        if (screen != Screen.Prices) askCollection(before)
+        if (!screen.typesPrices) askCollection(before)
         if (notify && next.notify) newlyLow(before, next).forEach { LowStockNotifier.show(getApplication(), it) }
     }
+
+    private val Screen.typesPrices get() = this == Screen.Prices || this == Screen.Settings
 
     private fun askCollection(before: AppData) {
         val fixes = data.collectionFixes(before)
         if (fixes.isNotEmpty()) collectionFixes = fixes
+    }
+
+    /** I prezzi di adesso non sono una correzione: sulla collezione non si chiede niente. */
+    private fun keepCollection() {
+        collectionFixes = emptyList()
+        if (beforePrices != null) beforePrices = data
     }
 
     /** [correct] = i prezzi aggiunti dopo seguono quello nuovo, altrimenti restano com'erano. */
@@ -251,13 +260,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // --- navigazione ---
 
     fun go(next: Screen) {
-        val priced = screen == Screen.Prices
+        // Andando dalle impostazioni all'elenco dei prezzi si sta ancora scrivendo.
+        val still = screen == Screen.Settings && next.typesPrices
+        val old = beforePrices
         screen = next
-        if (priced) {
-            update(data, notify = false)
-            beforePrices?.let(::askCollection)
+        if (old != null && !still) {
+            update(data.completeCollection(), notify = false)
+            askCollection(old)
         }
-        beforePrices = if (next == Screen.Prices) data else null
+        beforePrices = if (!next.typesPrices) null else if (still) old ?: data else data
         message = null
         priceQuestion = null
         leaving = null
@@ -321,7 +332,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun undo(shown: Message) {
         val action = shown.undo ?: return
         update(action(data), notify = false)
-        collectionFixes = emptyList() // annullare non è cambiare un prezzo
+        keepCollection() // annullare non è cambiare un prezzo
         // Annullando la creazione di un formato, la sua scheda non esiste più.
         (screen as? Screen.Format)?.let { s -> if (data.formats.none { it.id == s.id }) screen = s.from }
         message = null
@@ -370,8 +381,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun createFormat(width: Double, height: Double, title: String, stock: Int, pack: Int, price: Int? = null) {
         val from = (screen as? Screen.FormatForm)?.from ?: return
         val before = data
-        val format = data.formats.withId(sized("", width, height, title)).copy(stock = stock, pack = pack, price = price)
-        update(data.copy(formats = data.formats + format), notify = false)
+        val format = data.formats.withId(sized("", width, height, title)).copy(stock = stock, pack = pack)
+        update(data.copy(formats = data.formats + format).learnPrice(format.id, null, price), notify = false)
         if (from is Screen.Edit) {
             // Creato mentre si aggiungeva un gioco: si torna lì, con il formato già scelto.
             draft = draft.copy(needs = draft.needs + (format.id to null))
@@ -382,7 +393,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun editFormat(id: String, width: Double, height: Double, title: String, pack: Int, price: Int? = null) {
         val before = data
-        update(data.editFormat(id, width, height, title, pack).setPrice(id, null, price), notify = false)
+        update(data.editFormat(id, width, height, title, pack).learnPrice(id, null, price), notify = false)
         back()
         message = Message("Formato modificato", undo = { _ -> before })
     }
@@ -424,8 +435,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Restituisce l'id della marca nuova. */
     fun addBrand(id: String, name: String, pack: Int, stock: Int, takeLoose: Boolean, price: Int? = null, part: Int? = null): String {
         val before = data
-        val brand = Brand(UUID.randomUUID().toString(), name.trim(), stock, pack, price)
-        update(data.addBrand(id, brand, takeLoose, part), notify = false)
+        val brand = Brand(UUID.randomUUID().toString(), name.trim(), stock, pack, price.takeIf { data.customPrices })
+        val next = data.addBrand(id, brand, takeLoose, part)
+        update(if (price == null) next else next.learnPrice(id, brand.id, price), notify = false)
         message = Message("${brand.name} aggiunta", undo = { _ -> before })
         return brand.id
     }
@@ -445,7 +457,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun editBrand(id: String, brand: Brand) {
         val before = data
-        update(data.editBrand(id, brand.copy(name = brand.name.trim())), notify = false)
+        // Con il prezzo generale quello scritto per la marca, che ora non conta, non si perde.
+        val own = if (data.customPrices) brand.price else format(id).ownPrice(brand.id)
+        update(data.editBrand(id, brand.copy(name = brand.name.trim(), price = own)).learnPrice(id, brand.id, brand.price), notify = false)
         message = Message("Marca modificata", undo = { _ -> before })
     }
 
@@ -549,7 +563,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Un prezzo uguale a quello delle impostazioni non è un prezzo suo. */
     fun setDraftPrice(formatId: String, brand: String?, price: Int) {
         val key = formatId to brand
-        draft = draft.copy(prices = if (price == format(formatId).priceOf(brand)) draft.prices - key else draft.prices + (key to price))
+        draft = draft.copy(prices = if (price == data.priceOf(format(formatId), brand)) draft.prices - key else draft.prices + (key to price))
     }
 
     fun changeDraft(next: Draft) {
@@ -601,9 +615,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Rimette i prezzi, anche della collezione, che il salvataggio di [game] può avere cambiato. */
     private fun restorePrices(game: Game): (AppData) -> AppData {
-        val old = data.formats.filter { it.id in game.prices }.map { Triple(it.id, game.brandIn(it), it.priceOf(game.brandIn(it))) }
+        val old = data.formats.filter { it.id in game.prices }.map { Triple(it.id, game.brandIn(it), it.ownPrice(game.brandIn(it))) }
         val collection = data.collection
-        return { d -> old.fold(d.copy(collection = collection)) { all, (id, brand, price) -> all.setPrice(id, brand, price) } }
+        val general = !data.customPrices
+        return { d -> old.fold(d.copy(collection = collection, customPrices = d.customPrices && !general)) { all, (id, brand, price) -> all.setPrice(id, brand, price) } }
     }
 
     private fun updatedText(update: Boolean?) = if (update != true) "" else if ((priceQuestion?.changes?.size ?: 0) > 1) ". Prezzi aggiornati" else ". Prezzo aggiornato"
@@ -700,7 +715,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun setCustomLimits(on: Boolean) = update(data.copy(customThresholds = on), notify = false)
     fun setLimit(id: String, value: Int?) = update(data.setThreshold(id, value), notify = false)
     fun setCosts(on: Boolean) = update(data.copy(costs = on), notify = false)
-    fun setPrice(id: String, brand: String?, price: Int?) = update(data.setPrice(id, brand, price), notify = false)
+    fun setPrice(id: String, brand: String?, price: Int?) = update(data.learnPrice(id, brand, price), notify = false)
+    fun setBasePrice(value: Int?) = update(data.copy(basePrice = value), notify = false)
+    fun setCustomPrices(on: Boolean) = update(data.copy(customPrices = on), notify = false)
     fun setBuyAtZero(on: Boolean) = update(data.copy(buyAtZero = on), notify = false)
     fun setGreyUnused(on: Boolean) = update(data.copy(greyUnused = on), notify = false)
     fun sortLow(next: LowSort) = update(data.sortLow(next), notify = false)
@@ -714,7 +731,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Cancella tutto e torna al primo avvio, come appena installata. Non si può annullare. */
     fun startOver() {
         round++
-        data = AppData(greyUnused = true)
+        data = AppData(greyUnused = true, customPrices = false)
         store.latest = null
         store.erased = true
         saves.trySend(null)
@@ -885,7 +902,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val next = incoming.applyTo(before)
         val ask = incoming.options?.notify == true && !LowStockNotifier.allowed(getApplication())
         update(if (ask) next.copy(notify = false) else next, notify = false)
-        collectionFixes = emptyList() // i prezzi vengono dal file, non da una correzione
+        keepCollection() // i prezzi vengono dal file, non da una correzione
         message = Message("Dati importati", undo = { _ -> before })
         return ask
     }

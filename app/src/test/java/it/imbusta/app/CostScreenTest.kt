@@ -31,7 +31,7 @@ class CostScreenTest : ScreenTest() {
         saved { it.costs }
         ui.onNodeWithText("Ancora nessuno").assertExists()
         shot("84-impostazioni-costo")
-        tap("Prezzi dei pack")
+        tap("Prezzi per formato e marca")
         field("Prezzo di un pack 45 × 68").performScrollTo().performTextInput("3.5")
         saved { it.formats[2].price == 350 }
         ui.onNodeWithText("Pack da 100, 0,035\u00A0€ l'una").assertExists()
@@ -317,7 +317,7 @@ class CostScreenTest : ScreenTest() {
 
     @Test fun ilPrezzoScrittoDopoArrivaInCollezione() {
         start(collection())
-        tab("Impostazioni"); tap("Prezzi dei pack")
+        tab("Impostazioni"); tap("Prezzi per formato e marca")
         // Una cifra alla volta: in collezione deve arrivare il prezzo intero, non il primo "3".
         listOf("3", "3,", "3,5").forEach {
             field("Prezzo di un pack 57,5 × 89").performScrollTo().performTextReplacement(it)
@@ -336,7 +336,7 @@ class CostScreenTest : ScreenTest() {
     @Test fun correggeUnPrezzoSbagliatoAncheInCollezione() {
         start(collection().setPrice("57_5x89", null, 3500))
         fun price(text: String) {
-            tab("Impostazioni"); tap("Prezzi dei pack")
+            tab("Impostazioni"); tap("Prezzi per formato e marca")
             field("Prezzo di un pack 57,5 × 89").performScrollTo().performTextReplacement(text)
             ui.waitForIdle()
             assertFalse("si chiede solo uscendo", shown("Correggo anche la Collezione?"))
@@ -410,7 +410,7 @@ class CostScreenTest : ScreenTest() {
         tap("Usa questo prezzo"); shot("102-piccolo-gioco-prezzo")
         tap("Salva modifiche"); shot("103-piccolo-domanda")
         tap("Aggiorna il prezzo")
-        tab("Impostazioni"); tap("Prezzi dei pack"); shot("104-piccolo-prezzi")
+        tab("Impostazioni"); tap("Prezzi per formato e marca"); shot("104-piccolo-prezzi")
     }
 
     @Test fun uscireDaUnGiocoNonSalvatoChiede() {
@@ -453,5 +453,74 @@ class CostScreenTest : ScreenTest() {
         tap("Solo per questo gioco")
         saved { d -> d.games.any { it.prices["45x68"] == 444 } }
         assertTrue(shown("I giochi che hai già imbustato"))
+    }
+
+    @Test fun prezzoGenerale() {
+        start(sample().copy(costs = true, customPrices = false))
+        tab("Impostazioni")
+        ui.onNodeWithText("Uguale per tutti i pack").assertExists()
+        field("Prezzo generale di un pack").performTextInput("4")
+        saved { it.basePrice == 400 && !it.customPrices }
+        ui.onNodeWithText("4,80\u00A0€").assertExists()
+        shot("250-prezzo-generale")
+        // In Giochi nessuno è senza prezzo.
+        tab("Giochi")
+        ui.onNodeWithText("4 giochi").assertExists()
+        shot("251-costo-fisso")
+        ui.onNode(hasScrollToIndexAction()).performScrollToIndex(4)
+        ui.onNodeWithText("Costo per imbustarli").assertIsDisplayed()
+        tab("Impostazioni")
+        ui.onAllNodes(hasText("Generale") and hasClickAction()).onFirst().performScrollToIfNeeded().performClick()
+        shot("252-prezzo-menu")
+        tap("Personalizzato")
+        saved { it.customPrices }
+        ui.onNodeWithText("Usano tutti il generale, 4,00\u00A0€").assertExists()
+        tap("Prezzi per formato e marca")
+        field("Prezzo di un pack 45 × 68").performScrollTo().performTextInput("3")
+        saved { it.formats[2].price == 300 }
+        shot("253-prezzi-generale")
+        icon("Indietro")
+        ui.onNodeWithText("1 ha il suo, gli altri 4,00\u00A0€").assertExists()
+    }
+
+    @Test fun marcaNuovaParteDalGenerale() {
+        start(sample().copy(costs = true, customPrices = false, basePrice = 400))
+        tab("Magazzino"); tap("45 × 68"); tap("Aggiungi una marca")
+        field("Marca").performTextInput("Ultra Pro")
+        ui.onNodeWithText("Se non lo cambi vale il generale").assertExists()
+        shot("254-marca-generale")
+        tap("Aggiungi marca")
+        saved { d -> !d.customPrices && d.formats[2].brands.single().price == null && d.priceOf(d.formats[2], d.formats[2].brands[0].id) == 400 }
+        tap("Aggiungi una marca")
+        field("Marca").performTextInput("Altra")
+        field("Prezzo di un pack").performTextInput("5")
+        ui.onNodeWithText("Passi ai prezzi personalizzati").assertExists()
+        ui.onAllNodes(hasText("Aggiungi marca") and hasClickAction()).onLast().performClick()
+        saved { d -> d.customPrices && d.formats[2].brands.last().price == 500 }
+        ui.onAllNodesWithText("Annulla").onLast().performClick()
+        saved { d -> !d.customPrices && d.formats[2].brands.size == 1 }
+    }
+
+    @Test fun ilGeneraleSiScriveInteroPrimaDellaCollezione() {
+        start(collection().copy(customPrices = false))
+        val before = store.read()!!.collection
+        tab("Impostazioni")
+        field("Prezzo generale di un pack").performScrollTo().performTextInput("3")
+        saved { it.basePrice == 300 }
+        assertEquals("si aspetta che si esca", before, store.read()!!.collection)
+        field("Prezzo generale di un pack").performTextReplacement("3,50")
+        tab("Collezione")
+        saved { d -> d.collection.all { it.cost.complete } }
+        assertFalse(shown("Correggo anche la Collezione?"))
+        tab("Impostazioni")
+        field("Prezzo generale di un pack").performScrollTo().performTextReplacement("4")
+        tab("Collezione")
+        assertTrue(shown("Correggo anche la Collezione?"))
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun prezzoGeneraleConSchermoPiccolo() {
+        start(priced().copy(basePrice = 350))
+        tab("Giochi"); shot("255-piccolo-costo-fisso")
+        tab("Impostazioni"); tap("Prezzi per formato e marca"); shot("256-piccolo-prezzi")
     }
 }

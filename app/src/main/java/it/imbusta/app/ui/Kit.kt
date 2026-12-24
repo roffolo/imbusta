@@ -245,7 +245,7 @@ fun NumberInput(
 
 /** Campo per un prezzo in euro. [value] è in centesimi, null = vuoto. */
 @Composable
-fun PriceInput(value: Int?, onChange: (Int?) -> Unit, label: String, modifier: Modifier = Modifier) {
+fun PriceInput(value: Int?, onChange: (Int?) -> Unit, label: String, modifier: Modifier = Modifier, placeholder: Int? = null) {
     fun read(text: String) = cents(text)?.takeIf { it > 0 }
     var field by remember { mutableStateOf(TextFieldValue(value?.let(::decimals) ?: "")) }
     if (read(field.text) != value) field = TextFieldValue(value?.let(::decimals) ?: "")
@@ -274,7 +274,7 @@ fun PriceInput(value: Int?, onChange: (Int?) -> Unit, label: String, modifier: M
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f), Alignment.CenterEnd) {
-                if (field.text.isEmpty()) T("–", size = 19, weight = 500, color = C.border)
+                if (field.text.isEmpty()) T(placeholder?.let(::decimals) ?: "–", size = 19, weight = 500, color = if (placeholder == null) C.border else C.muted)
                 inner()
             }
             T("€", weight = 600, color = C.muted)

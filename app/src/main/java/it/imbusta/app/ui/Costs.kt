@@ -45,6 +45,24 @@ private fun Total(title: String, note: String?, cents: Int?, wrong: Boolean = fa
 @Composable
 internal fun CostCard(title: String, note: String, cents: Int?) = Card(padding = PaddingValues(16.dp, 14.dp)) { Total(title, note, cents) }
 
+/** Fisso in fondo ai giochi: resta visibile scorrendo e segue ricerca e filtri. */
+@Composable
+internal fun CostBar(m: AppModel, shown: List<GameStatus>) {
+    // Di quelli da completare il costo non si sa ancora.
+    val costs = shown.filter { !it.game.bare }.map { m.data.costLines(it.game).cost() }
+    if (costs.isEmpty()) return
+    val without = costs.count { !it.complete }
+    Column(Modifier.background(Color.White)) {
+        Rule(C.rule)
+        Box(Modifier.padding(20.dp, 8.dp)) {
+            Total(
+                "Costo per imbustarli", games(costs.size) + if (without == 0) "" else if (without == 1) ", a 1 manca un prezzo" else ", a $without manca un prezzo",
+                if (costs.all { it.known == 0 }) null else costs.sumOf { it.total },
+            )
+        }
+    }
+}
+
 /** L'opzione nelle impostazioni, con la strada per i prezzi. */
 @Composable
 internal fun CostOption(m: AppModel) = Card {
@@ -60,19 +78,30 @@ internal fun CostOption(m: AppModel) = Card {
         CheckMark(on)
     }
     if (on) {
+        val custom = m.data.customPrices
+        val base = m.data.basePrice
         Rule()
-        Row(
+        KindMenu(
+            "Prezzo dei pack", "Scegli il prezzo", custom, m::setCustomPrices,
+            "Generale" to "Un prezzo uguale per tutti i pack", "Personalizzato" to "Scegli il prezzo per formato e marca",
+        )
+        Rule()
+        if (!custom) Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            T("Uguale per tutti i pack", Modifier.weight(1f))
+            BasePrice(m)
+        } else Row(
             Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(role = Role.Button) { m.go(Screen.Prices) }.padding(vertical = 10.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
-            val prices = m.data.status().flatMap { s -> s.lots.map { s.format.priceOf(it.id) } }
+            val prices = m.data.status().flatMap { s -> s.lots.map { s.format.ownPrice(it.id) } }
             val written = prices.count { it != null }
             Column(Modifier.weight(1f)) {
-                T("Prezzi dei pack", weight = 700)
+                T("Prezzi per formato e marca", weight = 700)
                 T(
-                    when (written) {
-                        0 -> "Ancora nessuno"
-                        prices.size -> "Ci sono tutti"
+                    when {
+                        written == prices.size -> "Ci sono tutti"
+                        base != null -> if (written == 0) "Usano tutti il generale, ${euro(base)}" else (if (written == 1) "1 ha il suo" else "$written hanno il loro") + ", gli altri ${euro(base)}"
+                        written == 0 -> "Ancora nessuno"
                         else -> "$written su ${prices.size}"
                     }, size = 15, color = C.muted,
                 )
@@ -80,44 +109,77 @@ internal fun CostOption(m: AppModel) = Card {
             Icon(Icons.NEXT, C.felt, size = 22.dp)
         }
         Column(Modifier.padding(bottom = 16.dp).fillMaxWidth().background(C.ground, RoundedCornerShape(10.dp)).padding(14.dp, 12.dp)) {
-            T("Per esempio, con un pack da 100 a ${euro(350)}", size = 15, color = C.muted)
+            val example = base ?: 350
+            T("Per esempio, con un pack da 100 a ${euro(example)}", size = 15, color = C.muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                T("120 sleeves × ${single(350, 100)}", Modifier.weight(1f), size = 16)
-                T(euro(420), size = 16, weight = 700)
+                T("120 sleeves × ${single(example, 100)}", Modifier.weight(1f), size = 16)
+                T(euro(CostLine("", null, 120, example, 100).cost ?: 0), size = 16, weight = 700)
             }
         }
+    }
+}
+
+@Composable
+private fun BasePrice(m: AppModel) = PriceInput(m.data.basePrice, m::setBasePrice, "Prezzo generale di un pack", Modifier.width(PRICE_WIDTH))
+
+/** Il prezzo di un pack mentre si crea o si modifica una marca o un formato. [inherited] = quello che prende se resta vuoto, prima del generale. */
+@Composable
+internal fun PackPrice(m: AppModel, price: Int?, pack: Int?, inherited: Int? = null, change: (Int?) -> Unit) {
+    val base = m.data.basePrice
+    val note = when {
+        price != null && !m.data.customPrices && base != null && price != base -> "Passi ai prezzi personalizzati"
+        price != null -> pack?.takeIf { it > 0 }?.let { "${single(price, it)} l'una" }
+        inherited != null -> "Se non lo cambi resta quello di prima"
+        base != null -> "Se non lo cambi vale il generale"
+        else -> null
+    }
+    FormRow("Prezzo di un pack", note ?: "Serve per il costo dei giochi") {
+        PriceInput(price, change, "Prezzo di un pack", Modifier.width(PRICE_WIDTH), placeholder = inherited ?: base)
     }
 }
 
 @Composable
 internal fun Prices(m: AppModel) = Page(gap = 16, top = 16) {
     BackTitle("Prezzi dei pack", { m.back() })
-    T("Quanto paghi un pack. Lascia vuoti quelli che non usi.", size = 15, color = C.muted)
+    val base = m.data.basePrice
+    Card(padding = PaddingValues(16.dp, 10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                T("Prezzo generale", weight = 700)
+                T("Vale per i pack che non cambi e per le marche nuove", size = 15, color = C.muted)
+            }
+            BasePrice(m)
+        }
+    }
     Card {
         m.data.status().flatMap { s -> s.lots.map { s to it } }.forEachIndexed { i, (s, lot) ->
             if (i > 0) Rule()
             key(s.id, lot.id) {
                 val name = s.format.name + if (s.split) ", ${lot.label}" else ""
-                val price = s.format.priceOf(lot.id)
+                val price = s.format.ownPrice(lot.id)
                 Row(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         T(name, weight = 700)
-                        T("Pack da ${lot.pack}" + if (price == null) "" else ", ${single(price, lot.pack)} l'una", size = 14, color = C.muted)
+                        T(
+                            "Pack da ${lot.pack}" + if (price != null) ", ${single(price, lot.pack)} l'una" else if (base != null) ", usa il generale" else "",
+                            size = 14, color = if (price != null) C.felt else C.muted,
+                        )
                     }
-                    PriceInput(price, { m.setPrice(s.id, lot.id, it) }, "Prezzo di un pack $name", Modifier.width(PRICE_WIDTH))
+                    PriceInput(price, { m.setPrice(s.id, lot.id, it) }, "Prezzo di un pack $name", Modifier.width(PRICE_WIDTH), placeholder = base)
                 }
             }
         }
     }
+    T(if (base == null) "Quanto paghi un pack. Lascia vuoti quelli che non usi." else "Svuota il campo per tornare al prezzo generale.", size = 15, color = C.muted)
 }
 
 /** Il costo di un formato nella scheda di un gioco, con il prezzo che si può cambiare. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun GameCost(format: SleeveFormat, brand: String?, count: Int, own: Int?, simulate: Boolean, change: () -> Unit) =
+internal fun GameCost(m: AppModel, format: SleeveFormat, brand: String?, count: Int, own: Int?, simulate: Boolean, change: () -> Unit) =
     Column(Modifier.padding(top = 12.dp, end = 14.dp), Arrangement.spacedBy(10.dp)) {
-        val line = costLine(format, brand, count, own)
-        val general = format.priceOf(brand)
+        val line = m.data.costLine(format, brand, count, own)
+        val general = m.data.priceOf(format, brand)
         Rule()
         FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
             val shape = RoundedCornerShape(8.dp)
@@ -166,8 +228,8 @@ internal fun DraftCost(lines: List<CostLine>, simulate: Boolean, owned: Boolean 
 @Composable
 internal fun PriceSheet(m: AppModel, id: String, brand: String?, simulate: Boolean, owned: Boolean = false, close: () -> Unit) {
     val format = m.data.formats.firstOrNull { it.id == id } ?: return
-    val general = format.priceOf(brand)
-    val line = costLine(format, brand, 0)
+    val general = m.data.priceOf(format, brand)
+    val line = m.data.costLine(format, brand, 0)
     Sheet("Prezzo di un pack", close) {
         var price by rememberSaveable { mutableStateOf(m.draft.prices[id to brand] ?: general) }
         T("${line.name}, ${sleeves(line.pack)}", color = C.muted)
@@ -178,7 +240,7 @@ internal fun PriceSheet(m: AppModel, id: String, brand: String?, simulate: Boole
             when {
                 simulate -> "Vale solo per questa simulazione."
                 general == null -> "Vale per tutti i giochi: lo ritrovi in Impostazioni."
-                owned -> "Vale solo per questo gioco. In Impostazioni resta ${euro(general)}."
+                owned || !m.data.customPrices -> "Vale solo per questo gioco. In Impostazioni resta ${euro(general)}."
                 else -> "In Impostazioni è ${euro(general)}. Quando salvi il gioco scegli se aggiornarlo."
             }, size = 15, color = C.muted,
         )

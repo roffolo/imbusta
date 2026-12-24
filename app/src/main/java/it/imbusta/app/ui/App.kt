@@ -100,7 +100,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                     if (screen != Screen.Limits) holder.removeState(Screen.Limits.key())
                 }
                 m.message?.let {
-                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (screen is Screen.Edit && m.data.costs) 128.dp else if (screen is Screen.Edit || screen is Screen.FormatForm || screen == Screen.Setup || screen == Screen.Counts || screen is Screen.Bgg || screen is Screen.BggGuide) 73.dp else 0.dp))
+                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (screen is Screen.Edit && m.data.costs) 128.dp else if (screen == Screen.Games && m.data.costs && m.data.games.any { !it.bare }) 66.dp else if (screen is Screen.Edit || screen is Screen.FormatForm || screen == Screen.Setup || screen == Screen.Counts || screen is Screen.Bgg || screen is Screen.BggGuide) 73.dp else 0.dp))
                 }
             }
             when {
@@ -304,6 +304,7 @@ private fun optionsText(o: Options): String {
             else -> null
         },
         "scorta".takeIf { o.buyAtZero != null }, "avvisi".takeIf { o.notify != null }, "calcolo dei costi".takeIf { o.costs != null },
+        if (o.customPrices == true) "prezzi personalizzati" else "prezzo generale".takeIf { o.basePrice != null },
     )
     val text = if (all.size == 1) all[0] else all.dropLast(1).joinToString(", ") + " e " + all.last()
     return text.replaceFirstChar(Char::uppercase)

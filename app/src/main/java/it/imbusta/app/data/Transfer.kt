@@ -37,6 +37,8 @@ data class Options(
     val notify: Boolean? = null,
     val costs: Boolean? = null,
     val greyUnused: Boolean? = null,
+    val customPrices: Boolean? = null,
+    val basePrice: Int? = null,
 ) {
     fun applyTo(data: AppData): AppData {
         val found = limits.mapNotNull { (f, n) -> data.formats.matching(f)?.let { it.id to n } }.toMap()
@@ -49,6 +51,9 @@ data class Options(
             notify = notify ?: data.notify,
             costs = costs ?: data.costs,
             greyUnused = greyUnused ?: data.greyUnused,
+            customPrices = customPrices ?: data.customPrices,
+            // Un'esportazione dice sempre quale dei due vale: senza il generale vuol dire che non era scritto.
+            basePrice = if (customPrices != null) basePrice else basePrice ?: data.basePrice,
         )
     }
 
@@ -62,7 +67,10 @@ data class Incoming(val data: Imported? = null, val options: Options? = null, va
     /** Le esportazioni di prima della 1.4.5 hanno già le soglie, le tabelle scritte a mano non c'entrano con le opzioni. */
     val lacksOptions get() = options == null && data?.games != null && data.baseThreshold == null
 
-    fun applyTo(to: AppData): AppData = (data?.applyTo(to) ?: to).let { options?.applyTo(it) ?: it }.markOwned()
+    fun applyTo(to: AppData): AppData = (data?.applyTo(to) ?: to).let { options?.applyTo(it) ?: it }.markOwned().let {
+        // I prezzi letti devono contare: qui un prezzo generale non c'è ancora.
+        if (data?.priced == true && options?.customPrices == null && it.basePrice == null) it.copy(customPrices = true) else it
+    }
 
     fun named(file: String) = copy(files = buildMap {
         if (data != null) put(Part.DATA, file)
@@ -106,6 +114,8 @@ data class Imported(
     /** Formati lasciati com'erano: qui sono divisi per marca e la tabella non dice di quale marca parla. */
     val skipped: List<String> = emptyList(),
 ) {
+    /** Nel file c'è almeno un prezzo di un pack. */
+    val priced get() = !prices.isNullOrEmpty() || brands.values.any { list -> list.any { it.price != null } }
     val formatIds: Set<String> get() = stock.keys + brands.keys + created.map { it.id }
 
     fun applyTo(data: AppData): AppData {
@@ -180,6 +190,10 @@ object Transfer {
     private const val OPTION_NOTIFY = "Avvisami sul telefono"
     private const val OPTION_COSTS = "Calcola il costo dei giochi"
 
+    private const val OPTION_PRICE = "Prezzo dei pack"
+    private const val OPTION_BASE_PRICE = "Prezzo generale di un pack"
+    private const val PRICE_BASE = "Generale"
+    private const val PRICE_CUSTOM = "Personalizzato"
     private const val OPTION_UNUSED = "Formati mai usati"
 
     private const val UNUSED_GREY = "Grigi"
@@ -204,7 +218,7 @@ object Transfer {
 
     private fun dataRows(data: AppData, zone: ZoneId) = buildList<List<Any?>> {
         val priced = data.costs || data.collection.isNotEmpty() || data.games.any { it.prices.isNotEmpty() } ||
-            data.formats.any { f -> f.price != null || f.brands.any { it.price != null } }
+            data.hasPrices
         val late = data.collection.any { g -> g.lines.any { it.late } }
         val detailed = priced || data.formats.any { it.brands.isNotEmpty() || it.pack != PACK }
         // I formati con sleeves in casa si riconoscono da soli.
@@ -251,6 +265,8 @@ object Transfer {
             listOf(OPTION_STOCK, null, yes(data.buyAtZero)),
             listOf(OPTION_NOTIFY, null, yes(data.notify)),
             listOf(OPTION_COSTS, null, yes(data.costs)),
+            listOf(OPTION_PRICE, null, if (data.customPrices) PRICE_CUSTOM else PRICE_BASE),
+        ) + listOfNotNull(data.basePrice?.let { listOf(OPTION_BASE_PRICE, null, decimals(it)) }) + listOf(
             listOf(OPTION_UNUSED, null, if (data.greyUnused) UNUSED_GREY else UNUSED_RED),
         )
     }
@@ -305,6 +321,12 @@ object Transfer {
                 key == OPTION_STOCK.lowercase() -> read.copy(buyAtZero = yes())
                 key == OPTION_NOTIFY.lowercase() -> read.copy(notify = yes())
                 key == OPTION_COSTS.lowercase() -> read.copy(costs = yes())
+                key == OPTION_PRICE.lowercase() -> read.copy(customPrices = when (text.lowercase()) {
+                    PRICE_CUSTOM.lowercase() -> true
+                    PRICE_BASE.lowercase() -> false
+                    else -> wrong()
+                })
+                key == OPTION_BASE_PRICE.lowercase() -> read.copy(basePrice = cents(text)?.takeIf { it > 0 } ?: wrong())
                 key == OPTION_UNUSED.lowercase() -> read.copy(greyUnused = when (text.lowercase()) {
                     UNUSED_GREY.lowercase() -> true
                     UNUSED_RED.lowercase() -> false

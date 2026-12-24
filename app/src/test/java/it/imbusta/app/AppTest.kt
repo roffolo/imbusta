@@ -383,7 +383,7 @@ class AppTest : ScreenTest() {
         scenario!!.onActivity { it.model.addOptions(picked[0]) }
         waitFor { ui.onAllNodesWithText("In questo file non ci sono le opzioni.").fetchSemanticsNodes().isNotEmpty() }
         scenario!!.onActivity { it.model.addOptions(picked[1]) }
-        waitFor { ui.onAllNodesWithText("Soglie personalizzate, scorta, avvisi e calcolo dei costi").fetchSemanticsNodes().isNotEmpty() }
+        waitFor { ui.onAllNodesWithText("Soglie personalizzate, scorta, avvisi, calcolo dei costi e prezzi personalizzati").fetchSemanticsNodes().isNotEmpty() }
         shot("72-importa-due-file")
         tap("Sostituisci e importa")
         val after = saved { !it.buyAtZero && it.formats.first { f -> f.id == "70x120" }.threshold == 50 }

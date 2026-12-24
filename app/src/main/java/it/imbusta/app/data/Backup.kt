@@ -12,6 +12,7 @@ object Backup {
 
     fun decode(text: String): AppData {
         var old = false
+        var oldPrices = false
         // "formats" ha un valore predefinito: senza questo controllo un JSON qualsiasi passerebbe.
         val data = try {
             val root = json.parseToJsonElement(text)
@@ -20,6 +21,8 @@ object Backup {
             }
             // Dati di prima della 1.4.4, quando formati e soglie non si potevano scegliere.
             old = "customThresholds" !in root
+            // Prima della 1.4.26 non c'era un prezzo generale.
+            oldPrices = "customPrices" !in root
             json.decodeFromJsonElement(AppData.serializer(), root)
         } catch (e: IllegalArgumentException) { // comprende SerializationException
             throw BackupException("Questo file non è un'esportazione di Imbusta.")
@@ -36,7 +39,7 @@ object Backup {
                     f.brands.map { it.id }.toSet().size == f.brands.size &&
                     f.brands.all { fine(it.price) && it.name.isNotBlank() && it.pack in 1..MAX_PACK_SIZE && it.stock in -MAX_STOCK..MAX_STOCK }
             } &&
-            data.baseThreshold in 0..MAX_STOCK &&
+            data.baseThreshold in 0..MAX_STOCK && fine(data.basePrice) &&
             data.games.map { it.id }.toSet().size == data.games.size &&
             allGames.all { g -> g.name.isNotBlank() && g.needs.all { (id, n) -> id in ids && n in 1..MAX_NEED } && g.prices.values.all(::fine) } &&
             data.collection.all { g -> g.name.isNotBlank() && g.lines.all { it.count > 0 && it.pack > 0 && fine(it.price) } }
@@ -49,6 +52,8 @@ object Backup {
             formats = (formats + added).bySize(),
             offered = offered + defaultFormats().map { it.id },
             customThresholds = if (old) formats.any { it.threshold != null } else data.customThresholds,
+            // Chi ha già scritto dei prezzi li ritrova; gli altri partono da quello generale.
+            customPrices = if (oldPrices) data.hasPrices else data.customPrices,
         )
     }
 }

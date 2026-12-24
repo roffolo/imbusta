@@ -636,7 +636,7 @@ fun FormatForm(m: AppModel, id: String?) = Column(Modifier.fillMaxSize()) {
     var name by rememberSaveable { mutableStateOf(old?.title ?: "") }
     var home by rememberSaveable { mutableStateOf<Int?>(null) }
     var pack by rememberSaveable { mutableStateOf<Int?>(old?.pack ?: PACK) }
-    var price by rememberSaveable { mutableStateOf(old?.price) }
+    var price by rememberSaveable { mutableStateOf(old?.price.takeIf { m.data.customPrices }) }
     var tried by rememberSaveable { mutableStateOf(false) }
     val w = width.replace(',', '.').toDoubleOrNull()
     val h = height.replace(',', '.').toDoubleOrNull()
@@ -691,9 +691,7 @@ fun FormatForm(m: AppModel, id: String?) = Column(Modifier.fillMaxSize()) {
                     ) { pack = it }
                     if (m.data.costs) {
                         Rule()
-                        FormRow("Prezzo di un pack", price?.let { p -> pack?.takeIf { it > 0 }?.let { "${single(p, it)} l'una" } } ?: "Serve per il costo dei giochi") {
-                            PriceInput(price, { price = it }, "Prezzo di un pack", Modifier.width(PRICE_WIDTH))
-                        }
+                        PackPrice(m, price, pack) { price = it }
                     }
                     if (id == null) {
                         Rule()
@@ -745,10 +743,15 @@ private fun Step(sign: String, label: String, onClick: () -> Unit) = Box(
 fun Games(m: AppModel) {
     val all = m.data.gameStatus()
     val shown = all.search(m.gameQuery, m.data.formats).using(m.gameFormats).sort(m.gameSort, m.data)
-    LongPage(gap = 14, top = 22) {
-        item { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { GamesTop(m, all, shown) } }
-        items(shown, key = { it.game.id }) { GameRow(m, it) }
-        if (m.data.history.isNotEmpty()) item { SwipeHistory(m) }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            LongPage(gap = 14, top = 22) {
+                item { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { GamesTop(m, all, shown) } }
+                items(shown, key = { it.game.id }) { GameRow(m, it) }
+                if (m.data.history.isNotEmpty()) item { SwipeHistory(m) }
+            }
+        }
+        if (m.data.costs) CostBar(m, shown)
     }
 }
 
@@ -803,12 +806,6 @@ private fun GamesTop(m: AppModel, all: List<GameStatus>, shown: List<GameStatus>
             SwipeHint("Imbustato", "scala le sleeves", Icons.SLEEVE, C.felt, left = false)
         }
         if (shown.isEmpty()) T(if (active > 0) "Nessun gioco trovato. Togli un filtro o cancella la ricerca." else "Nessun gioco trovato. Controlla il nome o cancella la ricerca.")
-        else if (m.data.costs) {
-            // Di quelli da completare il costo non si sa ancora.
-            val costs = shown.filter { !it.game.bare }.map { m.data.costLines(it.game).cost() }
-            val without = costs.count { !it.complete }
-            if (costs.isNotEmpty()) CostCard("Costo per imbustarli", games(costs.size) + if (without == 0) "" else if (without == 1) ", a 1 manca un prezzo" else ", a $without manca un prezzo", if (costs.all { it.known == 0 }) null else costs.sumOf { it.total })
-        }
     }
 }
 
@@ -1056,12 +1053,12 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
                                                 if (costs && !owned) enough()
                                             }
                                             if (!costs) { if (!owned) enough() }
-                                            else costLine(s.format, lot.id, needed, d.prices[s.id to lot.id]).cost?.let { T(euro(it), size = 16, weight = 700) }
+                                            else m.data.costLine(s.format, lot.id, needed, d.prices[s.id to lot.id]).cost?.let { T(euro(it), size = 16, weight = 700) }
                                         }
                                     }
                                 }
                             } else if (s.split) T(s.lots[0].label, size = 15, color = C.muted)
-                            if (costs) GameCost(s.format, brand, needed, d.prices[s.id to brand], simulate) { pricing = s.id to brand }
+                            if (costs) GameCost(m, s.format, brand, needed, d.prices[s.id to brand], simulate) { pricing = s.id to brand }
                         }
                     }
                 }
@@ -1072,7 +1069,7 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
     m.priceQuestion?.let { PriceQuestionSheet(m, it) }
     Rule(C.rule)
     if (costs && !(owned && d.needs.isEmpty())) DraftCost(
-        all.filter { it.id in d.needs }.map { s -> d.brandFor(s, lots.getValue(s.id)).let { costLine(s.format, it, d.needs[s.id] ?: 0, d.prices[s.id to it]) } },
+        all.filter { it.id in d.needs }.map { s -> d.brandFor(s, lots.getValue(s.id)).let { m.data.costLine(s.format, it, d.needs[s.id] ?: 0, d.prices[s.id to it]) } },
         simulate, owned,
     )
     if (owned) Btn("Aggiungi alla collezione", { m.saveDraft() }, Modifier.fillMaxWidth().padding(20.dp, 10.dp))
@@ -1167,7 +1164,7 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
     Sheet(if (brand == null) "Aggiungi una marca" else "Modifica marca", close) {
         var name by rememberSaveable { mutableStateOf(brand?.name ?: "") }
         var pack by rememberSaveable { mutableStateOf<Int?>(brand?.pack ?: s.format.pack) }
-        var price by rememberSaveable { mutableStateOf(brand?.price) }
+        var price by rememberSaveable { mutableStateOf(brand?.price.takeIf { m.data.customPrices }) }
         var home by rememberSaveable { mutableStateOf<Int?>(null) }
         var takeLoose by rememberSaveable { mutableStateOf(false) }
         var problem by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1206,8 +1203,10 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
             }
         }
         if (choose && loose != null) LooseLeft(loose, part ?: 0)
-        if (m.data.costs) FormRow("Prezzo di un pack", "Serve per il costo dei giochi") {
-            PriceInput(price, { price = it }, "Prezzo di un pack", Modifier.width(PRICE_WIDTH))
+        if (m.data.costs) {
+            // Passando tutte alla marca nuova, il prezzo che avevano le segue.
+            val follows = takeLoose && loose != null && (!choose || (part ?: 0) >= loose.stock)
+            PackPrice(m, price, pack, s.format.price.takeIf { follows && m.data.customPrices }) { price = it }
         }
         problem?.let { T(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, weight = 600, color = C.missing) }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1468,41 +1467,11 @@ private fun BaseLimit(m: AppModel) =
 /** La soglia: una per tutti, oppure una per formato in una pagina a parte. */
 @Composable
 private fun LimitCard(m: AppModel) = Card {
-    var open by rememberSaveable { mutableStateOf(false) }
     val custom = m.data.customThresholds
-    val shape = RoundedCornerShape(8.dp)
-    FlowRowBetween {
-        T("Soglia", Modifier.align(Alignment.CenterVertically).padding(end = 12.dp), weight = 700)
-        Box {
-            Row(
-                Modifier.widthIn(min = 176.dp).heightIn(min = 48.dp).clip(shape).border(1.5.dp, C.border, shape)
-                    .clickable(onClickLabel = "Scegli la soglia", role = Role.DropdownList) { open = true }.padding(start = 14.dp, end = 12.dp),
-                Arrangement.SpaceBetween, Alignment.CenterVertically,
-            ) {
-                T(if (custom) "Personalizzata" else "Generale", Modifier.padding(end = 10.dp), weight = 600)
-                Icon(if (open) Icons.UP else Icons.DOWN, C.felt, size = 20.dp)
-            }
-            DropdownMenu(open, { open = false }, shape = RoundedCornerShape(10.dp), containerColor = Color.White) {
-                listOf(
-                    Triple(false, "Generale", "Una soglia uguale per tutti i formati"),
-                    Triple(true, "Personalizzata", "Scegli la soglia formato per formato"),
-                ).forEach { (value, title, text) ->
-                    val on = value == custom
-                    Row(
-                        Modifier.width(320.dp).padding(horizontal = 6.dp).clip(RoundedCornerShape(7.dp)).background(if (on) C.ground else Color.White)
-                            .selectable(on, role = Role.RadioButton) { m.setCustomLimits(value); open = false }.padding(12.dp, 10.dp),
-                        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            T(title, weight = 700)
-                            T(text, size = 15, color = C.muted)
-                        }
-                        Icon(Icons.CHECK, if (on) C.felt else Color.Transparent, size = 22.dp)
-                    }
-                }
-            }
-        }
-    }
+    KindMenu(
+        "Soglia", "Scegli la soglia", custom, m::setCustomLimits,
+        "Generale" to "Una soglia uguale per tutti i formati", "Personalizzata" to "Scegli la soglia formato per formato",
+    )
     Rule()
     if (!custom) Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         T("Uguale per tutti i formati", Modifier.weight(1f))
@@ -1525,6 +1494,43 @@ private fun LimitCard(m: AppModel) = Card {
             )
         }
         Icon(Icons.NEXT, C.felt, size = 22.dp)
+    }
+}
+
+/** Un titolo e un menu per scegliere tra un valore generale e quelli personalizzati. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun KindMenu(title: String, action: String, custom: Boolean, change: (Boolean) -> Unit, general: Pair<String, String>, own: Pair<String, String>) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val shape = RoundedCornerShape(8.dp)
+    FlowRowBetween {
+        T(title, Modifier.align(Alignment.CenterVertically).padding(end = 12.dp), weight = 700)
+        Box {
+            Row(
+                Modifier.widthIn(min = 176.dp).heightIn(min = 48.dp).clip(shape).border(1.5.dp, C.border, shape)
+                    .clickable(onClickLabel = action, role = Role.DropdownList) { open = true }.padding(start = 14.dp, end = 12.dp),
+                Arrangement.SpaceBetween, Alignment.CenterVertically,
+            ) {
+                T((if (custom) own else general).first, Modifier.padding(end = 10.dp), weight = 600)
+                Icon(if (open) Icons.UP else Icons.DOWN, C.felt, size = 20.dp)
+            }
+            DropdownMenu(open, { open = false }, shape = RoundedCornerShape(10.dp), containerColor = Color.White) {
+                listOf(false to general, true to own).forEach { (value, choice) ->
+                    val on = value == custom
+                    Row(
+                        Modifier.width(320.dp).padding(horizontal = 6.dp).clip(RoundedCornerShape(7.dp)).background(if (on) C.ground else Color.White)
+                            .selectable(on, role = Role.RadioButton) { change(value); open = false }.padding(12.dp, 10.dp),
+                        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            T(choice.first, weight = 700)
+                            T(choice.second, size = 15, color = C.muted)
+                        }
+                        Icon(Icons.CHECK, if (on) C.felt else Color.Transparent, size = 22.dp)
+                    }
+                }
+            }
+        }
     }
 }
 

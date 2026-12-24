@@ -118,6 +118,10 @@ data class AppData(
     val collection: List<SleevedGame> = emptyList(),
     /** I formati mai usati sono grigi e non c'è niente da comprare. Spento per chi aveva già l'app, acceso al primo avvio. */
     val greyUnused: Boolean = false,
+    /** Quanto costa un pack, se non ha un prezzo suo. null = non scritto. */
+    val basePrice: Int? = null,
+    /** false = vale per tutti [basePrice]; i prezzi di formati e marche restano salvati ma non contano. */
+    val customPrices: Boolean = true,
     /** L'ultimo traguardo di giochi imbustati per cui si è già proposta la donazione, 0 = nessuno. */
     val thanked: Int = 0,
     /** L'avviso del sondaggio in dashboard è già stato chiuso, o si è aperto il sondaggio. */

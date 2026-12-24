@@ -69,8 +69,24 @@ fun single(price: Int, pack: Int): String {
     return "${parts / 10_000},$rest\u00A0€"
 }
 
-/** Il prezzo di un pack di questa marca, o di quelle senza marca. */
-fun SleeveFormat.priceOf(brandId: String?): Int? = brands.firstOrNull { it.id == brandId }.let { if (it == null) price else it.price }
+/** Il prezzo scritto per i pack di questa marca, o per quelli senza marca. Per sapere quanto costano serve [priceOf]. */
+fun SleeveFormat.ownPrice(brandId: String?): Int? = brands.firstOrNull { it.id == brandId }.let { if (it == null) price else it.price }
+
+/** Quanto costa un pack: il suo prezzo o, se non ce l'ha o non conta, quello generale. */
+fun AppData.priceOf(format: SleeveFormat, brandId: String?): Int? = format.ownPrice(brandId).takeIf { customPrices } ?: basePrice
+
+/**
+ * Un prezzo scritto fuori dalle impostazioni, in una marca, in un formato o in un gioco. Se vale il prezzo generale e questo è
+ * diverso si passa ai personalizzati; lasciarlo vuoto vuol dire tenere il generale.
+ */
+fun AppData.learnPrice(formatId: String, brandId: String?, price: Int?): AppData = when {
+    customPrices -> setPrice(formatId, brandId, price)
+    price == null || price == basePrice -> this
+    else -> copy(customPrices = true).setPrice(formatId, brandId, price)
+}
+
+/** C'è almeno un prezzo scritto per un formato o una marca. */
+val AppData.hasPrices get() = formats.any { f -> f.price != null || f.brands.any { it.price != null } }
 
 fun AppData.setPrice(formatId: String, brandId: String?, price: Int?) = copy(formats = formats.map { f ->
     when {
@@ -85,19 +101,23 @@ fun AppData.costLines(game: Game): List<CostLine> = formats.mapNotNull { f ->
     game.needs[f.id]?.let { n -> costLine(f, game.brandIn(f), n, game.prices[f.id]) }
 }
 
-fun costLine(format: SleeveFormat, brandId: String?, count: Int, own: Int? = null) =
-    CostLine(format.name, format.brands.firstOrNull { it.id == brandId }?.name, count, own ?: format.priceOf(brandId), format.packOf(brandId))
+fun AppData.costLine(format: SleeveFormat, brandId: String?, count: Int, own: Int? = null) =
+    CostLine(format.name, format.brands.firstOrNull { it.id == brandId }?.name, count, own ?: priceOf(format, brandId), format.packOf(brandId))
 
 /** Un prezzo scritto in un gioco e diverso da quello delle impostazioni. */
 data class PriceChange(val formatId: String, val brandId: String?, val name: String, val from: Int, val to: Int)
 
-/** I prezzi di [game] su cui chiedere: solo quelli appena cambiati e che nelle impostazioni ci sono già. */
+/**
+ * I prezzi di [game] su cui chiedere: solo quelli appena cambiati e che nelle impostazioni ci sono già.
+ * Con il prezzo generale non si chiede: cambiarlo da un gioco lo cambierebbe a tutti i pack.
+ */
 fun AppData.priceChanges(game: Game): List<PriceChange> {
+    if (!customPrices) return emptyList()
     val old = games.firstOrNull { it.id == game.id }
     return formats.mapNotNull { f ->
         val to = game.prices[f.id]?.takeIf { f.id in game.needs } ?: return@mapNotNull null
         val brand = game.brandIn(f)
-        val from = f.priceOf(brand) ?: return@mapNotNull null
+        val from = priceOf(f, brand) ?: return@mapNotNull null
         val known = old != null && old.prices[f.id] == to && old.brandIn(f) == brand
         if (from == to || known) null else PriceChange(f.id, brand, costLine(f, brand, 0).name, from, to)
     }
@@ -113,9 +133,9 @@ fun AppData.savePriced(game: Game, update: Boolean): AppData {
     val own = game.prices.filter { (id, price) ->
         val format = formats.firstOrNull { it.id == id }?.takeIf { id in game.needs } ?: return@filter false
         val brand = game.brandIn(format)
-        val general = format.priceOf(brand)
+        val general = priceOf(format, brand)
         if (general == null || id in changed) {
-            next = next.setPrice(id, brand, price)
+            next = next.learnPrice(id, brand, price)
             false
         } else general != price
     }
@@ -137,7 +157,7 @@ fun AppData.completeCollection(): AppData {
 private fun AppData.today(line: CostLine): CostLine? {
     val format = formats.firstOrNull { it.name == line.format } ?: return null
     val id = if (line.brand == null) null else (format.brands.firstOrNull { it.name.equals(line.brand, ignoreCase = true) } ?: return null).id
-    return format.priceOf(id)?.let { line.copy(price = it, pack = format.packOf(id), late = true) }
+    return priceOf(format, id)?.let { line.copy(price = it, pack = format.packOf(id), late = true) }
 }
 
 /** Un gioco della collezione che cambierebbe costo. */
@@ -148,7 +168,7 @@ data class CollectionFix(val game: SleevedGame, val fixed: SleevedGame)
  * cambiati e solo le righe con un prezzo aggiunto dopo. Quelli del giorno in cui si è imbustato non si toccano.
  */
 fun AppData.collectionFixes(before: AppData): List<CollectionFix> {
-    if (formats == before.formats) return emptyList()
+    if (formats == before.formats && basePrice == before.basePrice && customPrices == before.customPrices) return emptyList()
     return collection.mapNotNull { g ->
         // Prima il formato poteva avere un altro nome.
         val old = before.collection.firstOrNull { it.id == g.id }?.lines
