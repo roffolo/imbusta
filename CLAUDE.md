@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -95,6 +95,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 | `ui/SleeveCard.kt` | la carta da gioco di un formato |
 | `ui/Screens.kt` | schermate |
 | `ui/Start.kt` | primo avvio, scelta dei giochi BGG, sleeves in casa |
+| `ui/Guide.kt` | guida per esportare da BoardGameGeek, con le figure animate |
 | `ui/Costs.kt` | prezzi, costo nelle schede, collezione |
 | `ui/App.kt` | struttura, barra in basso, fogli di esporta e importa |
 
@@ -142,6 +143,8 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - Primo avvio: passo 1 il file del magazzino, passo 2 quello di BGG, tutti e due saltabili. Non si salva niente finché non si apre l'app.
 - Uscendo dall'app (`onStop`) il primo avvio, la scelta BGG e il gioco non salvato vanno in `in-corso.json` (`Session`): se Android la chiude si
   riprende da lì. Si legge una volta sola. Lasciando un gioco modificato si chiede sempre (`AppModel.leave`), tranne nella simulazione.
+- "Guida passo passo" (`Screen.BggGuide`), dal primo avvio e da Impostazioni: ricalca il sito da telefono di dicembre 2026. Le figure sono
+  disegni, mai schermate vere (nomi utente e giochi di qualcuno); con le animazioni di Android spente mostrano l'ultimo momento.
 - Le ricerche di testo usano `plain`: niente maiuscole né accenti.
 - In fondo a Impostazioni: "I tuoi dati" (importa da BGG, importa ed esporta) e, a parte, "Ricomincia da capo" (`startOver`), che cancella tutto e
   torna al primo avvio. Prima dice cosa si perde e propone di esportare. Non si annulla.

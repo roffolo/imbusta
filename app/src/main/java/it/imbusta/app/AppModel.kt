@@ -19,7 +19,7 @@ import java.io.IOException
 import java.util.UUID
 
 /** Le schermate del primo avvio, senza barra in basso. */
-val Screen.starting get() = this == Screen.Setup || this == Screen.Bgg(first = true) || this == Screen.BggChoice(first = true)
+val Screen.starting get() = this == Screen.Setup || this == Screen.Bgg(first = true) || this == Screen.BggGuide(first = true) || this == Screen.BggChoice(first = true)
 
 @Serializable
 sealed interface Screen {
@@ -29,6 +29,9 @@ sealed interface Screen {
     /** Il file di BoardGameGeek: passo 2 del primo avvio se [first], altrimenti da Impostazioni. */
     @Serializable
     data class Bgg(val first: Boolean) : Screen
+    /** Come esportare il file dal sito. */
+    @Serializable
+    data class BggGuide(val first: Boolean) : Screen
     /** Quali giochi del file aggiungere, e dove. */
     @Serializable
     data class BggChoice(val first: Boolean) : Screen
@@ -181,7 +184,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val now = screen
         store.keepSession(
             when {
-                now.starting || now is Screen.BggChoice -> Session(now, incoming = pendingImport, bgg = bgg, places = bggPlaces, different = bggDifferent)
+                now.starting || now is Screen.BggChoice || now is Screen.BggGuide -> Session(now, incoming = pendingImport, bgg = bgg, places = bggPlaces, different = bggDifferent)
                 edit != null && draftChanged() -> Session(edit, draft)
                 else -> null
             },
@@ -295,6 +298,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Screen.FormatForm -> s.from
             is Screen.Bgg -> if (s.first) Screen.Setup else Screen.Settings
             is Screen.BggChoice -> Screen.Bgg(s.first)
+            is Screen.BggGuide -> Screen.Bgg(s.first)
             Screen.Limits, Screen.Prices -> Screen.Settings
             Screen.Dashboard, Screen.Setup -> return false
             else -> Screen.Dashboard
@@ -758,9 +762,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 bggQuery = ""
                 bggProblem = null
                 go(Screen.BggChoice(first))
-            }.onFailure { bggProblem = why(it) }
+            }.onFailure {
+                bggProblem = why(it)
+                // L'errore si legge nella pagina da cui si è aperta la guida.
+                if (screen is Screen.BggGuide) go(Screen.Bgg(first))
+            }
         }
     }
+
+    fun openGuide(first: Boolean) = go(Screen.BggGuide(first))
 
     fun openBgg(first: Boolean) {
         bggProblem = null

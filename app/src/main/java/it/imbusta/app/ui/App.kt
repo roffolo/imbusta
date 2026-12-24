@@ -39,6 +39,8 @@ class SystemActions(
     val addOptions: () -> Unit,
     /** Sceglie il file della collezione di BoardGameGeek. */
     val importBgg: () -> Unit,
+    /** Apre boardgamegeek.com nel browser. */
+    val openBggSite: () -> Unit,
     val notify: (Boolean) -> Unit,
     /** Chiede il permesso per gli avvisi accesi da un'importazione. */
     val notifyAfterImport: () -> Unit,
@@ -61,6 +63,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                     when (screen) {
                         Screen.Setup -> Setup(m, actions)
                         is Screen.Bgg -> BggStart(m, screen.first, actions)
+                        is Screen.BggGuide -> BggGuide(m, actions)
                         is Screen.BggChoice -> BggChoose(m, screen.first, actions)
                         Screen.Counts -> Counts(m)
                         Screen.Dashboard -> Dashboard(m)
@@ -88,11 +91,12 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                     if ((screen as? Screen.Edit)?.simulate != true) holder.removeState("simulate")
                     if (screen != Screen.Prices) holder.removeState(Screen.Prices.key())
                     if (screen != Screen.Counts) holder.removeState(Screen.Counts.key())
+                    if (screen !is Screen.BggGuide) holder.removeState("bgg-guide")
                     if (screen !is Screen.BggChoice) holder.removeState("bgg-choice")
                     if (screen != Screen.Limits) holder.removeState(Screen.Limits.key())
                 }
                 m.message?.let {
-                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (screen is Screen.Edit && m.data.costs) 128.dp else if (screen is Screen.Edit || screen is Screen.FormatForm || screen == Screen.Setup || screen == Screen.Counts || screen is Screen.Bgg) 73.dp else 0.dp))
+                    Toast(m, it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (screen is Screen.Edit && m.data.costs) 128.dp else if (screen is Screen.Edit || screen is Screen.FormatForm || screen == Screen.Setup || screen == Screen.Counts || screen is Screen.Bgg || screen is Screen.BggGuide) 73.dp else 0.dp))
                 }
             }
             when {
@@ -322,6 +326,7 @@ private fun Screen.key() = when (this) {
     is Screen.Edit -> if (simulate) "simulate" else "edit"
     is Screen.FormatForm -> "format-form"
     is Screen.Bgg -> "bgg"
+    is Screen.BggGuide -> "bgg-guide"
     is Screen.BggChoice -> "bgg-choice"
     else -> this::class.java.name
 }
@@ -351,7 +356,7 @@ private fun NavBar(screen: Screen, go: (Screen) -> Unit) = Column(Modifier.backg
         is Screen.Format -> Screen.Stock
         is Screen.Edit -> screen.root
         is Screen.FormatForm -> (screen.from as? Screen.Edit)?.root ?: Screen.Stock
-        Screen.Limits, Screen.Prices, is Screen.Bgg, is Screen.BggChoice -> Screen.Settings
+        Screen.Limits, Screen.Prices, is Screen.Bgg, is Screen.BggGuide, is Screen.BggChoice -> Screen.Settings
         Screen.Counts -> Screen.Dashboard
         else -> screen
     }

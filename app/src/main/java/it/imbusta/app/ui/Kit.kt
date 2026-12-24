@@ -122,6 +122,8 @@ object Icons {
     const val DOWN = "M6 9l6 6 6-6"
     const val UP = "M6 15l6-6 6 6"
     const val RESTORE = "M4 4v6h6M4.6 10a8 8 0 1 1 -.6 4"
+    const val MAIL = "M3 6h18v13H3zM3 7l9 7 9-7"
+    const val DONE = "M5 11l5 5 9-10M5 20h14"
     const val CHECK = "M5 12.5l4.5 4.5L19 7"
 }
 

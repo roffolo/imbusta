@@ -1,5 +1,6 @@
 package it.imbusta.app
 
+import androidx.activity.compose.setContent
 import android.net.Uri
 import androidx.compose.ui.test.*
 import it.imbusta.app.data.*
@@ -116,6 +117,76 @@ class StartTest : ScreenTest() {
         shot("123-collezione-bgg")
         tap("Rimetti da imbustare")
         saved { it.collection.isEmpty() && it.games.count { g -> g.name == "Torri di Carta" } == 1 }
+    }
+
+    /** Con le animazioni spente le figure mostrano il punto da toccare. */
+    private fun still() = android.provider.Settings.Global.putFloat(app.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        .also { org.robolectric.util.ReflectionHelpers.callStaticMethod<Unit>(android.animation.ValueAnimator::class.java, "setDurationScale", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Float::class.javaPrimitiveType, 0f)) }
+
+    @Test fun guidaDalPrimoAvvio() {
+        still()
+        start(null)
+        tap("Non ho un file")
+        tap("Guida passo passo")
+        shot("170-guida")
+        ui.onNodeWithText("4. Aspetta l'email").performScrollTo()
+        shot("171-guida-owned")
+        tap("Apri il sito")
+        val opened = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        assertEquals("https://boardgamegeek.com", opened.dataString)
+        // Android chiude l'app mentre si è nel browser: si ritrova la guida.
+        scenario!!.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        waitFor { File(app.noBackupFilesDir, "in-corso.json").exists() }
+        scenario!!.close()
+        start(null)
+        assertTrue(shown("Come avere il file") && shown("1. Tocca il tuo avatar"))
+        tap("Qualcosa non torna?")
+        ui.onNodeWithText("Hai toccato “all”").performScrollTo()
+        shot("172-guida-aiuto")
+        ui.onNodeWithText("5. Tocca il link nell'email").performScrollTo()
+        shot("173-guida-email")
+        pickBgg("spese.csv", "Data;Importo\n1;2")
+        waitFor { shown("manca la colonna objectname", substring = true) }
+        tap("Guida passo passo")
+        icon("Indietro")
+        assertTrue(shown("Aggiungi i giochi da BoardGameGeek"))
+        tap("Guida passo passo")
+        pickBgg()
+        waitFor { shown("Quali aggiungo?") }
+        assertNull("non si salva niente prima della fine", store.read())
+    }
+
+    @Test fun guidaDaImpostazioni() {
+        start(sample())
+        tab("Impostazioni"); tap("Importa la collezione da BGG"); tap("Guida passo passo")
+        ui.onNodeWithText("4. Aspetta l'email").performScrollTo()
+        shot("174-guida-animata")
+        icon("Indietro")
+        assertTrue(shown("Giochi da BoardGameGeek"))
+    }
+
+    @Test fun laFiguraDellaGuidaSiSpostaFinoAOwned() {
+        start(sample())
+        // Nelle prove le animazioni senza fine non girano: il momento si sceglie a mano.
+        val clock = androidx.compose.runtime.mutableFloatStateOf(.17f)
+        val nothing = it.imbusta.app.ui.SystemActions({ _, _ -> }, {}, {}, {}, {}, {}, {})
+        scenario!!.onActivity { a -> a.setContent { it.imbusta.app.ui.BggGuide(a.model, nothing, clock) } }
+        ui.onNodeWithText("4. Aspetta l'email").performScrollTo()
+        listOf(.17f to "177-guida-scorri", .32f to "178-guida-meta", .9f to "179-guida-fine").forEach { (time, name) ->
+            clock.floatValue = time
+            shot(name)
+        }
+        fun picture(name: String) = File("build/schermate/$name.png").readBytes()
+        assertFalse(picture("177-guida-scorri").contentEquals(picture("179-guida-fine")))
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun guidaSuSchermoPiccolo() {
+        still()
+        start(null)
+        tap("Non ho un file"); tap("Guida passo passo")
+        shot("175-piccolo-guida")
+        ui.onNodeWithText("6. Scarica il file").performScrollTo()
+        shot("176-piccolo-guida-file")
     }
 
     @Test fun daImpostazioniSoloINuovi() {

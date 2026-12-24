@@ -62,13 +62,13 @@ private fun StartPage(step: Int, buttons: @Composable RowScope.() -> Unit, conte
 }
 
 @Composable
-private fun Buttons(content: @Composable RowScope.() -> Unit) {
+internal fun Buttons(content: @Composable RowScope.() -> Unit) {
     Rule(C.rule)
     Row(Modifier.padding(20.dp, 10.dp), Arrangement.spacedBy(8.dp), content = content)
 }
 
 @Composable
-private fun RowScope.Second(text: String, onClick: () -> Unit) =
+internal fun RowScope.Second(text: String, onClick: () -> Unit) =
     Btn(text, onClick, Modifier.weight(1f), background = Color.White, color = C.felt, outline = C.felt)
 
 @Composable
@@ -156,15 +156,7 @@ fun BggStart(m: AppModel, first: Boolean, actions: SystemActions) {
                 T(it, size = 15)
             }
         }
-        Card(padding = PaddingValues(16.dp, 14.dp)) {
-            T("Come avere il file", Modifier.padding(bottom = 6.dp), weight = 700)
-            listOf("Accedi a boardgamegeek.com dal browser", "Apri la tua collezione", "Esportala in CSV e torna qui").forEachIndexed { i, step ->
-                Row(Modifier.padding(vertical = 3.dp), Arrangement.spacedBy(10.dp)) {
-                    T("${i + 1}.", weight = 700, color = C.felt)
-                    T(step)
-                }
-            }
-        }
+        GuideCard(m, first)
         T("Poi scegli tu quali aggiungere e dove metterli." + if (first) "" else " Quelli che hai già in Imbusta non cambiano.", color = C.muted)
     }
     val choose = @Composable { modifier: Modifier -> Btn("Scegli il file CSV", actions.importBgg, modifier) }

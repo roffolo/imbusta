@@ -67,6 +67,13 @@ class MainActivity : ComponentActivity() {
             import = { launchPicker { importer.launch(arrayOf("*/*")) } },
             addOptions = { launchPicker { optionsImporter.launch(arrayOf("*/*")) } },
             importBgg = { launchPicker { bggImporter.launch(arrayOf("*/*")) } },
+            openBggSite = {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://boardgamegeek.com")))
+                } catch (_: ActivityNotFoundException) {
+                    model.say("Su questo telefono manca un browser")
+                }
+            },
             notify = ::setNotify,
             notifyAfterImport = {
                 if (Build.VERSION.SDK_INT >= 33) importPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else model.importedWithoutNotify()
