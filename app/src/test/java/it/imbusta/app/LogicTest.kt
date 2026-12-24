@@ -252,12 +252,11 @@ class LogicTest {
 
     @Test fun ordinamento() {
         val g = sample().gameStatus()
-        fun ids(s: Sort) = g.sort(s).joinToString("") { it.game.id.drop(1) }
+        fun ids(s: Sort) = g.sort(s, sample()).joinToString("") { it.game.id.drop(1) }
         assertEquals("1234", ids(Sort()))
         val byName = Sort().tap(SortKey.NAME)
         assertEquals("4132", ids(byName))
         assertEquals("2314", ids(byName.tap(SortKey.NAME)))
-        assertEquals("1234", ids(Sort().tap(SortKey.CARDS)))
         assertEquals("4321", ids(Sort().tap(SortKey.ADDED)))
     }
 

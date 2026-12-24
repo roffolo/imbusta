@@ -13,6 +13,14 @@ class CostTest {
     private fun AppData.cost(id: String) = costLines(game(id)).cost()
     private fun AppData.price(id: String, brand: String? = null) = formats.first { it.id == id }.priceOf(brand)
 
+    @Test fun giochiInOrdineDiPrezzo() {
+        val d = priced() // g1 23,25 €, g3 4,68 €, g4 4,56 €, g2 senza prezzo
+        fun ids(s: Sort) = d.gameStatus().sort(s, d).joinToString("") { it.game.id.drop(1) }
+        val down = Sort().tap(SortKey.PRICE)
+        assertEquals("prima i più cari", "1342", ids(down))
+        assertEquals("senza prezzo resta in fondo", "4312", ids(down.tap(SortKey.PRICE)))
+    }
+
     @Test fun prezziScrittiELetti() {
         assertEquals(listOf(350, 350, 350, 1200, 5, null, null, null, null), listOf("3,5", "3.50 €", "3,50", "12", "0,05", "", "3,505", "-2", "1.234,00").map(::cents))
         assertEquals("3,50\u00A0€", euro(350))

@@ -212,9 +212,9 @@ class AppTest : ScreenTest() {
 
     @Test fun ordinaECercaGiochi() {
         start(sample())
-        tab("Giochi"); tap("Carte")
+        tab("Giochi")
+        assertFalse("senza calcolatore", shown("Prezzo") || shown("Carte"))
         fun y(name: String) = ui.onNodeWithText(name).fetchSemanticsNode().positionInRoot.y
-        assertTrue(y("Terraforming Mars") < y("Wingspan"))
         tap("Nome")
         assertTrue(y("Le case della follia") < y("Terraforming Mars"))
         field("Cerca un gioco o un formato").performTextInput("45x68")

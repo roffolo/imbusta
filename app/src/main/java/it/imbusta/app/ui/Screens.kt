@@ -744,7 +744,7 @@ private fun Step(sign: String, label: String, onClick: () -> Unit) = Box(
 @Composable
 fun Games(m: AppModel) {
     val all = m.data.gameStatus()
-    val shown = all.search(m.gameQuery, m.data.formats).using(m.gameFormats).sort(m.sort)
+    val shown = all.search(m.gameQuery, m.data.formats).using(m.gameFormats).sort(m.gameSort, m.data)
     LongPage(gap = 14, top = 22) {
         item { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { GamesTop(m, all, shown) } }
         items(shown, key = { it.game.id }) { GameRow(m, it) }
@@ -790,12 +790,12 @@ private fun GamesTop(m: AppModel, all: List<GameStatus>, shown: List<GameStatus>
         }
         if (choosing) GameFilterSheet(m, all) { choosing = false }
         Row(Modifier.background(C.track, RoundedCornerShape(8.dp)).padding(3.dp)) {
-            SortKey.entries.forEach { key ->
-                val on = m.sort.key == key
+            SortKey.entries.filter { m.data.costs || it != SortKey.PRICE }.forEach { key ->
+                val on = m.gameSort.key == key
                 Segment(
-                    key.label + if (on) (if (m.sort.ascending) " ↑" else " ↓") else "", on,
+                    key.label + if (on) (if (m.gameSort.ascending) " ↑" else " ↓") else "", on,
                     if (key == SortKey.ADDED) 1.35f else 1f,
-                ) { m.sort = m.sort.tap(key) }
+                ) { m.sort = m.gameSort.tap(key) }
             }
         }
         FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {

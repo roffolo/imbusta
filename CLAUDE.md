@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -129,7 +129,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
   gli zeri che nessun gioco richiede seguono quelle richieste se c'è il +1 (`buyAtZero`), altrimenti vanno in fondo. "Più usate" c'è solo con
   giochi imbustati di cui si sanno le sleeves; se spariscono si torna alla misura. Scegliendo di nuovo "Per misura" si inverte.
 - Magazzino: la legenda fa da filtro, più voci insieme (vale almeno una). Nessun ordinamento.
-- Giochi: ricerca, bottone "Filtra" per formato, ordinamento. Toccando il gioco lo si modifica; niente matita.
+- Giochi: ricerca, bottone "Filtra" per formato, ordinamento (inserimento, nome e, solo con il calcolatore acceso, prezzo). Toccando il gioco lo si modifica; niente matita.
 - Swipe: a destra "Imbustato", a sinistra "Elimina" (invertiti nella 1.4.10; nella 1.4 era il contrario), solo l'etichetta e l'icona, senza quantità. Sopra
   l'elenco due miniature della scheda mostrano il gesto e cosa fa.
 - Modifica gioco: Imbustato ed Elimina sono due icone in alto a destra.

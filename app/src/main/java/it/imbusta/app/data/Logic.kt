@@ -361,7 +361,7 @@ fun newlyLow(before: AppData, after: AppData): List<FormatStatus> {
 // --- ricerca e ordinamento ---
 
 enum class SortKey(val label: String, val firstAscending: Boolean) {
-    ADDED("Inserimento", true), NAME("Nome", true), CARDS("Carte", false)
+    ADDED("Inserimento", true), NAME("Nome", true), PRICE("Prezzo", false)
 }
 
 data class Sort(val key: SortKey = SortKey.ADDED, val ascending: Boolean = true) {
@@ -406,12 +406,17 @@ fun List<FormatStatus>.keep(filters: Set<StockFilter>) = if (filters.isEmpty()) 
 fun List<GameStatus>.using(formatIds: Set<String>) =
     if (formatIds.isEmpty()) this else filter { g -> g.game.needs.keys.any(formatIds::contains) }
 
-fun List<GameStatus>.sort(sort: Sort): List<GameStatus> {
+/** Per prezzo, chi non ne ha uno resta in fondo in tutti e due i versi. */
+fun List<GameStatus>.sort(sort: Sort, data: AppData): List<GameStatus> {
+    if (sort.key == SortKey.PRICE) {
+        val (known, unknown) = map { it to data.costLines(it.game).cost() }.partition { it.second.known > 0 }
+        val ordered = if (sort.ascending) known.sortedBy { it.second.total } else known.sortedByDescending { it.second.total }
+        return (ordered + unknown).map { it.first }
+    }
     val collator = java.text.Collator.getInstance(java.util.Locale.ITALIAN)
     val ordered = when (sort.key) {
-        SortKey.ADDED -> this
         SortKey.NAME -> sortedWith { a, b -> collator.compare(a.game.name, b.game.name) }
-        SortKey.CARDS -> sortedBy { it.game.total }
+        else -> this
     }
     return if (sort.ascending) ordered else ordered.reversed()
 }

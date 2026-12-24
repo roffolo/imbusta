@@ -123,6 +123,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var gameQuery by mutableStateOf("")
     var gameFormats by mutableStateOf(emptySet<String>())
     var sort by mutableStateOf(Sort())
+
+    /** Senza calcolatore l'ordine per prezzo non c'è: se era scelto, si torna a quello di inserimento. */
+    val gameSort get() = if (!data.costs && sort.key == SortKey.PRICE) Sort() else sort
     var collectionQuery by mutableStateOf("")
     var collectionSort by mutableStateOf(CollectionSort())
     var priceQuestion by mutableStateOf<PriceQuestion?>(null)

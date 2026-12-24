@@ -209,6 +209,21 @@ class CostScreenTest : ScreenTest() {
 
     private fun many(n: Int) = priced().copy(collection = List(n) { SleevedGame("c$it", "Gioco numero ${it + 1}", 1_797_600_000_000L - it * 86_400_000L, listOf(CostLine("45 × 68", null, 100 + it, 300))) })
 
+    @Test fun giochiPerPrezzoSoloConIlCalcolatore() {
+        start(priced())
+        fun y(name: String) = ui.onNodeWithText(name).fetchSemanticsNode().positionInRoot.y
+        tab("Giochi"); tap("Prezzo")
+        assertTrue(shown("Prezzo ↓") && y("Terraforming Mars") < y("Ticket to Ride Europa"))
+        shot("240-giochi-prezzo")
+        tap("Prezzo ↓")
+        assertTrue(y("Le case della follia") < y("Ticket to Ride Europa"))
+        scenario!!.onActivity { it.model.setCosts(false) }
+        ui.waitForIdle()
+        assertTrue("si torna all'inserimento", shown("Inserimento ↑") && !shown("Prezzo", substring = true))
+        assertTrue(y("Terraforming Mars") < y("Le case della follia"))
+        shot("241-giochi-senza-prezzo")
+    }
+
     @Test fun avvisoDelSondaggioSiChiude() {
         start(many(5))
         assertTrue(shown("Come ti trovi con Imbusta?"))
