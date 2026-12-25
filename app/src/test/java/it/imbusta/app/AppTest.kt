@@ -565,7 +565,7 @@ class AppTest : ScreenTest() {
         tap("Aggiungi una marca"); tap("Aggiungi marca")
         ui.onNodeWithText("Scrivi il nome della marca").assertExists()
         field("Marca").performTextInput("Mayday")
-        tap("Ne ho già in casa, senza marca")
+        tap("Quelle che ho già")
         ui.onNodeWithText("Passano tutte a questa marca.").assertExists()
         shot("34-aggiungi-marca")
         tap("Aggiungi marca")
@@ -593,7 +593,12 @@ class AppTest : ScreenTest() {
         tab("Magazzino"); tap("63,5 × 88")
         tap("Aggiungi una marca")
         field("Marca").performTextInput("Mayday")
-        tap("Ne ho già in casa, senza marca")
+        tap("Quelle che ho già")
+        ui.onNodeWithText("Altre sleeves").performClick()
+        field("Quante ne aggiungi").performTextInput("50")
+        ui.onNodeWithText("In casa passi da 420 a 470 sleeves.").assertExists()
+        shot("302-marca-altre")
+        tap("Quelle che ho già")
         val part = field("Di questa marca")
         part.performTextReplacement("0"); tap("Aggiungi marca")
         ui.onNodeWithText("Scrivi quante sleeves sono di questa marca").assertExists()
@@ -611,6 +616,18 @@ class AppTest : ScreenTest() {
         shot("192-marca-parte-fatta")
         tap("Annulla")
         saved { it == sample() }
+    }
+
+    @Test fun leAltreSleevesSiAggiungonoAlTotaleDelFormato() {
+        start(loose()) // 420 senza marca, 120 Mayday, 60 Gamegenic
+        tab("Magazzino"); tap("63,5 × 88")
+        ui.onNodeWithText("Aggiungi una marca").performScrollTo().performClick()
+        ui.onNodeWithText("Si aggiungono alle 600 che hai già in casa.").assertExists()
+        field("Marca").performTextInput("Sleeve Kings")
+        field("Quante ne aggiungi").performTextInput("50")
+        ui.onNodeWithText("In casa passi da 600 a 650 sleeves.").assertExists()
+        tap("Aggiungi marca")
+        saved { it.brands(10) == listOf("Mayday" to 120, "Gamegenic" to 60, "Sleeve Kings" to 50) && it.formats[10].stock == 420 }
     }
 
     private fun loose() = sample().addBrand("63_5x88", Brand("may", "Mayday", 120)).addBrand("63_5x88", Brand("gam", "Gamegenic", 60))
@@ -662,7 +679,7 @@ class AppTest : ScreenTest() {
         start(sample())
         tab("Magazzino"); tap("63,5 × 88")
         ui.onNodeWithText("Aggiungi una marca").performScrollTo().performClick()
-        tap("Ne ho già in casa, senza marca")
+        tap("Quelle che ho già")
         field("Di questa marca").performScrollTo().performTextReplacement("200")
         shot("193-piccolo-marca-parte")
         ui.onNodeWithText("Annulla").performScrollTo(); shot("194-piccolo-marca-parte-fondo")

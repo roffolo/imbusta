@@ -1268,14 +1268,27 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
             T("Marca", weight = 600)
             TextInput(name, { name = it.take(MAX_BRAND_NAME); problem = null }, "Marca", placeholder = "Per esempio Mayday")
         }
-        if (brand == null && loose != null) Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(takeLoose, role = Role.Checkbox) { takeLoose = it },
-            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-        ) {
-            CheckMark(takeLoose)
-            Column(Modifier.weight(1f)) {
-                T("Ne ho già in casa, senza marca", weight = 600)
-                T(homeLine(loose.stock, loose.reserved), size = 15, color = C.muted)
+        if (brand == null && loose != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            T("Quali sleeves sono?", weight = 600)
+            Column(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
+                val n = loose.stock
+                val (mine, effect) = when {
+                    n == 1 -> "Quella che ho già" to "Ora è senza marca: le dai il nome. Il totale in casa non cambia."
+                    n > 1 -> "Quelle che ho già" to "Delle ${n.it()} senza marca dici quante sono di questa. Il totale in casa non cambia."
+                    loose.reserved > 0 -> "Quelle che servono ai giochi" to "${loose.reserved.it()} riservate senza marca: passano a questa."
+                    else -> "Quelle che mancano" to "Passano a questa marca."
+                }
+                listOf(
+                    Triple(false, "Altre sleeves", if (n > 0) "Si aggiungono ${if (s.stock == 1) "a quella" else "alle ${s.stock.it()}"} che hai già in casa." else "Si aggiungono a quelle in casa."),
+                    Triple(true, mine, effect),
+                ).forEach { (take, title, note) ->
+                    ChoiceRow(takeLoose == take, { takeLoose = take; problem = null }) {
+                        Column(Modifier.weight(1f)) {
+                            T(title, weight = 700)
+                            T(note, size = 15, color = C.muted)
+                        }
+                    }
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1288,11 +1301,14 @@ private fun BrandEditor(m: AppModel, s: FormatStatus, brand: Brand?, close: () -
                 NumberInput(part, { part = it; problem = null }, "Di questa marca", MAX_STOCK, Modifier.fillMaxWidth())
             }
             if (brand == null && !takeLoose) Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-                T("Sleeves in casa", weight = 600)
-                NumberInput(home, { home = it }, "Sleeves in casa", MAX_STOCK, Modifier.fillMaxWidth())
+                val label = if (loose == null) "Sleeves in casa" else "Quante ne aggiungi"
+                T(label, weight = 600)
+                NumberInput(home, { home = it }, label, MAX_STOCK, Modifier.fillMaxWidth())
             }
         }
         if (choose && loose != null) LooseLeft(loose, part ?: 0)
+        val more = home ?: 0
+        if (brand == null && loose != null && loose.stock > 0 && !takeLoose && more > 0) T("In casa passi da ${s.stock.it()} a ${(s.stock + more).it()} sleeves.", color = C.muted)
         if (m.data.costs) {
             // Passando tutte alla marca nuova, il prezzo che avevano le segue.
             val follows = takeLoose && loose != null && (!choose || (part ?: 0) >= loose.stock)
