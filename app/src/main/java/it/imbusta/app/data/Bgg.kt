@@ -1,7 +1,7 @@
 package it.imbusta.app.data
 
+import it.imbusta.app.platform.*
 import kotlinx.serialization.Serializable
-import java.util.UUID
 
 /** Un gioco della collezione di BoardGameGeek. */
 @Serializable
@@ -94,12 +94,12 @@ fun AppData.linkBgg(file: BggFile, different: Set<String> = emptySet()): AppData
 }
 
 /** Aggiunge i giochi scelti, senza sleeves e senza scalare nulla. */
-fun AppData.addFromBgg(list: List<BggGame>, places: Map<String, BggPlace>, now: Long = System.currentTimeMillis()): AppData {
+fun AppData.addFromBgg(list: List<BggGame>, places: Map<String, BggPlace>, now: Long = now()): AppData {
     fun chosen(place: BggPlace) = list.filter { places[it.id] == place }
     return copy(
         // Un millesimo di differenza tiene l'ordine del file anche quando si annulla uno swipe.
-        games = games + chosen(BggPlace.GAMES).mapIndexed { i, g -> Game(UUID.randomUUID().toString(), g.name, emptyMap(), now + i, bgg = g.code) },
-        collection = collection + chosen(BggPlace.COLLECTION).map { SleevedGame(UUID.randomUUID().toString(), it.name, now, emptyList(), it.code) },
+        games = games + chosen(BggPlace.GAMES).mapIndexed { i, g -> Game(newId(), g.name, emptyMap(), now + i, bgg = g.code) },
+        collection = collection + chosen(BggPlace.COLLECTION).map { SleevedGame(newId(), it.name, now, emptyList(), it.code) },
     )
 }
 

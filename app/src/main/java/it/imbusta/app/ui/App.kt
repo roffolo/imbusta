@@ -1,6 +1,5 @@
 package it.imbusta.app.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
@@ -28,6 +27,7 @@ import it.imbusta.app.Message
 import it.imbusta.app.Screen
 import it.imbusta.app.data.*
 import it.imbusta.app.it
+import it.imbusta.app.platform.*
 import it.imbusta.app.starting
 import kotlinx.coroutines.delay
 
@@ -57,7 +57,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
     var startingOver by rememberSaveable { mutableStateOf(false) }
     MaterialTheme(colorScheme = lightColorScheme(primary = C.felt, surface = Color.White, onSurface = C.ink)) {
         val screen = m.screen
-        BackHandler(screen != Screen.Dashboard && screen != Screen.Setup) { m.back() }
+        BackAction(screen != Screen.Dashboard && screen != Screen.Setup) { m.back() }
         Column(
             Modifier.fillMaxSize().background(C.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding(),
         ) {
@@ -108,7 +108,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                 }
             }
             when {
-                WindowInsets.isImeVisible -> {}
+                keyboardOpen() -> {}
                 screen.starting -> Spacer(Modifier.navigationBarsPadding())
                 else -> NavBar(screen) {
                     m.showBare = false

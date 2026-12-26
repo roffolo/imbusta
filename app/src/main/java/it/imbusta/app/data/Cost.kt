@@ -1,5 +1,6 @@
 package it.imbusta.app.data
 
+import it.imbusta.app.platform.*
 import kotlinx.serialization.Serializable
 
 // Prezzi e costi sono sempre in centesimi. Un prezzo null = non scritto, che non vale zero.
@@ -148,7 +149,7 @@ fun AppData.editSleeved(game: SleevedGame) = copy(collection = collection.map { 
  * Toglie un gioco dalla collezione. [back] dice, riga per riga, quante sleeves tornano in casa; con [again] il gioco torna tra
  * quelli da imbustare, in fondo, e riserva tutte quelle che gli servono. Le righe di un formato o di una marca eliminati si perdono.
  */
-fun AppData.removeSleeved(id: String, back: List<Int>, again: Boolean, newId: String, now: Long = System.currentTimeMillis()): AppData {
+fun AppData.removeSleeved(id: String, back: List<Int>, again: Boolean, newId: String, now: Long = now()): AppData {
     val game = collection.firstOrNull { it.id == id } ?: return this
     val places = game.lines.map { line -> placeOf(line)?.let { line to it } }
     var next = this
@@ -209,10 +210,10 @@ fun List<SleevedGame>.named(query: String) = plain(query.trim()).let { q -> filt
 
 /** Per prezzo, chi non ne ha uno resta in fondo in tutti e due i versi. */
 fun List<SleevedGame>.sort(sort: CollectionSort): List<SleevedGame> {
-    val collator = java.text.Collator.getInstance(java.util.Locale.ITALIAN)
+    val alphabetical = italianOrder()
     val order: Comparator<SleevedGame> = when (sort.key) {
         CollectionKey.DATE -> compareBy { it.at }
-        CollectionKey.NAME -> Comparator { a, b -> collator.compare(a.name, b.name) }
+        CollectionKey.NAME -> Comparator { a, b -> alphabetical.compare(a.name, b.name) }
         CollectionKey.PRICE -> compareBy { it.cost.total }
     }
     val sorted = sortedWith(if (sort.ascending) order else order.reversed())

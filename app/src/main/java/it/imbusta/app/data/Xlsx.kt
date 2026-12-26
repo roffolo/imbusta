@@ -1,17 +1,6 @@
 package it.imbusta.app.data
 
-import org.xml.sax.Attributes
-import org.xml.sax.InputSource
-import org.xml.sax.SAXException
-import org.xml.sax.helpers.DefaultHandler
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.IOException
-import java.io.StringReader
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
-import javax.xml.parsers.SAXParserFactory
+import it.imbusta.app.platform.*
 
 /** Il minimo di .xlsx che serve per delle tabelle: fogli, testo e numeri. */
 internal object Xlsx {
@@ -52,15 +41,7 @@ internal object Xlsx {
             "xl/_rels/workbook.xml.rels" to """$HEAD<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${each { """<Relationship Id="rId$it" Type="$REL/worksheet" Target="worksheets/sheet$it.xml"/>""" }}<Relationship Id="rId${sheets.size + 1}" Type="$REL/styles" Target="styles.xml"/></Relationships>""",
             "xl/styles.xml" to """$HEAD<styleSheet xmlns="$NS"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>""",
         ) + sheets.mapIndexed { i, sheet -> "xl/worksheets/sheet${i + 1}.xml" to xml(sheet) }
-        val out = ByteArrayOutputStream()
-        ZipOutputStream(out).use { zip ->
-            files.forEach { (name, text) ->
-                zip.putNextEntry(ZipEntry(name))
-                zip.write(text.encodeToByteArray())
-                zip.closeEntry()
-            }
-        }
-        return out.toByteArray()
+        return zip(files.mapValues { it.value.encodeToByteArray() })
     }
 
     private fun escape(text: String) = text.filter { it >= ' ' || it == '\t' || it == '\n' }
@@ -68,37 +49,14 @@ internal object Xlsx {
 
     /** Tutti i fogli, nell'ordine in cui li mostra Excel. */
     fun read(bytes: ByteArray): List<List<List<String>>> = try {
-        val files = unzip(bytes)
+        val files = unzip(bytes, MAX_UNZIPPED) { it.startsWith("xl/") && (it.endsWith(".xml") || it.endsWith(".rels")) }
+            ?: throw TransferException("Il file Excel è troppo grande.")
         val shared = files["xl/sharedStrings.xml"]?.let(::sharedStrings) ?: emptyList()
         val sheets = sheetPaths(files).mapNotNull(files::get)
         if (sheets.isEmpty()) throw TransferException("Questo file Excel non contiene fogli leggibili.")
         sheets.map { cells(it, shared) }
-    } catch (_: IOException) {
+    } catch (_: BrokenFileException) {
         throw TransferException("Il file Excel è danneggiato.")
-    } catch (_: SAXException) {
-        throw TransferException("Il file Excel è danneggiato.")
-    }
-
-    private fun unzip(bytes: ByteArray): Map<String, ByteArray> {
-        val files = HashMap<String, ByteArray>()
-        var total = 0
-        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                if (!entry.name.startsWith("xl/") || !(entry.name.endsWith(".xml") || entry.name.endsWith(".rels"))) continue
-                val out = ByteArrayOutputStream()
-                val buffer = ByteArray(16 * 1024)
-                while (true) {
-                    val n = zip.read(buffer)
-                    if (n < 0) break
-                    total += n
-                    if (total > MAX_UNZIPPED) throw TransferException("Il file Excel è troppo grande.")
-                    out.write(buffer, 0, n)
-                }
-                files[entry.name] = out.toByteArray()
-            }
-        }
-        return files
     }
 
     /** I nomi dei file possono non seguire l'ordine dei fogli. */
@@ -107,7 +65,7 @@ internal object Xlsx {
         files["xl/workbook.xml"]?.let { parse(it, start = { name, a -> if (name == "sheet") a.local("id")?.let(ids::add) }) }
         val targets = HashMap<String, String>()
         files["xl/_rels/workbook.xml.rels"]?.let {
-            parse(it, start = { name, a -> if (name == "Relationship") targets[a.getValue("Id") ?: ""] = a.getValue("Target") ?: "" })
+            parse(it, start = { name, a -> if (name == "Relationship") targets[a["Id"] ?: ""] = a["Target"] ?: "" })
         }
         return ids.mapNotNull(targets::get).map { if (it.startsWith("/")) it.drop(1) else "xl/$it" }.ifEmpty { listOf("xl/worksheets/sheet1.xml") }
     }
@@ -151,16 +109,16 @@ internal object Xlsx {
                 when (name) {
                     "row" -> {
                         // Le righe vuote possono mancare: si rimettono, così i numeri di riga degli errori tornano.
-                        val number = a.getValue("r")?.toIntOrNull() ?: (rows.size + 1)
+                        val number = a["r"]?.toIntOrNull() ?: (rows.size + 1)
                         while (rows.size < minOf(number - 1, 10_000)) rows += emptyList<String>()
                         row = ArrayList()
                         column = 0
                     }
                     "c" -> {
-                        a.getValue("r")?.let { ref ->
+                        a["r"]?.let { ref ->
                             column = ref.takeWhile(Char::isLetter).fold(0) { n, c -> if (n > MAX_COLUMNS) n else n * 26 + (c.uppercaseChar() - 'A' + 1) } - 1
                         }
-                        type = a.getValue("t") ?: "n"
+                        type = a["t"] ?: "n"
                         text.clear()
                     }
                     "v", "t" -> reading = true
@@ -189,17 +147,9 @@ internal object Xlsx {
         return rows
     }
 
-    private fun Attributes.local(name: String): String? =
-        (0 until length).firstOrNull { getQName(it).substringAfter(':') == name && ':' in getQName(it) }?.let(::getValue)
+    /** Come [name], ma con un prefisso davanti. */
+    private fun Map<String, String>.local(name: String): String? = entries.firstOrNull { ':' in it.key && it.key.substringAfter(':') == name }?.value
 
-    private fun parse(xml: ByteArray, start: (String, Attributes) -> Unit = { _, _ -> }, chars: (String) -> Unit = {}, end: (String) -> Unit = {}) {
-        val handler = object : DefaultHandler() {
-            override fun startElement(uri: String?, localName: String?, qName: String, a: Attributes) = start(qName.substringAfter(':'), a)
-            override fun endElement(uri: String?, localName: String?, qName: String) = end(qName.substringAfter(':'))
-            override fun characters(ch: CharArray, s: Int, length: Int) = chars(String(ch, s, length))
-            // Mai aprire risorse esterne nominate dal file.
-            override fun resolveEntity(publicId: String?, systemId: String?) = InputSource(StringReader(""))
-        }
-        SAXParserFactory.newInstance().newSAXParser().parse(ByteArrayInputStream(xml), handler)
-    }
+    private fun parse(xml: ByteArray, start: (String, Map<String, String>) -> Unit = { _, _ -> }, chars: (String) -> Unit = {}, end: (String) -> Unit = {}) =
+        parseXml(xml, { name, a -> start(name.substringAfter(':'), a) }, chars, { end(it.substringAfter(':')) })
 }

@@ -57,13 +57,11 @@ import it.imbusta.app.*
 import it.imbusta.app.data.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import it.imbusta.app.platform.shortDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal fun day(time: Long) = SimpleDateFormat("d MMM", Locale.ITALIAN).format(Date(time))
+internal fun day(time: Long) = shortDate(time)
 private fun word(n: Int) = when {
     n == -1 -> "mancante"
     n < 0 -> "mancanti"

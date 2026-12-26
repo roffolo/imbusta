@@ -20,13 +20,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import it.imbusta.app.AppModel
-import it.imbusta.app.BuildConfig
+import it.imbusta.app.platform.DONATIONS
 import it.imbusta.app.data.milestone
 
 /** Banner in Impostazioni. Non c'è se l'app è compilata con `-Pdonazioni=false`. */
 @Composable
 internal fun SupportBanner(openKofi: () -> Unit) {
-    if (!BuildConfig.DONATIONS) return
+    if (!DONATIONS) return
     Panel("Imbusta è gratis. Ti è utile? Offrimi un pack.", null) {
         Btn("Offri un pack su Ko-fi", openKofi, Modifier.fillMaxWidth(), 48.dp, C.yellow, C.ink, icon = Icons.OPEN)
     }
@@ -58,7 +58,7 @@ internal fun SurveyNotice(m: AppModel, openSurvey: () -> Unit) = Card(padding = 
 /** In Collezione, a ogni traguardo: una volta sola, comunque si risponda. */
 @Composable
 internal fun MilestoneBanner(m: AppModel, openKofi: () -> Unit) {
-    if (!BuildConfig.DONATIONS) return
+    if (!DONATIONS) return
     val reached = m.data.milestone() ?: return
     val cheer = when (reached.step) {
         10 -> "Bel traguardo!"

@@ -1,15 +1,7 @@
 package it.imbusta.app.data
 
+import it.imbusta.app.platform.*
 import kotlinx.serialization.Serializable
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeParseException
-import java.util.UUID
 
 class TransferException(message: String) : Exception(message)
 
@@ -23,7 +15,7 @@ enum class Part(val label: String, private val file: String) {
     DATA("Magazzino", "imbusta"),
     OPTIONS("Opzioni", "imbusta-opzioni");
 
-    fun fileName(kind: FileKind, day: LocalDate = LocalDate.now()) = "$file-$day.${kind.extension}"
+    fun fileName(kind: FileKind, day: String = today()) = "$file-$day.${kind.extension}"
 }
 
 /** Le opzioni lette da un file; null = il file non ne parla e resta quella di questo telefono. */
@@ -204,10 +196,8 @@ object Transfer {
     private const val LIMIT_BASE = "Generale"
     private const val LIMIT_CUSTOM = "Personalizzata"
 
-    private val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-
     /** Il contenuto di ogni file da salvare: con Excel le due parti stanno nello stesso. */
-    fun encode(data: AppData, kind: FileKind, parts: Set<Part> = Part.entries.toSet(), zone: ZoneId = ZoneId.systemDefault()): Map<Part, ByteArray> {
+    fun encode(data: AppData, kind: FileKind, parts: Set<Part> = Part.entries.toSet(), zone: Zone = localZone()): Map<Part, ByteArray> {
         val tables = Part.entries.filter { it in parts }.associateWith { if (it == Part.DATA) dataRows(data, zone) else optionRows(data) }
         return when (kind) {
             FileKind.CSV -> tables.mapValues { Csv.write(it.value) }
@@ -219,7 +209,7 @@ object Transfer {
         }
     }
 
-    private fun dataRows(data: AppData, zone: ZoneId) = buildList<List<Any?>> {
+    private fun dataRows(data: AppData, zone: Zone) = buildList<List<Any?>> {
         val priced = data.costs || data.collection.isNotEmpty() || data.games.any { it.prices.isNotEmpty() } ||
             data.hasPrices
         val late = data.collection.any { g -> g.lines.any { it.late } }
@@ -228,7 +218,7 @@ object Transfer {
         fun finished(f: SleeveFormat) = f.owned && f.stock <= 0 && f.brands.all { it.stock <= 0 }
         val marked = data.formats.any(::finished)
         val coded = data.games.any { it.bgg != null } || data.collection.any { it.bgg != null }
-        fun time(at: Long) = stamp.format(Instant.ofEpochMilli(at).atZone(zone))
+        fun time(at: Long) = stampOf(at, zone)
         fun row(vararg cells: Any?, brand: String? = null, pack: Int? = null, price: Int? = null, added: Boolean = false, owned: Boolean = false, bgg: String? = null) = add(buildList {
             addAll(cells)
             if (detailed) { add(brand); add(pack) }
@@ -277,7 +267,7 @@ object Transfer {
 
     private fun sizeText(f: SleeveFormat) = "${mm(f.width)} x ${mm(f.height)} ${f.title}".trim()
 
-    fun decode(bytes: ByteArray, formats: List<SleeveFormat>, zone: ZoneId = ZoneId.systemDefault(), now: Long = System.currentTimeMillis()): Incoming {
+    fun decode(bytes: ByteArray, formats: List<SleeveFormat>, zone: Zone = localZone(), now: Long = now()): Incoming {
         fun starts(vararg b: Int) = bytes.size >= b.size && b.indices.all { bytes[it] == b[it].toByte() }
         val tables = when {
             starts(0x50, 0x4B) -> Xlsx.read(bytes)
@@ -344,15 +334,27 @@ object Transfer {
         return read
     }
 
+    /** [low] è il posto del byte basso in ogni coppia. */
+    private fun utf16(bytes: ByteArray, low: Int) = CharArray(bytes.size / 2) {
+        ((bytes[it * 2 + 1 - low].toInt() and 0xFF shl 8) or (bytes[it * 2 + low].toInt() and 0xFF)).toChar()
+    }.concatToString()
+
+    private const val HIGH_1252 = "\u20AC\uFFFD\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\uFFFD\u017D\uFFFD\uFFFD\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\uFFFD\u017E\u0178"
+
+    private fun windows1252(bytes: ByteArray) = CharArray(bytes.size) {
+        val b = bytes[it].toInt() and 0xFF
+        if (b in 0x80..0x9F) HIGH_1252[b - 0x80] else b.toChar()
+    }.concatToString()
+
     /** Excel in italiano salva i CSV in Windows-1252, quasi tutti gli altri programmi in UTF-8. */
     internal fun decodeText(bytes: ByteArray): String {
         val text = when {
-            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> String(bytes, Charsets.UTF_16LE)
-            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> String(bytes, Charsets.UTF_16BE)
+            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> utf16(bytes, low = 0)
+            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> utf16(bytes, low = 1)
             else -> try {
-                Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+                bytes.decodeToString(throwOnInvalidSequence = true)
             } catch (_: CharacterCodingException) {
-                String(bytes, charset("windows-1252"))
+                windows1252(bytes)
             }
         }
         return text.removePrefix("\uFEFF")
@@ -375,7 +377,7 @@ object Transfer {
         return if (value % 1.0 == 0.0 && value in -1e9..1e9) value.toInt() else null
     }
 
-    private class Reader(known: List<SleeveFormat>, private val zone: ZoneId, private val now: Long) {
+    private class Reader(known: List<SleeveFormat>, private val zone: Zone, private val now: Long) {
         private val formats = known.toMutableList()
         private val created = ArrayList<SleeveFormat>()
 
@@ -454,7 +456,7 @@ object Transfer {
                     fun List<Brand>.match() = firstOrNull { it.name.equals(title, ignoreCase = true) }
                     val read = brands.getOrPut(formatId) { ArrayList() }
                     return read.match() ?: (formats.first { it.id == formatId }.brands.match()?.copy(stock = 0)
-                        ?: Brand(UUID.randomUUID().toString(), title)).also { read += it }
+                        ?: Brand(newId(), title)).also { read += it }
                 }
                 when (cell(type).lowercase()) {
                     "", ROW_FORMAT.lowercase() -> {
@@ -485,7 +487,7 @@ object Transfer {
                         val title = cell(name).take(80)
                         if (title.isEmpty()) fail("manca il nome del gioco.")
                         if (cell(size).isEmpty() && cell(count).isEmpty()) {
-                            games += Game(UUID.randomUUID().toString(), title, emptyMap(), time(), bgg = bgg())
+                            games += Game(newId(), title, emptyMap(), time(), bgg = bgg())
                             gameKey = null
                             return@forEach
                         }
@@ -499,7 +501,7 @@ object Transfer {
                         if (last != null && key == gameKey && id !in last.needs) {
                             games[games.lastIndex] = last.copy(needs = last.needs + (id to need), brands = last.brands + used, prices = last.prices + ownPrice, bgg = last.bgg ?: bgg())
                         } else {
-                            games += Game(UUID.randomUUID().toString(), title, mapOf(id to need), time(), used, ownPrice, bgg())
+                            games += Game(newId(), title, mapOf(id to need), time(), used, ownPrice, bgg())
                         }
                         gameKey = key
                     }
@@ -507,7 +509,7 @@ object Transfer {
                         val title = cell(name).take(80)
                         if (title.isEmpty()) fail("manca il nome del gioco.")
                         if (cell(size).isEmpty() && cell(count).isEmpty()) {
-                            collection += SleevedGame(UUID.randomUUID().toString(), title, time(), emptyList(), bgg())
+                            collection += SleevedGame(newId(), title, time(), emptyList(), bgg())
                             sleevedKey = null
                             return@forEach
                         }
@@ -518,7 +520,7 @@ object Transfer {
                         val last = collection.lastOrNull()
                         if (last != null && key == sleevedKey && last.lines.none { it.format == format }) {
                             collection[collection.lastIndex] = last.copy(lines = last.lines + row, bgg = last.bgg ?: bgg())
-                        } else collection += SleevedGame(UUID.randomUUID().toString(), title, time(), listOf(row), bgg())
+                        } else collection += SleevedGame(newId(), title, time(), listOf(row), bgg())
                         sleevedKey = key
                     }
                     ROW_REMOVED.lowercase() -> format(cell(size))?.let { removed += it.id }
@@ -545,18 +547,9 @@ object Transfer {
         private fun date(text: String): Long? {
             text.replace(',', '.').toDoubleOrNull()?.let { days ->
                 if (days !in 1.0..100_000.0) return null
-                val start = LocalDate.of(1899, 12, 30).atStartOfDay()
-                return start.plusSeconds(Math.round(days * 86_400)).atZone(zone).toInstant().toEpochMilli()
+                return excelTime(days, zone)
             }
-            for (pattern in listOf("yyyy-MM-dd H:mm:ss", "yyyy-MM-dd H:mm", "d/M/yyyy H:mm:ss", "d/M/yyyy H:mm")) try {
-                return LocalDateTime.parse(text, DateTimeFormatter.ofPattern(pattern)).atZone(zone).toInstant().toEpochMilli()
-            } catch (_: DateTimeParseException) {
-            }
-            for (pattern in listOf("yyyy-MM-dd", "d/M/yyyy")) try {
-                return LocalDate.parse(text, DateTimeFormatter.ofPattern(pattern)).atStartOfDay(zone).toInstant().toEpochMilli()
-            } catch (_: DateTimeParseException) {
-            }
-            return null
+            return parseTime(text, zone)
         }
     }
 }

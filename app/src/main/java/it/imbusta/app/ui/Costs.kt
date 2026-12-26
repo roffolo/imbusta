@@ -20,9 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import it.imbusta.app.*
 import it.imbusta.app.data.*
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import it.imbusta.app.platform.longDate
 
 // Prezzi dei pack, costo dei giochi e collezione.
 
@@ -30,7 +28,7 @@ internal val PRICE_WIDTH = 112.dp
 
 internal fun games(n: Int) = if (n == 1) "1 gioco" else "${n.it()} giochi"
 internal fun sleeves(n: Int) = if (n == 1) "1 sleeve" else "${n.it()} sleeves"
-internal fun date(time: Long) = SimpleDateFormat("d MMM yyyy", Locale.ITALIAN).format(Date(time))
+internal fun date(time: Long) = longDate(time)
 
 /** Il titolo a sinistra e un totale grande a destra. */
 @Composable

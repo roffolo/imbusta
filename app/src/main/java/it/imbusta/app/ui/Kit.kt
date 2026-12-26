@@ -26,12 +26,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -42,7 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import it.imbusta.app.R
+import it.imbusta.app.platform.archivoFont
 import it.imbusta.app.data.cents
 import it.imbusta.app.data.decimals
 import kotlinx.coroutines.delay
@@ -70,16 +67,7 @@ object C {
 private val families = HashMap<Pair<Int, Int>, FontFamily>()
 
 /** Archivo è un font variabile: peso e larghezza si scelgono al volo. */
-@OptIn(ExperimentalTextApi::class)
-private fun archivo(weight: Int, width: Int) = families.getOrPut(weight to width) {
-    FontFamily(
-        Font(
-            R.font.archivo,
-            weight = FontWeight(weight),
-            variationSettings = FontVariation.Settings(FontVariation.weight(weight), FontVariation.width(width.toFloat())),
-        ),
-    )
-}
+private fun archivo(weight: Int, width: Int) = families.getOrPut(weight to width) { FontFamily(archivoFont(weight, width)) }
 
 fun type(size: TextUnit, weight: Int = 400, width: Int = 100, color: Color = C.ink, align: TextAlign = TextAlign.Unspecified) =
     TextStyle(

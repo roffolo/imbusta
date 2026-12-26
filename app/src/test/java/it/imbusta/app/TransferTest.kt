@@ -250,7 +250,7 @@ class TransferTest {
     @Test fun opzioniInUnFileAParte() {
         val data = sample().copy(baseThreshold = 120, buyAtZero = false, notify = true, swipe = false)
         val files = Transfer.encode(data, FileKind.CSV)
-        assertEquals(listOf("imbusta-2026-12-22.csv", "imbusta-opzioni-2026-12-22.csv"), files.keys.map { it.fileName(FileKind.CSV, java.time.LocalDate.of(2026, 12, 22)) })
+        assertEquals(listOf("imbusta-2026-12-22.csv", "imbusta-opzioni-2026-12-22.csv"), files.keys.map { it.fileName(FileKind.CSV, "2026-12-22") })
         assertFalse("oglia" in dataCsv(data))
         assertEquals(
             "\uFEFFOpzione;Formato;Valore\r\nSoglia;;Personalizzata\r\nSoglia generale;;120\r\nSoglia per formato;70 x 120;50\r\n" +

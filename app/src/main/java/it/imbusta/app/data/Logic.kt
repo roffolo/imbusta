@@ -1,5 +1,7 @@
 package it.imbusta.app.data
 
+import it.imbusta.app.platform.*
+
 import it.imbusta.app.it
 import kotlin.math.max
 import kotlin.math.min
@@ -173,7 +175,7 @@ fun List<SleeveFormat>.same(format: SleeveFormat, except: String? = null) =
 /** Un formato di base che torna riprende il suo id, se è libero. */
 fun List<SleeveFormat>.withId(format: SleeveFormat): SleeveFormat {
     val base = defaultFormats().same(format)?.id?.takeIf { id -> none { it.id == id } }
-    return format.copy(id = base ?: java.util.UUID.randomUUID().toString())
+    return format.copy(id = base ?: newId())
 }
 
 /** null se si può salvare, altrimenti che cosa sistemare. */
@@ -292,7 +294,7 @@ fun AppData.saveGame(game: Game): AppData =
     else copy(games = games + game)
 
 /** [used] = imbustato: scala le sleeves e passa nella collezione. Altrimenti elimina soltanto. */
-fun AppData.removeGame(gameId: String, used: Boolean, swipeId: String, now: Long = System.currentTimeMillis()): AppData {
+fun AppData.removeGame(gameId: String, used: Boolean, swipeId: String, now: Long = now()): AppData {
     val game = games.firstOrNull { it.id == gameId } ?: return this
     val next = if (used) applyGame(game, -1) else this
     return next.copy(
@@ -315,11 +317,11 @@ private fun AppData.putBack(game: Game): AppData {
 }
 
 /** È già imbustato: va in collezione senza scalare nulla e senza dire quali sleeves usa. [id] è quello in collezione. */
-fun AppData.collectGame(gameId: String, name: String, id: String, now: Long = System.currentTimeMillis()): AppData =
+fun AppData.collectGame(gameId: String, name: String, id: String, now: Long = now()): AppData =
     copy(games = games.filter { it.id != gameId }, collection = collection + SleevedGame(id, name, now, emptyList(), games.firstOrNull { it.id == gameId }?.bgg))
 
 /** Un gioco imbustato prima di avere l'app: entra in collezione con le sleeves di [game], se indicate, senza scalare nulla. */
-fun AppData.addSleeved(game: Game, now: Long = System.currentTimeMillis()): AppData =
+fun AppData.addSleeved(game: Game, now: Long = now()): AppData =
     copy(collection = collection + SleevedGame(game.id, game.name, now, costLines(game), game.bgg))
 
 /** Un gioco che ha già questo nome. [at] = quando è entrato in collezione, null = è ancora da imbustare. */
@@ -336,7 +338,7 @@ fun AppData.twin(name: String, except: String? = null): Twin? {
 fun AppData.undoCollect(id: String, game: Game): AppData = copy(collection = collection.filter { it.id != id }).putBack(game)
 
 /** Un gioco messo in collezione senza sleeves torna tra quelli da imbustare. */
-fun AppData.uncollect(id: String, now: Long = System.currentTimeMillis()): AppData {
+fun AppData.uncollect(id: String, now: Long = now()): AppData {
     if (history.any { it.id == id }) return undoSwipe(id)
     val game = collection.firstOrNull { it.id == id && it.bare } ?: return this
     return copy(collection = collection - game, games = games + Game(id, game.name, emptyMap(), now, bgg = game.bgg))
@@ -413,9 +415,9 @@ fun List<GameStatus>.sort(sort: Sort, data: AppData): List<GameStatus> {
         val ordered = if (sort.ascending) known.sortedBy { it.second.total } else known.sortedByDescending { it.second.total }
         return (ordered + unknown).map { it.first }
     }
-    val collator = java.text.Collator.getInstance(java.util.Locale.ITALIAN)
+    val alphabetical = italianOrder()
     val ordered = when (sort.key) {
-        SortKey.NAME -> sortedWith { a, b -> collator.compare(a.game.name, b.game.name) }
+        SortKey.NAME -> sortedWith { a, b -> alphabetical.compare(a.game.name, b.game.name) }
         else -> this
     }
     return if (sort.ascending) ordered else ordered.reversed()

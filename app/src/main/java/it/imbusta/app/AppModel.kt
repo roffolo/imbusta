@@ -1,13 +1,10 @@
 package it.imbusta.app
 
-import android.app.Application
-import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import it.imbusta.app.data.*
+import it.imbusta.app.platform.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,8 +12,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import java.io.IOException
-import java.util.UUID
 
 /** Le schermate del primo avvio, senza barra in basso. */
 val Screen.starting get() = this == Screen.Setup || this == Screen.Bgg(first = true) || this == Screen.BggGuide(first = true) || this == Screen.BggChoice(first = true) || this is Screen.StartCosts || this is Screen.StartSwipe
@@ -107,10 +102,9 @@ data class Session(
     val sleeved: SleevedGame? = null, val costs: Boolean = true, val price: Int? = null, val swipe: Boolean = true,
 )
 
-data class Message(val text: String, val undo: ((AppData) -> AppData)? = null, val key: Long = System.nanoTime())
+data class Message(val text: String, val undo: ((AppData) -> AppData)? = null, val key: Long = tick())
 
-class AppModel(app: Application) : AndroidViewModel(app) {
-    private val store = (app as ImbustaApplication).store
+class AppModel(app: App) : PlatformModel(app) {
     /** null = cancella tutto. Conta solo l'ultimo: un salvataggio in attesa non può tornare dopo una cancellazione. */
     private val saves = Channel<AppData?>(Channel.CONFLATED)
 
@@ -187,11 +181,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         } else data = saved.completeCollection()
         store.takeSession()?.let(::resume)
         // Fuori da viewModelScope: chiudendo l'app l'ultimo salvataggio deve comunque finire.
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        CoroutineScope(SupervisorJob() + disk).launch {
             for (next in saves) {
                 try {
                     if (next == null) store.erase() else store.save(next)
-                } catch (_: IOException) {
+                } catch (_: DiskException) {
                     withContext(Dispatchers.Main) { message = Message("Salvataggio non riuscito: libera spazio sul telefono") }
                 }
             }
@@ -257,7 +251,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (!ids.containsAll(draft.needs.keys)) draft = draft.copy(needs = draft.needs.filterKeys { it in ids })
         saves.trySend(next)
         if (!screen.typesPrices) askCollection(before)
-        if (notify && next.notify) newlyLow(before, next).forEach { LowStockNotifier.show(getApplication(), it) }
+        if (notify && next.notify) newlyLow(before, next).forEach { notifyLow(it) }
     }
 
     private val Screen.typesPrices get() = this == Screen.Prices || this == Screen.Settings
@@ -465,7 +459,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Restituisce l'id della marca nuova. */
     fun addBrand(id: String, name: String, pack: Int, stock: Int, takeLoose: Boolean, price: Int? = null, part: Int? = null): String {
         val before = data
-        val brand = Brand(UUID.randomUUID().toString(), name.trim(), stock, pack, price.takeIf { data.customPrices })
+        val brand = Brand(newId(), name.trim(), stock, pack, price.takeIf { data.customPrices })
         val next = data.addBrand(id, brand, takeLoose, part)
         update(if (price == null) next else next.learnPrice(id, brand.id, price), notify = false)
         message = Message("${brand.name} aggiunta", undo = { _ -> before })
@@ -625,10 +619,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val brands = data.status().filter { it.id in needs }
             .mapNotNull { s -> draft.brandFor(s, s.availableFor(old))?.let { s.id to it } }.toMap()
         return Game(
-            id = old?.id ?: UUID.randomUUID().toString(),
+            id = old?.id ?: newId(),
             name = draft.name.trim(),
             needs = needs,
-            addedAt = old?.addedAt ?: System.currentTimeMillis(),
+            addedAt = old?.addedAt ?: now(),
             brands = brands,
             prices = needs.keys.mapNotNull { id -> draft.prices[id to brands[id]]?.let { id to it } }.toMap(),
             bgg = old?.bgg,
@@ -668,7 +662,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (game.bare) return collectDraft()
         val prices = restorePrices(game)
         val before = data
-        val swipe = UUID.randomUUID().toString()
+        val swipe = newId()
         val next = data.savePriced(game).removeGame(game.id, used = true, swipeId = swipe)
         update(next)
         leaveGame()
@@ -681,7 +675,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun swipe(game: Game, used: Boolean) {
-        val id = UUID.randomUUID().toString()
+        val id = newId()
         update(data.removeGame(game.id, used, id))
         if (screen is Screen.Edit) leaveGame()
         message = Message(
@@ -697,7 +691,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** È già imbustato: va in collezione e le sleeves in casa non cambiano. */
     fun collect(game: Game, name: String = game.name) {
-        val id = UUID.randomUUID().toString()
+        val id = newId()
         update(data.collectGame(game.id, name, id), notify = false)
         if (screen is Screen.Edit) leaveGame()
         message = Message("$name è in collezione", undo = { it.undoCollect(id, game) })
@@ -746,7 +740,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun removeSleeved(game: SleevedGame, back: List<Int>, again: Boolean) {
         val before = data
         val total = back.sum()
-        update(data.removeSleeved(game.id, back, again, UUID.randomUUID().toString()), notify = false)
+        update(data.removeSleeved(game.id, back, again, newId()), notify = false)
         message = Message(
             game.name + (if (again) " è di nuovo in Giochi" else " tolto") + when (total) {
                 0 -> ""
@@ -807,7 +801,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         store.latest = null
         store.erased = true
         saves.trySend(null)
-        LowStockNotifier.clear(getApplication())
+        clearNotices()
         draft = Draft()
         stockQuery = ""
         stockFilters = emptySet()
@@ -832,32 +826,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** [create] prepara il documento in cui scrivere, dato il nome del file. */
-    fun export(kind: FileKind, parts: Set<Part>, create: (String) -> Uri?) {
+    fun export(kind: FileKind, parts: Set<Part>, create: (String) -> FileRef?) {
         val snapshot = data
         val started = round
-        viewModelScope.launch {
-            val resolver = getApplication<Application>().contentResolver
-            val files = withContext(Dispatchers.IO) {
-                try {
-                    val files = Transfer.encode(snapshot, kind, parts)
-                    val done = files.all { (part, bytes) ->
-                        val out = create(part.fileName(kind))?.let { resolver.openOutputStream(it, "wt") } ?: return@all false
-                        out.use { it.write(bytes) }
-                        true
-                    }
-                    if (done) files.size else 0
-                } catch (_: IOException) {
-                    0
-                } catch (_: SecurityException) {
-                    0
-                } catch (_: IllegalArgumentException) { // la cartella non c'è più
-                    0
-                }
+        scope.launch {
+            val files = withContext(disk) {
+                val files = Transfer.encode(snapshot, kind, parts).map { (part, bytes) -> part.fileName(kind) to bytes }
+                if (saveFiles(files, kind.mime, create)) files.size else 0
             }
-            if (files > 0 && Part.DATA in parts && round == started) update(data.copy(lastExport = System.currentTimeMillis()), notify = false)
+            if (files > 0 && Part.DATA in parts && round == started) update(data.copy(lastExport = now()), notify = false)
             say(
                 when (files) {
-                    0 -> "Esportazione non riuscita: scegli un'altra cartella"
+                    0 -> EXPORT_FAILED
                     1 -> "File esportato"
                     else -> "$files file esportati"
                 },
@@ -878,10 +858,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun bggGroups(matched: Set<String>) = bgg?.let { base.groupBgg(it, matched) }.orEmpty()
 
-    fun readBgg(uri: Uri, name: String) {
-        viewModelScope.launch {
+    fun readBgg(uri: FileRef, name: String) {
+        scope.launch {
             val first = screen.starting
-            withContext(Dispatchers.IO) { runCatching { Bgg.decode(bytes(uri), name) } }.onSuccess {
+            withContext(disk) { runCatching { Bgg.decode(bytes(uri), name) } }.onSuccess {
                 // Tornando indietro e riaprendo lo stesso file, le scelte già fatte restano.
                 if (it != bgg) {
                     bggPlaces = emptyMap()
@@ -931,7 +911,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val list = bgg?.games.orEmpty().filter { it.id !in known }
         val count = list.count { it.id in places }
         val incoming = pendingImport.takeIf { first }
-        val ask = incoming?.options?.notify == true && !LowStockNotifier.allowed(getApplication())
+        val ask = incoming?.options?.notify == true && !mayNotify()
         // Chi c'è già non cambia, ma prende il codice: da ora si riconosce anche se cambia nome.
         val linked = bgg?.takeIf { choosing }?.let { base.linkBgg(it, bggDifferent) } ?: base
         val next = linked.addFromBgg(list, places).leaveOut(list.filter { it.id !in bggDifferent || it.id in places }, places).let {
@@ -947,14 +927,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return ask
     }
 
-    private fun bytes(uri: Uri): ByteArray {
-        val input = getApplication<Application>().contentResolver.openInputStream(uri) ?: throw TransferException("Non riesco ad aprire il file.")
-        return input.use { it.readAtMost(MAX_FILE) } ?: throw TransferException("Il file è troppo grande.")
-    }
+    private suspend fun bytes(file: FileRef): ByteArray = readFile(file, MAX_FILE) ?: throw TransferException("Il file è troppo grande.")
 
-    private suspend fun read(files: List<Pair<Uri, String>>): Result<Incoming> {
+    private suspend fun read(files: List<Pair<FileRef, String>>): Result<Incoming> {
         val formats = data.formats
-        return withContext(Dispatchers.IO) {
+        return withContext(disk) {
             runCatching {
                 files.map { (uri, name) ->
                     Transfer.decode(bytes(uri), formats).named(name)
@@ -965,17 +942,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun why(e: Throwable) = (e as? TransferException)?.message ?: "Non riesco a leggere il file."
 
-    fun readImport(files: List<Pair<Uri, String>>) {
+    fun readImport(files: List<Pair<FileRef, String>>) {
         if (files.isEmpty()) return
-        viewModelScope.launch {
+        scope.launch {
             importProblem = null
             read(files).onSuccess { pendingImport = it }.onFailure { say(why(it)) }
         }
     }
 
     /** Aggiunge le opzioni a un'importazione che non le ha. */
-    fun addOptions(file: Pair<Uri, String>) {
-        viewModelScope.launch {
+    fun addOptions(file: Pair<FileRef, String>) {
+        scope.launch {
             val result = read(listOf(file))
             val pending = pendingImport ?: return@launch
             val options = result.getOrNull()?.options
@@ -995,7 +972,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         cancelImport()
         val before = data
         val next = incoming.applyTo(before)
-        val ask = incoming.options?.notify == true && !LowStockNotifier.allowed(getApplication())
+        val ask = incoming.options?.notify == true && !mayNotify()
         update(if (ask) next.copy(notify = false) else next, notify = false)
         keepCollection() // i prezzi vengono dal file, non da una correzione
         message = Message("Dati importati", undo = { _ -> before })
@@ -1009,17 +986,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val MAX_FILE = 5_000_000
-    }
-}
-
-private fun java.io.InputStream.readAtMost(limit: Int): ByteArray? {
-    val out = java.io.ByteArrayOutputStream()
-    val buffer = ByteArray(16 * 1024)
-    while (true) {
-        val n = read(buffer)
-        if (n < 0) return out.toByteArray()
-        out.write(buffer, 0, n)
-        if (out.size() > limit) return null
     }
 }
 

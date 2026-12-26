@@ -1,6 +1,6 @@
 package it.imbusta.app.ui
 
-import android.animation.ValueAnimator
+import it.imbusta.app.platform.animationsOn
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +39,7 @@ private fun Clock.phase(from: Float, to: Float) = if (this == null) 1f else ((va
 
 @Composable
 private fun rememberClock(): Clock {
-    if (!ValueAnimator.areAnimatorsEnabled()) return null
+    if (!animationsOn()) return null
     return rememberInfiniteTransition(label = "guida").animateFloat(
         0f, 1f, infiniteRepeatable(tween(LOOP, easing = LinearEasing)), label = "giro",
     )
