@@ -378,7 +378,7 @@ enum class StockFilter(val label: String, val matches: (FormatStatus) -> Boolean
 }
 
 /** Per cercare: "Pokémon" e "pokemon" sono uguali. */
-fun plain(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
+fun plain(text: String) = withoutAccents(text).lowercase()
 
 /** "63.5 x 88" e "63,5×88" diventano uguali. */
 private fun sizeKey(text: String) = plain(text)

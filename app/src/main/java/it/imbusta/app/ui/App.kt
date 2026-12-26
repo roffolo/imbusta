@@ -174,7 +174,7 @@ private fun ExportSheet(data: AppData, close: () -> Unit, export: (FileKind, Set
         T(
             when {
                 parts.isEmpty() -> "Scegli almeno una cosa da esportare."
-                twoFiles -> "Scegli una cartella, per esempio Documenti, e li salvo insieme. Sul nuovo cellulare selezionali tutti e due."
+                twoFiles -> (if (WEB) "Si salvano insieme." else "Scegli una cartella, per esempio Documenti, e li salvo insieme.") + " Sul nuovo cellulare selezionali tutti e due."
                 kind == FileKind.EXCEL -> "Un solo file, ${parts.min().fileName(kind)}. Aprilo $later"
                 else -> "Aprilo $later"
             },
@@ -338,7 +338,7 @@ private fun Screen.key() = when (this) {
     is Screen.BggGuide -> "bgg-guide"
     is Screen.BggChoice -> "bgg-choice"
     is Screen.Sleeved -> "sleeved"
-    else -> this::class.java.name
+    else -> toString()
 }
 
 @Composable

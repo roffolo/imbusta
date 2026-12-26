@@ -57,6 +57,8 @@ import it.imbusta.app.*
 import it.imbusta.app.data.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import it.imbusta.app.platform.PhoneSection
+import it.imbusta.app.platform.WEB
 import it.imbusta.app.platform.shortDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -967,7 +969,7 @@ private fun GameRow(m: AppModel, g: GameStatus) {
             if (done) m.swipe(game, used = x > 0)
         }
     }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (right) C.felt else C.missing).onSizeChanged { width = it.width }
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (x == 0f) Color.White else if (right) C.felt else C.missing).onSizeChanged { width = it.width }
         // Sulla cornice, che sta ferma: sulla scheda che si sposta le distanze sarebbero sbagliate.
         .swipeable(m.data.swipe && !leaving, { settling?.cancel() }, { d ->
             val before = farEnough()
@@ -1484,8 +1486,10 @@ internal fun RowScope.Tile(label: String, note: String, noteColor: Color, on: Bo
 fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotify: (Boolean) -> Unit, openKofi: () -> Unit, openSurvey: () -> Unit, askStartOver: () -> Unit) = Page(gap = 18) {
     Title("Impostazioni")
     T("Un formato va in dashboard quando le sleeves libere scendono sotto la sua soglia.", size = 15, color = C.muted)
+    PhoneSection()
     LimitCard(m)
-    Option("Avvisami sul telefono", "Quando un formato va sotto soglia", m.data.notify, setNotify)
+    // Con l'app chiusa il browser non può avvisare.
+    if (!WEB) Option("Avvisami sul telefono", "Quando un formato va sotto soglia", m.data.notify, setNotify)
     Option(
         "Tieni sempre una scorta", "Quando un formato arriva a zero, segna 1 pack da comprare anche se nessun gioco ne ha bisogno.",
         m.data.buyAtZero, m::setBuyAtZero,

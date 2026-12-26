@@ -25,19 +25,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import it.imbusta.app.*
 import it.imbusta.app.data.*
+import it.imbusta.app.platform.StartNote
+import it.imbusta.app.platform.WEB
 
 // Primo avvio in quattro passi, giochi da BoardGameGeek e sleeves in casa.
 
 /** La testata verde dei passi, con le carte a ventaglio. */
 @Composable
-private fun StartHeader(step: Int, steps: Int, back: (() -> Unit)?) = Column(
+internal fun StartHeader(label: String, backTo: String = "", back: (() -> Unit)? = null) = Column(
     Modifier.fillMaxWidth().background(C.felt).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 24.dp),
     Arrangement.spacedBy(22.dp),
 ) {
     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (back != null) IconButton(Icons.BACK, "Torna al passo ${step - 1}", back, Modifier.offset(x = (-12).dp), color = Color.White)
+        if (back != null) IconButton(Icons.BACK, backTo, back, Modifier.offset(x = (-12).dp), color = Color.White)
         Title("Imbusta", Modifier.weight(1f).offset(x = if (back != null) (-8).dp else 0.dp), color = Color.White)
-        T("Passo $step di $steps", size = 15, weight = 600, color = Color.White)
+        T(label, size = 15, weight = 600, color = Color.White)
     }
     Row(Modifier.fillMaxWidth().height(138.dp).clearAndSetSemantics {}, Arrangement.Center) {
         listOf(Triple(Color.White, C.free, -9f), Triple(Color.White, C.yellow, -3f), Triple(C.low, C.free, 3f), Triple(Color.White, C.free, 9f)).forEach { (card, art, angle) ->
@@ -58,7 +60,7 @@ private fun StartHeader(step: Int, steps: Int, back: (() -> Unit)?) = Column(
 @Composable
 private fun StartPage(m: AppModel, step: Int, buttons: @Composable RowScope.() -> Unit, back: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-        StartHeader(step, m.startSteps, back)
+        StartHeader("Passo $step di ${m.startSteps}", "Torna al passo ${step - 1}", back)
         Column(Modifier.padding(20.dp, 28.dp), Arrangement.spacedBy(16.dp), content = content)
     }
     Buttons(buttons)
@@ -75,7 +77,7 @@ internal fun RowScope.Second(text: String, onClick: () -> Unit) =
     Btn(text, onClick, Modifier.weight(1f), background = Color.White, color = C.felt, outline = C.felt)
 
 @Composable
-private fun Subtitle(text: String) = T(text, Modifier.semantics { heading() }, size = 26, weight = 800, width = 85)
+internal fun Subtitle(text: String) = T(text, Modifier.semantics { heading() }, size = 26, weight = 800, width = 85)
 
 /** Passo 1: il file del magazzino, esportato dall'app o scritto a mano. */
 @Composable
@@ -91,11 +93,12 @@ fun Setup(m: AppModel, actions: SystemActions) {
         }
     }) {
         if (incoming != null) return@StartPage FileContent(m, incoming, actions)
+        StartNote()
         Subtitle("Hai già un file con le tue sleeves?")
         T("Un CSV o un Excel: crea subito il magazzino.")
         Card(padding = PaddingValues(16.dp, 14.dp)) {
             T("Esportato da Imbusta", weight = 700)
-            T("Dall'altro telefono: Impostazioni, Esporta i dati. Riporta anche giochi e collezione.", size = 15, color = C.muted)
+            T((if (WEB) "Da Android, o da Safari se avevi già iniziato lì." else "Dall'altro telefono: Impostazioni, Esporta i dati.") + " Riporta anche giochi e collezione.", size = 15, color = C.muted)
         }
         Card(padding = PaddingValues(16.dp, 14.dp)) {
             T("Scritto da te", weight = 700)

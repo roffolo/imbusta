@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.text.Collator
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -82,6 +83,8 @@ fun parseTime(text: String, zone: Zone): Long? {
 
 fun italianOrder(): Comparator<String> = Collator.getInstance(Locale.ITALIAN).let { c -> Comparator { a, b -> c.compare(a, b) } }
 
+fun withoutAccents(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
 // --- schermo ---
 
 @OptIn(ExperimentalTextApi::class)
@@ -98,6 +101,14 @@ fun keyboardOpen(): Boolean = WindowInsets.isImeVisible
 
 @Composable
 fun BackAction(enabled: Boolean, action: () -> Unit) = androidx.activity.compose.BackHandler(enabled, action)
+
+/** In Impostazioni la web app dice se è già sull'iPhone. */
+@Composable
+fun PhoneSection() {}
+
+/** Al primo avvio la web app dice che si è aperta dalla sua icona. */
+@Composable
+fun StartNote() {}
 
 // --- salvataggio, file e avvisi ---
 

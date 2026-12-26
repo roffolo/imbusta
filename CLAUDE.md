@@ -18,6 +18,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
 - Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25), costo fisso in fondo ai giochi e prezzo generale dei pack (1.4.26), scelta di dove vale un prezzo cambiato in un gioco e giochi della collezione da correggere o togliere (1.4.27), costi chiesti al primo avvio e accesi per chi ha già l'app (1.4.28), importazione da BGG divisa in nuovi, lasciati fuori e già in Imbusta (1.4.29), swipe meno sensibile e disattivabile (1.4.30), bottoni in Modifica gioco solo con lo swipe spento (1.4.31), marca nuova che chiede se le sleeves sono altre o quelle già in casa (1.4.32). Si continua da qui.
+- Ramo `web`: parte da `unione` e aggiunge in `web/` la web app per iPhone, per ora una prova. Non è ancora online: prima di metterla su un sito si chiede.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -116,6 +117,15 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
   Il gesto (`swipeable`) sta sulla cornice, che non si muove. Vale spostando la scheda di un terzo, o di 64 dp con un gesto deciso; se
   parte in diagonale è uno scorrimento e se il sistema lo interrompe non fa niente. Nella 1.4 bastava meno e partivano swipe per sbaglio.
 - La versione release non è minimizzata (R8 spento): attivarlo richiede una prova su un telefono.
+
+## Web app (`web/`)
+
+- Progetto Gradle a parte (Compose Multiplatform, wasmJs) che compila gli stessi file di `app/src/main/java`: regole e schermate si scrivono una volta sola.
+- In `data/`, `ui/` e `AppModel.kt` niente `java.*`, `android.*` o altro che esista solo sul telefono. Quello che serve dal sistema sta in `platform/Platform.kt` e `platform/Archive.kt`; ogni nome lì ha un gemello in `web/src/wasmJsMain/kotlin/.../platform/`. Anche `Store` ha un gemello (`WebStore.kt`, memoria del browser).
+- Solo web: `web/Install.kt` (come metterla sull'iPhone), `telefono.js` (file, Condividi, tastiera), `sw.js` (uso senza rete). Senza avvisi: con l'app chiusa servirebbe un server.
+- Compilare: `cd web && ../gradlew wasmJsBrowserDistribution`, risultato in `web/build/dist/wasmJs/productionExecutable` (per prove veloci `wasmJsBrowserDevelopmentExecutableDistribution`, che però non funziona senza rete). Dopo un cambio al codice comune compila sia Android sia web.
+- Serve iOS 18.2 o successivo. Limiti noti: dopo aver chiuso un foglio VoiceOver continua a leggere quello; i nomi in cirillico, giapponese o con emoji si vedono come quadratini, perché Archivo non li ha.
+- Le icone si rifanno con `node web/icone.cjs`.
 
 ## Scelte di design già approvate
 
