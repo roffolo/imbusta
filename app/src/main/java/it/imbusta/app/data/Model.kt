@@ -96,6 +96,10 @@ enum class LowSort(val label: String, val text: String) {
     SIZE("Per misura", "Dalla più piccola. Toccala ancora per invertire"),
 }
 
+/** Dopo quanto tempo dall'ultima esportazione se ne propone un'altra. */
+@Serializable
+enum class Reminder(val label: String, val days: Int?) { MONTH("Ogni mese", 30), QUARTER("Ogni 3 mesi", 90), NEVER("Mai", null) }
+
 @Serializable
 data class AppData(
     val version: Int = VERSION,
@@ -136,6 +140,19 @@ data class AppData(
     val lowSort: LowSort = LowSort.SIZE,
     /** Solo per [LowSort.SIZE]: dalla più grande. */
     val largestFirst: Boolean = false,
+    val remind: Reminder = Reminder.MONTH,
+    /** La prima modifica dopo l'ultima esportazione; null = non c'è niente di nuovo da salvare. */
+    val touched: Long? = null,
+    /** "Più tardi": fino ad allora l'avviso di esportare non torna. */
+    val postponed: Long? = null,
+    /** La cartella delle copie automatiche, solo su Android; null = spente. [copyPlace] è il nome da mostrare. */
+    val copyFolder: String? = null,
+    val copyPlace: String = "",
+    val lastCopy: Long? = null,
+    /** Ci sono modifiche che la copia automatica non ha ancora. */
+    val toCopy: Boolean = false,
+    /** L'ultima copia automatica non è riuscita. */
+    val copyFailed: Boolean = false,
 ) {
     companion object {
         const val VERSION = 1

@@ -38,10 +38,14 @@ abstract class ScreenTest {
     }
 
     /** Il salvataggio è su un altro thread. */
-    protected fun saved(check: (AppData) -> Boolean): AppData {
+    protected fun savedAll(check: (AppData) -> Boolean): AppData {
         waitFor { store.read()?.let(check) == true }
         return store.read()!!
     }
+
+    /** Come [savedAll], senza le note su cosa resta da esportare: annullando, i dati tornano uguali e quelle no. */
+    protected fun saved(check: (AppData) -> Boolean): AppData = savedAll { check(it.untracked()) }.untracked()
+    private fun AppData.untracked() = copy(touched = null, toCopy = false)
 
     protected fun shot(name: String) {
         ui.waitForIdle()

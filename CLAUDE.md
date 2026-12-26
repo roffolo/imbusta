@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25), costo fisso in fondo ai giochi e prezzo generale dei pack (1.4.26), scelta di dove vale un prezzo cambiato in un gioco e giochi della collezione da correggere o togliere (1.4.27), costi chiesti al primo avvio e accesi per chi ha già l'app (1.4.28), importazione da BGG divisa in nuovi, lasciati fuori e già in Imbusta (1.4.29), swipe meno sensibile e disattivabile (1.4.30), bottoni in Modifica gioco solo con lo swipe spento (1.4.31), marca nuova che chiede se le sleeves sono altre o quelle già in casa (1.4.32). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25), costo fisso in fondo ai giochi e prezzo generale dei pack (1.4.26), scelta di dove vale un prezzo cambiato in un gioco e giochi della collezione da correggere o togliere (1.4.27), costi chiesti al primo avvio e accesi per chi ha già l'app (1.4.28), importazione da BGG divisa in nuovi, lasciati fuori e già in Imbusta (1.4.29), swipe meno sensibile e disattivabile (1.4.30), bottoni in Modifica gioco solo con lo swipe spento (1.4.31), marca nuova che chiede se le sleeves sono altre o quelle già in casa (1.4.32), avviso di esportare e copia automatica (1.4.33). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -92,6 +92,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 | `data/Model.kt` | dati e formati |
 | `data/Logic.kt` | tutte le regole, come funzioni pure su `AppData`; ricerca, filtri, ordinamento |
 | `data/Cost.kt` | prezzi, costi, domanda sui prezzi cambiati, collezione |
+| `data/Copies.kt`, `ui/Copies.kt` | avviso di esportare e copie automatiche |
 | `data/Bgg.kt` | file della collezione di BoardGameGeek |
 | `data/Store.kt`, `Backup.kt` | salvataggio atomico in `imbusta.json`, solo interno |
 | `data/Transfer.kt` | esporta e importa CSV ed Excel, con errori per riga |
@@ -182,6 +183,12 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - Le ricerche di testo usano `plain`: niente maiuscole né accenti.
 - In fondo a Impostazioni: "I tuoi dati" (importa da BGG, importa ed esporta) e, a parte, "Ricomincia da capo" (`startOver`), che cancella tutto e
   torna al primo avvio. Prima dice cosa si perde e propone di esportare. Non si annulla.
+- Avviso di esportare (`asksCopy`), in dashboard: dopo un mese dall'ultima esportazione (o 3 mesi, o mai: `Reminder`, nel file delle opzioni) e solo se da
+  allora è cambiato qualcosa che si esporta (`touched`, segnato da `AppModel.update` con `trackChanges`). Mai esportato: da 3 giochi, il giorno dopo la prima
+  modifica. "Più tardi" lo rimanda di una settimana. Un campo nuovo di `AppData` che non finisce nei file va tolto in `content()`. Un avviso alla volta: prima questo, poi il sondaggio.
+- Copia automatica (`Copies.kt`, solo Android, spenta di base): uscendo dall'app (`onStop`), se c'è qualcosa di nuovo (`toCopy`), scrive `imbusta-copia-<giorno>.xlsx` nella
+  cartella scelta. Una al giorno, restano le ultime 5; gli altri file della cartella non si toccano mai. Con la copia accesa l'avviso non c'è; se non riesce lo dice in dashboard.
+  "Ricomincia da capo" la spegne e lascia i file. La cartella vale solo per questo telefono e non si esporta.
 - Dashboard in due sezioni, "Sleeves" (aperta di default) e "Da completare". Da lì i giochi si completano uno dopo l'altro (`Edit.queue`).
 - Giochi, Collezione e scelta BGG sono elenchi lunghi: usa `LongPage`, che disegna solo ciò che si vede.
 - Esporta e importa: solo CSV ed Excel, il JSON è stato tolto. Si sceglie se includere

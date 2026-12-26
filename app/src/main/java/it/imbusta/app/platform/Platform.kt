@@ -2,7 +2,9 @@ package it.imbusta.app.platform
 
 import android.animation.ValueAnimator
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
@@ -17,7 +19,10 @@ import it.imbusta.app.BuildConfig
 import it.imbusta.app.ImbustaApplication
 import it.imbusta.app.LowStockNotifier
 import it.imbusta.app.R
+import it.imbusta.app.data.FileKind
 import it.imbusta.app.data.FormatStatus
+import it.imbusta.app.data.copyFile
+import it.imbusta.app.data.oldCopies
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import java.io.ByteArrayOutputStream
@@ -55,6 +60,9 @@ fun localZone(): Zone = ZoneId.systemDefault()
 fun today(): String = LocalDate.now().toString()
 /** 4 dic */
 fun shortDate(time: Long): String = SimpleDateFormat("d MMM", Locale.ITALIAN).format(Date(time))
+/** "oggi alle 21:14", "4 dic alle 21:14" */
+fun dayAndTime(time: Long): String =
+    (if (stampOf(time, localZone()).take(10) == today()) "oggi" else shortDate(time)) + " alle " + stampOf(time, localZone()).substring(11, 16)
 /** 4 dic 2026 */
 fun longDate(time: Long): String = SimpleDateFormat("d MMM yyyy", Locale.ITALIAN).format(Date(time))
 
@@ -127,6 +135,33 @@ abstract class PlatformModel(app: App) : AndroidViewModel(app) {
         false
     } catch (_: IllegalArgumentException) { // la cartella non c'è più
         false
+    }
+
+    /** Scrive la copia di oggi nella cartella e toglie le più vecchie. false se la cartella non c'è più o non si può scrivere. */
+    protected suspend fun saveCopy(folder: String, bytes: ByteArray): Boolean = try {
+        val resolver = getApplication<Application>().contentResolver
+        val tree = Uri.parse(folder)
+        val root = DocumentsContract.getTreeDocumentId(tree)
+        val files = HashMap<String, Uri>()
+        resolver.query(
+            DocumentsContract.buildChildDocumentsUriUsingTree(tree, root),
+            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null,
+        )?.use { while (it.moveToNext()) files[it.getString(1) ?: continue] = DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0)) } ?: throw IOException()
+        val name = copyFile(today())
+        val file = files[name] ?: DocumentsContract.createDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, root), FileKind.EXCEL.mime, name) ?: throw IOException()
+        (resolver.openOutputStream(file, "wt") ?: throw IOException()).use { it.write(bytes) }
+        // La copia nuova c'è: se una vecchia non si riesce a togliere, pazienza.
+        oldCopies((files.keys + name).toList()).forEach { old -> files[old]?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } } }
+        true
+    } catch (_: Exception) { // ogni gestore di file ha i suoi errori
+        false
+    }
+
+    /** Non si scriverà più in quella cartella: si rende il permesso ad Android. */
+    protected fun leaveFolder(folder: String) {
+        runCatching {
+            getApplication<Application>().contentResolver.releasePersistableUriPermission(Uri.parse(folder), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
     }
 
     /** null se il file supera [limit]. */

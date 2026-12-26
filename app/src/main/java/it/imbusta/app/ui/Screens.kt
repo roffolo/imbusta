@@ -57,6 +57,7 @@ import it.imbusta.app.*
 import it.imbusta.app.data.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import it.imbusta.app.platform.WEB
 import it.imbusta.app.platform.shortDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -194,7 +195,7 @@ internal fun Sheet(title: String, close: () -> Unit, content: @Composable Column
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Dashboard(m: AppModel, openSurvey: () -> Unit) {
+fun Dashboard(m: AppModel, openSurvey: () -> Unit, export: () -> Unit, chooseFolder: () -> Unit) {
     val all = m.data.status()
     val low = m.data.lowStock(all)
     val used = if (m.data.lowOrder == LowSort.USED) m.data.usedSleeves() else null
@@ -227,7 +228,8 @@ fun Dashboard(m: AppModel, openSurvey: () -> Unit) {
             }
         }
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!fresh && m.data.asksSurvey) SurveyNotice(m, openSurvey)
+            // Un avviso alla volta, prima quelli sui dati.
+            if (!fresh && !CopyNotice(m, export, chooseFolder) && m.data.asksSurvey) SurveyNotice(m, openSurvey)
             if (fresh) Card(padding = PaddingValues(16.dp)) {
                 T("Quante sleeves hai in casa?", size = 20, weight = 700, width = 90)
                 T("Scrivile una volta sola: da lì in poi il conto lo tiene Imbusta.", Modifier.padding(top = 4.dp, bottom = 14.dp), color = C.muted)
@@ -967,7 +969,7 @@ private fun GameRow(m: AppModel, g: GameStatus) {
             if (done) m.swipe(game, used = x > 0)
         }
     }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (right) C.felt else C.missing).onSizeChanged { width = it.width }
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (x == 0f) Color.White else if (right) C.felt else C.missing).onSizeChanged { width = it.width }
         // Sulla cornice, che sta ferma: sulla scheda che si sposta le distanze sarebbero sbagliate.
         .swipeable(m.data.swipe && !leaving, { settling?.cancel() }, { d ->
             val before = farEnough()
@@ -1481,7 +1483,7 @@ internal fun RowScope.Tile(label: String, note: String, noteColor: Color, on: Bo
 }
 
 @Composable
-fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotify: (Boolean) -> Unit, openKofi: () -> Unit, openSurvey: () -> Unit, askStartOver: () -> Unit) = Page(gap = 18) {
+fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotify: (Boolean) -> Unit, openKofi: () -> Unit, openSurvey: () -> Unit, chooseFolder: () -> Unit, askStartOver: () -> Unit) = Page(gap = 18) {
     Title("Impostazioni")
     T("Un formato va in dashboard quando le sleeves libere scendono sotto la sua soglia.", size = 15, color = C.muted)
     LimitCard(m)
@@ -1544,6 +1546,8 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
             Transfer(Icons.EXPORT, "Esporta i dati", if (last == null) "Per una copia o per cambiare cellulare" else "Ultima esportazione: ${day(last)}", onClick = askExport)
         }
     }
+    if (!WEB) CopyOption(m, chooseFolder)
+    if (m.data.copyFolder == null) RemindCard(m)
     SurveyBanner(openSurvey)
     SupportBanner(openKofi)
     Card { Transfer(Icons.RESTORE, "Ricomincia da capo", "Cancella tutti i dati e rifà il primo avvio", danger = true, onClick = askStartOver) }
@@ -1687,7 +1691,7 @@ fun Limits(m: AppModel) = Page(gap = 18, top = 16) {
 
 /** Una spunta con la sua spiegazione e, se serve, un [example] che mostra l'effetto. */
 @Composable
-private fun Option(title: String, note: String, on: Boolean, change: (Boolean) -> Unit, example: (@Composable () -> Unit)? = null) = Column(
+internal fun Option(title: String, note: String, on: Boolean, change: (Boolean) -> Unit, example: (@Composable () -> Unit)? = null) = Column(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
         .toggleable(on, role = Role.Checkbox, onValueChange = change).padding(16.dp, 14.dp),
     Arrangement.spacedBy(14.dp),

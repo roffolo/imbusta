@@ -29,6 +29,7 @@ data class Options(
     val notify: Boolean? = null,
     val costs: Boolean? = null,
     val swipe: Boolean? = null,
+    val remind: Reminder? = null,
     val greyUnused: Boolean? = null,
     val customPrices: Boolean? = null,
     val basePrice: Int? = null,
@@ -44,6 +45,7 @@ data class Options(
             notify = notify ?: data.notify,
             costs = costs ?: data.costs,
             swipe = swipe ?: data.swipe,
+            remind = remind ?: data.remind,
             greyUnused = greyUnused ?: data.greyUnused,
             customPrices = customPrices ?: data.customPrices,
             // Un'esportazione dice sempre quale dei due vale: senza il generale vuol dire che non era scritto.
@@ -183,6 +185,7 @@ object Transfer {
     private const val OPTION_STOCK = "Tieni sempre una scorta"
     private const val OPTION_NOTIFY = "Avvisami sul telefono"
     private const val OPTION_SWIPE = "Swipe sui giochi"
+    private const val OPTION_REMIND = "Ricordami di esportare"
     private const val OPTION_COSTS = "Calcola il costo dei giochi"
 
     private const val OPTION_PRICE = "Prezzo dei pack"
@@ -258,6 +261,7 @@ object Transfer {
             listOf(OPTION_STOCK, null, yes(data.buyAtZero)),
             listOf(OPTION_NOTIFY, null, yes(data.notify)),
             listOf(OPTION_SWIPE, null, yes(data.swipe)),
+            listOf(OPTION_REMIND, null, data.remind.label),
             listOf(OPTION_COSTS, null, yes(data.costs)),
             listOf(OPTION_PRICE, null, if (data.customPrices) PRICE_CUSTOM else PRICE_BASE),
         ) + listOfNotNull(data.basePrice?.let { listOf(OPTION_BASE_PRICE, null, decimals(it)) }) + listOf(
@@ -315,6 +319,7 @@ object Transfer {
                 key == OPTION_STOCK.lowercase() -> read.copy(buyAtZero = yes())
                 key == OPTION_NOTIFY.lowercase() -> read.copy(notify = yes())
                 key == OPTION_SWIPE.lowercase() -> read.copy(swipe = yes())
+                key == OPTION_REMIND.lowercase() -> read.copy(remind = Reminder.entries.firstOrNull { it.label.equals(text, ignoreCase = true) } ?: wrong())
                 key == OPTION_COSTS.lowercase() -> read.copy(costs = yes())
                 key == OPTION_PRICE.lowercase() -> read.copy(customPrices = when (text.lowercase()) {
                     PRICE_CUSTOM.lowercase() -> true

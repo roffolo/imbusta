@@ -10,6 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
@@ -233,15 +235,18 @@ class AppModel(app: App) : PlatformModel(app) {
     }
 
     override fun onCleared() {
+        cleared = true
         saves.close()
     }
 
-    private fun update(changed: AppData, notify: Boolean = true) {
+    /** [saved] = viene da un file che chi usa l'app ha già: non c'è niente da ricordargli di esportare. */
+    private fun update(changed: AppData, notify: Boolean = true, saved: Boolean = false) {
         val before = data
         // Creando, modificando o importando un formato l'ordine può cambiare: si rimette a posto qui, per tutte le schermate.
         val next = changed.copy(formats = changed.formats.bySize()).markOwned()
             // Dove si scrivono i prezzi si salva a ogni cifra: la collezione aspetta che si esca, con il prezzo intero.
             .let { if (screen.typesPrices) it else it.completeCollection() }
+            .trackChanges(before, now()).let { if (saved) it.copy(touched = null) else it }
         data = next
         store.latest = next
         store.erased = false
@@ -784,6 +789,7 @@ class AppModel(app: App) : PlatformModel(app) {
     fun setBasePrice(value: Int?) = update(data.copy(basePrice = value), notify = false)
     fun setCustomPrices(on: Boolean) = update(data.copy(customPrices = on), notify = false)
     fun setBuyAtZero(on: Boolean) = update(data.copy(buyAtZero = on), notify = false)
+    fun setRemind(next: Reminder) = update(data.copy(remind = next, postponed = null), notify = false)
     fun setSwipe(on: Boolean) = update(data.copy(swipe = on), notify = false)
     fun setGreyUnused(on: Boolean) = update(data.copy(greyUnused = on), notify = false)
     fun sortLow(next: LowSort) = update(data.sortLow(next), notify = false)
@@ -794,9 +800,54 @@ class AppModel(app: App) : PlatformModel(app) {
     }
     fun setNotify(on: Boolean) = update(data.copy(notify = on), notify = false)
 
+    // --- ricordare di esportare e copie automatiche ---
+
+    private var cleared = false
+    /** Fuori da viewModelScope: la copia parte mentre si esce dall'app. */
+    private val copying = CoroutineScope(SupervisorJob() + disk)
+    private val oneCopy = Mutex()
+
+    fun exportLater() {
+        update(data.postponeCopy(now()), notify = false)
+        say("Te lo ricordo tra una settimana")
+    }
+
+    /** Si è scelta la cartella: la prima copia si fa subito, così si vede se funziona. */
+    fun startCopies(folder: String, place: String) {
+        data.copyFolder?.takeIf { it != folder }?.let(::leaveFolder)
+        update(data.copy(copyFolder = folder, copyPlace = place, lastCopy = null, copyFailed = false, toCopy = true), notify = false)
+        copy(tell = true)
+    }
+
+    fun stopCopies() {
+        data.copyFolder?.let(::leaveFolder)
+        update(data.copy(copyFolder = null, copyPlace = "", lastCopy = null, copyFailed = false), notify = false)
+        say("Copia automatica spenta")
+    }
+
+    /** Si esce dall'app: se è cambiato qualcosa si salva una copia. */
+    fun copyOnLeave() {
+        if (data.copyFolder != null && data.toCopy) copy(tell = false)
+    }
+
+    private fun copy(tell: Boolean) {
+        val snapshot = data
+        val folder = snapshot.copyFolder ?: return
+        copying.launch {
+            val done = oneCopy.withLock { saveCopy(folder, Transfer.encode(snapshot, FileKind.EXCEL).values.single()) }
+            withContext(Dispatchers.Main) {
+                // Intanto si può aver cambiato cartella, spento le copie o ricominciato da capo.
+                if (cleared || data.copyFolder != folder) return@withContext
+                update(if (done) data.copy(lastCopy = now(), copyFailed = false, toCopy = !data.sameContent(snapshot)) else data.copy(copyFailed = true), notify = false)
+                if (tell) say(if (done) "Copia salvata" else "Non riesco a scrivere in questa cartella")
+            }
+        }
+    }
+
     /** Cancella tutto e torna al primo avvio, come appena installata. Non si può annullare. */
     fun startOver() {
         round++
+        data.copyFolder?.let(::leaveFolder)
         data = AppData(greyUnused = true, customPrices = false)
         store.latest = null
         store.erased = true
@@ -834,7 +885,7 @@ class AppModel(app: App) : PlatformModel(app) {
                 val files = Transfer.encode(snapshot, kind, parts).map { (part, bytes) -> part.fileName(kind) to bytes }
                 if (saveFiles(files, kind.mime, create)) files.size else 0
             }
-            if (files > 0 && Part.DATA in parts && round == started) update(data.copy(lastExport = now()), notify = false)
+            if (files > 0 && Part.DATA in parts && round == started) update(data.exported(snapshot, now()), notify = false)
             say(
                 when (files) {
                     0 -> EXPORT_FAILED
@@ -918,7 +969,7 @@ class AppModel(app: App) : PlatformModel(app) {
             if (!first || knowsCosts) it else it.copy(costs = startCosts, basePrice = startPrice.takeIf { startCosts } ?: it.basePrice)
         }.let { if (!first || knowsSwipe) it else it.copy(swipe = startSwipe) }
         if (first) cancelImport()
-        if (first || next != before) update(if (ask) next.copy(notify = false) else next, notify = false)
+        if (first || next != before) update(if (ask) next.copy(notify = false) else next, notify = false, saved = incoming?.data?.games != null && count == 0)
         if (first) collectionFixes = emptyList() // i prezzi vengono dal file, non da una correzione
         bgg = null
         bggPlaces = emptyMap()
@@ -973,7 +1024,7 @@ class AppModel(app: App) : PlatformModel(app) {
         val before = data
         val next = incoming.applyTo(before)
         val ask = incoming.options?.notify == true && !mayNotify()
-        update(if (ask) next.copy(notify = false) else next, notify = false)
+        update(if (ask) next.copy(notify = false) else next, notify = false, saved = incoming.data?.games != null)
         keepCollection() // i prezzi vengono dal file, non da una correzione
         message = Message("Dati importati", undo = { _ -> before })
         return ask

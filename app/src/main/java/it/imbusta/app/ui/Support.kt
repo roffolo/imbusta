@@ -74,7 +74,7 @@ internal fun MilestoneBanner(m: AppModel, openKofi: () -> Unit) {
     }
 }
 
-private val FAINT = Color(0xFF8FB8AE)
+internal val FAINT = Color(0xFF8FB8AE)
 
 @Composable
 private fun Panel(
