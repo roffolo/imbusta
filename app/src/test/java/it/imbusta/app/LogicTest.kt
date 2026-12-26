@@ -103,6 +103,47 @@ class LogicTest {
         assertEquals(closed, Backup.decode(Backup.encode(closed)))
     }
 
+    @Test fun ricordaDiEsportare() {
+        val day = 86_400_000L
+        val games = sample()
+        // Mai esportato: non nella prima giornata e non con pochi giochi.
+        val fresh = games.trackChanges(AppData(), 10 * day)
+        assertEquals(10 * day, fresh.touched)
+        assertFalse(fresh.asksCopy(10 * day + 1))
+        assertTrue(fresh.asksCopy(11 * day))
+        assertFalse(fresh.copy(games = games.games.take(2), collection = emptyList()).asksCopy(90 * day))
+        assertFalse("chi aveva già l'app aspetta una modifica", games.asksCopy(90 * day))
+
+        val saved = fresh.exported(fresh, 20 * day)
+        assertFalse("niente di nuovo", saved.asksCopy(400 * day))
+        val changed = saved.setStock(mapOf("41x63" to 3)).trackChanges(saved, 21 * day)
+        assertFalse(changed.asksCopy(49 * day))
+        assertTrue(changed.asksCopy(50 * day))
+        assertEquals("conta la prima modifica", 21 * day, changed.setStock(mapOf("41x63" to 4)).trackChanges(changed, 30 * day).touched)
+        assertFalse(changed.copy(remind = Reminder.QUARTER).asksCopy(109 * day))
+        assertTrue(changed.copy(remind = Reminder.QUARTER).asksCopy(110 * day))
+        assertFalse(changed.copy(remind = Reminder.NEVER).asksCopy(400 * day))
+        assertFalse("con la copia automatica non serve", changed.copy(copyFolder = "x").asksCopy(400 * day))
+
+        val later = changed.postponeCopy(50 * day)
+        assertFalse(later.asksCopy(56 * day))
+        assertTrue(later.asksCopy(57 * day))
+        assertTrue("orologio tornato indietro", changed.postponeCopy(900 * day).asksCopy(60 * day))
+        // Una modifica fatta mentre si salvava non è nel file.
+        assertEquals(60 * day, changed.exported(saved, 60 * day).touched)
+
+        val shown = saved.copy(surveyed = true, lowSort = LowSort.USED, thanked = 10)
+        assertNull("chiudere un avviso non è una modifica", shown.trackChanges(saved, 30 * day).touched)
+        assertEquals(later, Backup.decode(Backup.encode(later)))
+    }
+
+    @Test fun copieDiTroppo() {
+        val mine = listOf("imbusta-copia-2026-12-01.xlsx", "imbusta-2026-01-01.csv", "foto.jpg", "imbusta-copia-a-mano.xlsx", "x imbusta-copia-2020-01-01.xlsx")
+        assertEquals(emptyList<String>(), oldCopies(mine))
+        val many = (2..9).map { copyFile("2026-12-0$it") }
+        assertEquals("restano dal 5 al 9", listOf("04", "03", "02", "01").map { copyFile("2026-12-$it") }, oldCopies(mine + many))
+    }
+
     @Test fun leSleevesSenzaMarcaPassanoAUnaMarcaCheCEGia() {
         // 63,5 × 88: 420 senza marca e 269 riservate, più 50 Mayday.
         val before = sample().addBrand("63_5x88", Brand("b", "Mayday", 50, price = 400)).setPrice("63_5x88", null, 350)

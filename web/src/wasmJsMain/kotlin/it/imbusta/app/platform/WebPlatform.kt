@@ -61,6 +61,8 @@ private fun jsTime(y: Int, m: Int, d: Int, h: Int, min: Int, s: Int): Double =
 fun stampOf(time: Long, zone: Zone): String = jsStamp(time.toDouble())
 fun today(): String = stampOf(now(), Zone).take(10)
 fun shortDate(time: Long): String = jsDate(time.toDouble(), false)
+fun dayAndTime(time: Long): String =
+    (if (stampOf(time, Zone).take(10) == today()) "oggi" else shortDate(time)) + " alle " + stampOf(time, Zone).substring(11, 16)
 fun longDate(time: Long): String = jsDate(time.toDouble(), true)
 
 /** I giorni di Excel, contati dal 30 dicembre 1899. */
@@ -140,6 +142,10 @@ abstract class PlatformModel(app: App) {
     protected fun clearNotices() {}
 
     protected suspend fun saveFiles(files: List<Pair<String, ByteArray>>, mime: String, create: (String) -> FileRef?): Boolean = giveFiles(files, mime)
+
+    // Un browser non può scrivere da solo in una cartella: le copie automatiche sono solo su Android.
+    protected suspend fun saveCopy(folder: String, bytes: ByteArray): Boolean = false
+    protected fun leaveFolder(folder: String) {}
 
     protected suspend fun readFile(file: FileRef, limit: Int): ByteArray? = file.bytes.takeIf { it.size <= limit }
 }

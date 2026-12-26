@@ -48,6 +48,8 @@ class SystemActions(
     val notify: (Boolean) -> Unit,
     /** Chiede il permesso per gli avvisi accesi da un'importazione. */
     val notifyAfterImport: () -> Unit,
+    /** Sceglie la cartella delle copie automatiche. */
+    val chooseFolder: () -> Unit = {},
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -72,7 +74,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                         is Screen.StartSwipe -> StartSwipe(m, actions)
                         is Screen.BggChoice -> BggChoose(m, screen.first, actions)
                         Screen.Counts -> Counts(m)
-                        Screen.Dashboard -> Dashboard(m, actions.openSurvey)
+                        Screen.Dashboard -> Dashboard(m, actions.openSurvey, { exporting = true }, actions.chooseFolder)
                         Screen.Stock -> Stock(m)
                         is Screen.Format -> FormatDetail(m, screen.id)
                         Screen.Games -> Games(m)
@@ -83,7 +85,7 @@ fun ImbustaApp(m: AppModel, actions: SystemActions) {
                         Screen.Prices -> Prices(m)
                         Screen.Collection -> Collection(m, actions.openKofi)
                         is Screen.Sleeved -> EditSleeved(m)
-                        Screen.Settings -> Settings(m, { exporting = true }, actions.import, actions.notify, actions.openKofi, actions.openSurvey) {
+                        Screen.Settings -> Settings(m, { exporting = true }, actions.import, actions.notify, actions.openKofi, actions.openSurvey, actions.chooseFolder) {
                             m.message?.let(m::dismiss)
                             startingOver = true
                         }

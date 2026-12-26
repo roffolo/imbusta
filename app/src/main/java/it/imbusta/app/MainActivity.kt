@@ -35,6 +35,14 @@ class MainActivity : ComponentActivity() {
     private val folder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) model.export(FileKind.CSV, both) { name -> createIn(tree, name, FileKind.CSV.mime) }
     }
+    private val copyFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) try {
+            contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            model.startCopies(tree.toString(), placeOf(tree))
+        } catch (_: SecurityException) { // un gestore di file che non dà permessi duraturi
+            model.say("Questa cartella non va bene: scegline un'altra")
+        }
+    }
     private val importer = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         model.readImport(uris.map { it to nameOf(it) })
     }
@@ -71,6 +79,7 @@ class MainActivity : ComponentActivity() {
             openKofi = { browse("https://ko-fi.com/roffolo") },
             openSurvey = { model.closeSurvey(); browse("https://tally.so/r/OQ0Vr8") },
             notify = ::setNotify,
+            chooseFolder = { launchPicker { copyFolder.launch(DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")) } },
             notifyAfterImport = {
                 if (Build.VERSION.SDK_INT >= 33) importPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else model.importedWithoutNotify()
             },
@@ -94,7 +103,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        if (!isChangingConfigurations) model.keepSession()
+        if (!isChangingConfigurations) {
+            model.keepSession()
+            model.copyOnLeave()
+        }
         super.onStop()
     }
 
@@ -125,11 +137,20 @@ class MainActivity : ComponentActivity() {
     private fun createIn(tree: Uri, name: String, mime: String): Uri? =
         DocumentsContract.createDocument(contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)), mime, name)
 
-    private fun nameOf(uri: Uri): String = runCatching {
+    /** "Documents/Imbusta": per le cartelle del telefono il percorso è nel codice, per le altre si chiede il nome. */
+    private fun placeOf(tree: Uri): String {
+        val id = DocumentsContract.getTreeDocumentId(tree)
+        val path = if (tree.authority == "com.android.externalstorage.documents") id.substringAfter(':') else ""
+        return path.ifEmpty { displayName(DocumentsContract.buildDocumentUriUsingTree(tree, id)) ?: "Cartella scelta" }
+    }
+
+    private fun nameOf(uri: Uri): String = displayName(uri) ?: "File scelto"
+
+    private fun displayName(uri: Uri): String? = runCatching {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
         }
-    }.getOrNull() ?: "File scelto"
+    }.getOrNull()
 
     private companion object {
         val both = Part.entries.toSet()

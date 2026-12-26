@@ -412,13 +412,7 @@ class AppTest : ScreenTest() {
 
         // Una cartella vera di Android, scelta come farebbe la schermata di sistema.
         val dir = File(app.cacheDir, "cartella").apply { deleteRecursively(); mkdirs() }
-        FolderProvider.dir = dir
-        org.robolectric.Robolectric.buildContentProvider(FolderProvider::class.java).create(
-            android.content.pm.ProviderInfo().apply {
-                authority = FolderProvider.AUTHORITY; exported = true; grantUriPermissions = true
-                readPermission = android.Manifest.permission.MANAGE_DOCUMENTS; writePermission = readPermission
-            },
-        )
+        FolderProvider.offer(dir)
         tap("Esporta i dati"); tap("Salva 2 file")
         scenario!!.onActivity {
             val shadow = org.robolectric.Shadows.shadowOf(it)
@@ -938,10 +932,24 @@ class FolderProvider : android.provider.DocumentsProvider() {
         android.os.ParcelFileDescriptor.open(File(dir, id), android.os.ParcelFileDescriptor.parseMode(mode))
     override fun queryRoots(p: Array<out String>?) = android.database.MatrixCursor(p ?: emptyArray())
     override fun queryDocument(id: String, p: Array<out String>?) = android.database.MatrixCursor(p ?: emptyArray())
-    override fun queryChildDocuments(id: String, p: Array<out String>?, sort: String?) = android.database.MatrixCursor(p ?: emptyArray())
+    override fun queryChildDocuments(id: String, p: Array<out String>?, sort: String?) = android.database.MatrixCursor(p!!).apply {
+        // La cartella può essere stata cancellata.
+        (dir.listFiles() ?: throw java.io.FileNotFoundException()).forEach { f -> addRow(p.map { f.name }) }
+    }
+    override fun deleteDocument(id: String) { check(File(dir, id).delete()) }
 
     companion object {
         const val AUTHORITY = "it.imbusta.prova"
         lateinit var dir: File
+
+        fun offer(folder: File) {
+            dir = folder
+            org.robolectric.Robolectric.buildContentProvider(FolderProvider::class.java).create(
+                android.content.pm.ProviderInfo().apply {
+                    authority = FolderProvider.AUTHORITY; exported = true; grantUriPermissions = true
+                    readPermission = android.Manifest.permission.MANAGE_DOCUMENTS; writePermission = readPermission
+                },
+            )
+        }
     }
 }

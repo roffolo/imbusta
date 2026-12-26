@@ -254,7 +254,7 @@ class TransferTest {
         assertFalse("oglia" in dataCsv(data))
         assertEquals(
             "\uFEFFOpzione;Formato;Valore\r\nSoglia;;Personalizzata\r\nSoglia generale;;120\r\nSoglia per formato;70 x 120;50\r\n" +
-                "Tieni sempre una scorta;;No\r\nAvvisami sul telefono;;Sì\r\nSwipe sui giochi;;No\r\nCalcola il costo dei giochi;;No\r\nPrezzo dei pack;;Personalizzato\r\nFormati mai usati;;Rossi\r\n", files.getValue(Part.OPTIONS).decodeToString(),
+                "Tieni sempre una scorta;;No\r\nAvvisami sul telefono;;Sì\r\nSwipe sui giochi;;No\r\nRicordami di esportare;;Ogni mese\r\nCalcola il costo dei giochi;;No\r\nPrezzo dei pack;;Personalizzato\r\nFormati mai usati;;Rossi\r\n", files.getValue(Part.OPTIONS).decodeToString(),
         )
         val mine = AppData().setThreshold("41x63", 7).setStock(mapOf("41x63" to 9))
         // Solo le opzioni: il magazzino non si tocca.
