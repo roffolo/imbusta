@@ -125,7 +125,9 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - In `data/`, `ui/` e `AppModel.kt` niente `java.*`, `android.*` o altro che esista solo sul telefono. Quello che serve dal sistema sta in `platform/Platform.kt` e `platform/Archive.kt`; ogni nome lì ha un gemello in `web/src/wasmJsMain/kotlin/.../platform/`. Anche `Store` ha un gemello (`WebStore.kt`, memoria del browser).
 - Solo web: `web/Install.kt` (come metterla sull'iPhone), `telefono.js` (file, Condividi, tastiera), `sw.js` (uso senza rete). Senza avvisi: con l'app chiusa servirebbe un server. Niente copia automatica: un browser non scrive da solo in una cartella, resta l'avviso di esportare.
 - Compilare: `cd web && ../gradlew wasmJsBrowserDistribution`, risultato in `web/build/dist/wasmJs/productionExecutable` (per prove veloci `wasmJsBrowserDevelopmentExecutableDistribution`, che però non funziona senza rete). Dopo un cambio al codice comune compila sia Android sia web.
-- Serve iOS 18.2 o successivo. Limiti noti: dopo aver chiuso un foglio VoiceOver continua a leggere quello; i nomi in cirillico, giapponese o con emoji si vedono come quadratini, perché Archivo non li ha.
+- Serve iOS 18.2 o successivo. La web app usa Compose 1.13.0 e Kotlin 2.4.20, più nuovi di quelli dell'app Android: con Compose 1.10-1.12 VoiceOver, chiuso un foglio, continuava a leggere quello.
+- Le scritture che Archivo non ha (giapponese, cinese, coreano, cirillico, emoji) le scarica Compose da `caratteri/`, solo quando servono; `sw.js` poi le tiene per l'uso senza rete. La cartella (24 MB, Noto, licenza in `licenses/Noto-OFL.txt`) la prepara la compilazione da fonts.gstatic.com e non sta nel repository. Il telefono non contatta Google. Cambiando versione di Compose va cambiata anche in `composeSources`.
+- Manca una prova su un iPhone vero, anche con VoiceOver.
 - Le icone si rifanno con `node web/icone.cjs`.
 
 ## Scelte di design già approvate

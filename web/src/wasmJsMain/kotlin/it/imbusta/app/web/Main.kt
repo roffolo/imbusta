@@ -33,7 +33,8 @@ fun main() {
         onVisible { if (it) m.forgetSession() else m.keepSession() }
         Keyboard.follow()
         Install.start(empty = m.screen == Screen.Setup)
-        ComposeViewport(document.getElementById("imbusta")!!) {
+        // Le scritture che Archivo non ha (giapponese, cirillico, emoji) si scaricano da qui solo quando servono.
+        ComposeViewport(document.getElementById("imbusta")!!, { fontFallbackUrl = "caratteri/" }) {
             if (Install.page == null) ImbustaApp(m, actions) else InstallPages(m)
         }
         document.getElementById("attesa")?.remove()
