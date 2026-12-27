@@ -446,7 +446,7 @@ private fun FilterChip(text: String, on: Boolean, onClick: () -> Unit, mark: @Co
 }
 
 private enum class Mode(val label: String, val quantity: String) {
-    LOAD("Carica", "Pack comprati"), TAKE("Scala", "Sleeves usate"), SET("Correggi", "Sleeves contate in casa")
+    LOAD("Aggiungi", "Pack comprati"), TAKE("Togli", "Sleeves usate"), SET("Correggi", "Sleeves contate in casa")
 }
 
 @Composable
@@ -560,10 +560,10 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
             val label = when (mode) {
                 Mode.LOAD -> when {
                     n == 0 -> if (single) "Scrivi quante sleeves" else "Scrivi quanti pack"
-                    single -> (if (n == 1) "Carica 1 sleeve" else "Carica ${n.it()} sleeves") + of
-                    else -> "Carica $n pack, ${(n * lot.pack).it()} ${if (n * lot.pack == 1) "sleeve" else "sleeves"}$of"
+                    single -> (if (n == 1) "Aggiungi 1 sleeve" else "Aggiungi ${n.it()} sleeves") + of
+                    else -> "Aggiungi $n pack, ${(n * lot.pack).it()} ${if (n * lot.pack == 1) "sleeve" else "sleeves"}$of"
                 }
-                Mode.TAKE -> (if (n == 1) "Scala 1 sleeve" else if (n == 0) "Scala sleeves" else "Scala ${n.it()} sleeves") + of
+                Mode.TAKE -> (if (n == 1) "Togli 1 sleeve" else if (n == 0) "Togli sleeves" else "Togli ${n.it()} sleeves") + of
                 Mode.SET -> if (lot.brand == null) "Imposta a ${n.it()} sleeves" else "Imposta$of a ${n.it()} sleeves"
             }
             if (mode != Mode.SET && n > 0) {
@@ -817,8 +817,8 @@ private fun GamesTop(m: AppModel, all: List<GameStatus>, shown: List<GameStatus>
         }
         if (!m.data.swipe) T("Tocca un gioco per modificarlo, segnarlo imbustato o eliminarlo.", size = 15, color = C.muted)
         else FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
-            SwipeHint("Elimina", "non le scala", Icons.TRASH, C.missing, left = true)
-            SwipeHint("Imbustato", "scala le sleeves", Icons.SLEEVE, C.felt, left = false)
+            SwipeHint("Elimina", "le sleeves restano", Icons.TRASH, C.missing, left = true)
+            SwipeHint("Imbustato", "toglie le sleeves", Icons.SLEEVE, C.felt, left = false)
         }
         if (shown.isEmpty()) T(if (active > 0) "Nessun gioco trovato. Togli un filtro o cancella la ricerca." else "Nessun gioco trovato. Controlla il nome o cancella la ricerca.")
     }
@@ -1047,11 +1047,11 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
                     val bare = d.needs.isEmpty()
                     val count = if (d.total == 1) "1 sleeve" else "${d.total.it()} sleeves"
                     ActionButton(
-                        Icons.SLEEVE, "Imbustato", if (bare) "va in collezione" else "scala $count",
-                        if (bare) "Imbustato: metti in collezione" else "Imbustato: scala $count", C.felt, modifier,
+                        Icons.SLEEVE, "Imbustato", if (bare) "va in collezione" else "toglie $count",
+                        if (bare) "Imbustato: metti in collezione" else "Imbustato: togli $count", C.felt, modifier,
                     ) { m.useDraft() }
                 }
-                val remove = @Composable { modifier: Modifier -> ActionButton(Icons.TRASH, "Elimina", "non le scala", "Elimina il gioco", C.missing, modifier) { m.swipe(saved, used = false) } }
+                val remove = @Composable { modifier: Modifier -> ActionButton(Icons.TRASH, "Elimina", "le sleeves restano", "Elimina il gioco", C.missing, modifier) { m.swipe(saved, used = false) } }
                 // Con lo schermo stretto o il testo grande uno sotto l'altro.
                 if (maxWidth / LocalDensity.current.fontScale >= 300.dp) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
                     used(Modifier.weight(1f).fillMaxHeight())
@@ -1159,7 +1159,7 @@ fun EditGame(m: AppModel, simulate: Boolean = false, queue: List<String> = empty
     if (owned) Btn("Aggiungi alla collezione", { m.saveDraft() }, Modifier.fillMaxWidth().padding(20.dp, 10.dp))
     else if (simulate) Btn("Crea un gioco con queste sleeves", m::simulationToGame, Modifier.fillMaxWidth().padding(20.dp, 10.dp))
     else Row(Modifier.padding(20.dp, 10.dp), Arrangement.spacedBy(8.dp)) {
-        if (saved == null) Btn("Scala subito", { m.useDraft() }, Modifier.weight(1f), background = Color.White, color = C.felt, outline = C.felt)
+        if (saved == null) Btn("Imbusta subito", { m.useDraft() }, Modifier.weight(1f), background = Color.White, color = C.felt, outline = C.felt)
         val total = d.total
         val skipping = queue.isNotEmpty() && total == 0
         val label = when {
@@ -1233,7 +1233,7 @@ internal fun ChoiceRow(on: Boolean, pick: () -> Unit, content: @Composable RowSc
     }
 }
 
-/** Una delle due scelte affiancate in "Carica". */
+/** Una delle due scelte affiancate in "Aggiungi". */
 @Composable
 private fun RowScope.UnitChoice(text: String, on: Boolean, pick: () -> Unit) = Row(
     Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
@@ -1514,8 +1514,8 @@ fun Settings(m: AppModel, askExport: () -> Unit, askImport: () -> Unit, setNotif
     Option("Swipe sui giochi", "Trascina un gioco di lato per segnarlo imbustato o eliminarlo.", m.data.swipe, m::setSwipe) {
         Column(Modifier.fillMaxWidth().background(C.ground, RoundedCornerShape(10.dp)).padding(12.dp), Arrangement.spacedBy(10.dp)) {
             if (m.data.swipe) {
-                SwipeHint("Imbustato", "scala le sleeves", Icons.SLEEVE, C.felt, left = false)
-                SwipeHint("Elimina", "non le scala", Icons.TRASH, C.missing, left = true)
+                SwipeHint("Imbustato", "toglie le sleeves", Icons.SLEEVE, C.felt, left = false)
+                SwipeHint("Elimina", "le sleeves restano", Icons.TRASH, C.missing, left = true)
             } else Column {
                 T("Tocca un gioco per aprirlo", size = 16, weight = 700)
                 T("Trovi lì Imbustato ed Elimina. Le schede non si spostano.", size = 15, color = C.muted)

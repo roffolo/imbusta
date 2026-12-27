@@ -21,9 +21,9 @@ Funziona senza rete e senza account.
   quella riservata. La carta diventa arancione sotto soglia e rossa a zero o in negativo, con il
   numero di pack da comprare.
 - **Magazzino:** ricerca e filtri (libere, riservate, da comprare) che si possono combinare. Dalla
-  scheda di un formato si caricano pack, si scalano sleeves anche senza un gioco e si corregge lo stock.
+  scheda di un formato si aggiungono pack, si tolgono sleeves anche senza un gioco e si corregge lo stock.
 - **Giochi:** l'elenco dei giochi da imbustare, con ricerca, ordinamento e filtro per formato.
-  - Scorri a destra, **Imbustato**: toglie il gioco e scala le sleeves.
+  - Scorri a destra, **Imbustato**: il gioco esce dall'elenco e le sue sleeves dal magazzino.
   - Scorri a sinistra, **Elimina**: toglie il gioco e libera le sleeves senza scalarle.
   - Nell'APK 1.4 le due direzioni sono ancora invertite.
   - Gli ultimi 5 swipe si possono annullare.
@@ -33,7 +33,7 @@ Funziona senza rete e senza account.
 - **Legenda** (dalla prossima versione): la "i" in dashboard e magazzino spiega colori e bordi.
 - **Formati** (dalla prossima versione): crei quelli che ti mancano, anche mentre aggiungi un gioco, e puoi
   modificare o eliminare quelli di base. Da Impostazioni li ripristini.
-- **Pack e sleeves singole** (dalla prossima versione): scegli quante sleeves ha un pack di ogni formato, e carica
+- **Pack e sleeves singole** (dalla prossima versione): scegli quante sleeves ha un pack di ogni formato, e aggiungi
   anche sleeves sfuse.
 - **Soglia generale o personalizzata** (dalla prossima versione): una per tutti, oppure una per formato.
 - **Costo dei giochi** (dalla prossima versione, da accendere in Impostazioni): scrivi quanto paghi un pack e ogni

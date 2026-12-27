@@ -176,7 +176,7 @@ class CostScreenTest : ScreenTest() {
         change("63,5 × 88, Gamegenic")
         field("Quanto lo paghi?").performTextReplacement("5,50")
         tap("Usa questo prezzo")
-        icon("Imbustato: scala 233 sleeves")
+        icon("Imbustato: togli 233 sleeves")
         saved { d -> d.collection.singleOrNull()?.cost?.total == 2563 && d.formats.first { it.id == "63_5x88" }.brands[1].price == 499 }
         ui.onAllNodesWithText("Annulla").onLast().performClick() // il messaggio, non "Ultimi giochi tolti"
         saved { d -> d.collection.isEmpty() && d.games.size == 4 && d.formats.first { it.id == "63_5x88" }.brands[1].price == 499 }
