@@ -388,16 +388,16 @@ class AppModel(app: App) : PlatformModel(app) {
     }
 
     fun load(id: String, packs: Int, brand: String? = null) {
-        if (packs > 0) changeStock(id, brand, data.addPacks(id, packs, brand), if (packs == 1) "Caricato 1 pack" else "Caricati $packs pack")
+        if (packs > 0) changeStock(id, brand, data.addPacks(id, packs, brand), if (packs == 1) "Aggiunto 1 pack" else "Aggiunti $packs pack")
     }
 
     /** Sleeves aggiunte una per una, non a pack. */
     fun add(id: String, count: Int, brand: String? = null) {
-        if (count > 0) changeStock(id, brand, data.addSleeves(id, count, brand), if (count == 1) "Caricata 1 sleeve" else "Caricate ${count.it()} sleeves")
+        if (count > 0) changeStock(id, brand, data.addSleeves(id, count, brand), if (count == 1) "Aggiunta 1 sleeve" else "Aggiunte ${count.it()} sleeves")
     }
 
     fun take(id: String, count: Int, brand: String? = null) {
-        if (count > 0) changeStock(id, brand, data.takeSleeves(id, count, brand), if (count == 1) "Scalata 1 sleeve" else "Scalate ${count.it()} sleeves")
+        if (count > 0) changeStock(id, brand, data.takeSleeves(id, count, brand), if (count == 1) "Tolta 1 sleeve" else "Tolte ${count.it()} sleeves")
     }
 
     fun correct(id: String, count: Int, brand: String? = null) =
@@ -761,7 +761,7 @@ class AppModel(app: App) : PlatformModel(app) {
 
     private fun usedText(game: Game, swipe: String): String {
         val cost = data.collection.firstOrNull { it.id == swipe }?.cost?.takeIf { data.costs && it.known > 0 }
-        return "${game.name} imbustato, scalate ${game.total.it()} sleeves" + if (cost == null) "" else ". Costo: ${costText(cost)}"
+        return "${game.name} imbustato, tolte ${game.total.it()} sleeves" + if (cost == null) "" else ". Costo: ${costText(cost)}"
     }
 
     fun undoSwipe(entry: SwipeEntry) {

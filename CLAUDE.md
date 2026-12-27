@@ -17,7 +17,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
   aggiunti alla collezione (1.4.11) e correggibili (1.4.12).
 - Ramo `importa-collezione`, nato da `calcolatore`: primo avvio in due passi, giochi da BoardGameGeek, giochi da completare,
   formati mai usati (1.4.11), "Ricomincia da capo" (1.4.12).
-- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25), costo fisso in fondo ai giochi e prezzo generale dei pack (1.4.26), scelta di dove vale un prezzo cambiato in un gioco e giochi della collezione da correggere o togliere (1.4.27), costi chiesti al primo avvio e accesi per chi ha già l'app (1.4.28), importazione da BGG divisa in nuovi, lasciati fuori e già in Imbusta (1.4.29), swipe meno sensibile e disattivabile (1.4.30), bottoni in Modifica gioco solo con lo swipe spento (1.4.31), marca nuova che chiede se le sleeves sono altre o quelle già in casa (1.4.32), avviso di esportare e copia automatica (1.4.33). Si continua da qui.
+- Ramo `unione`: unisce `calcolatore` e `importa-collezione` (1.4.13), correzioni (1.4.14), codici BGG (1.4.15), avviso sui doppioni e giochi già imbustati aggiunti a mano (1.4.16), guida per esportare da BGG (1.4.17, testi 1.4.18), una parte delle sleeves senza marca passa a una marca nuova (1.4.19), donazioni (1.4.20), sondaggio (1.4.21), ordine in dashboard (1.4.22), freccia per tornare al passo prima nel primo avvio (1.4.23), sleeves senza marca assegnate a una marca che c'è già (1.4.24), giochi in ordine di prezzo al posto di "Carte" (1.4.25), costo fisso in fondo ai giochi e prezzo generale dei pack (1.4.26), scelta di dove vale un prezzo cambiato in un gioco e giochi della collezione da correggere o togliere (1.4.27), costi chiesti al primo avvio e accesi per chi ha già l'app (1.4.28), importazione da BGG divisa in nuovi, lasciati fuori e già in Imbusta (1.4.29), swipe meno sensibile e disattivabile (1.4.30), bottoni in Modifica gioco solo con lo swipe spento (1.4.31), marca nuova che chiede se le sleeves sono altre o quelle già in casa (1.4.32), avviso di esportare e copia automatica (1.4.33), "Aggiungi" e "Togli" al posto di "Carica" e "Scala" (1.4.34). Si continua da qui.
 - Versione in `app/build.gradle.kts`: alza `versionCode` e `versionName` a ogni APK consegnato.
 - Finora provata solo con test simulati (Robolectric), mai verificata su un telefono da chi l'ha scritta.
 - App autonoma: niente Home Assistant, Telegram o Bring!. Sono stati esclusi di proposito.
@@ -45,7 +45,7 @@ Rispondi in italiano. Anche interfaccia, commenti e nomi dei test sono in italia
 - Avvisi importati come accesi ma senza permesso di Android: restano spenti e si chiede il permesso.
 - Ogni formato ha la misura del suo pack (`SleeveFormat.pack`, 100 se non si cambia) e ogni marca la sua
   (`Brand.pack`). Per i conti usa `packOf` o `Lot.pack`, non la costante `PACK`.
-- "Carica" aggiunge pack o sleeves singole.
+- "Aggiungi" aggiunge pack o sleeves singole, "Togli" le toglie (fino alla 1.4.33 erano "Carica" e "Scala"). Nei testi dell'app non si usa "scala": non era chiaro.
 - `stock` = sleeves in casa, può essere negativo. `libere = stock − riservate`.
 - Le riservate sono la somma di ciò che serve ai giochi in elenco.
 - La soglia si confronta con le **libere**.
@@ -127,7 +127,7 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - Bordo rosso tratteggiato quando è finita una marca ma non tutte. La carta è rossa solo se sono finite tutte.
 - La "i" in dashboard e magazzino apre la legenda. La voce sulle marche c'è solo per chi le usa.
 - Senza marche l'app resta com'era, a parte il bottone "Aggiungi una marca" nella scheda formato.
-- Nessun bottone "Carica pack" o "Scala" in dashboard: si apre il formato.
+- Nessun bottone per aggiungere o togliere sleeves in dashboard: si apre il formato.
 - I formati si vedono sempre per dimensione (`bySize()`): lato corto, poi lato lungo, poi nome. Li ordina
   `AppModel.update`, e le schermate seguono `data.formats`. Fa eccezione solo l'elenco sotto soglia
   della dashboard, che parte così ma si può riordinare; le carte in alto no.

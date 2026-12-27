@@ -224,7 +224,7 @@ fun StartSwipe(m: AppModel, actions: SystemActions) = StartPage(m, m.startSteps,
     val on = m.startSwipe
     Subtitle("Come segni i giochi imbustati?")
     Card(padding = PaddingValues(14.dp, 5.dp)) {
-        Outcome(Icons.SLEEVE, C.felt, "Imbustato", "Hai messo le sleeves: passa in Collezione e le sleeves si scalano.")
+        Outcome(Icons.SLEEVE, C.felt, "Imbustato", "Hai messo le sleeves: passa in Collezione e le sleeves escono dal magazzino.")
         Rule()
         Outcome(Icons.TRASH, C.missing, "Elimina", "Non ti serve più: le sleeves tornano libere.")
     }

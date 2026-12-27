@@ -46,7 +46,7 @@ class AppTest : ScreenTest() {
         ui.waitForIdle()
         scenario!!.onActivity { it.model.setSwipe(false) }
         tab("Giochi"); tap("Ticket to Ride Europa")
-        icon("Imbustato: scala 156 sleeves")
+        icon("Imbustato: togli 156 sleeves")
         saved { it.collection.size == 1 }
         tab("Dashboard"); tap("Più richieste"); ui.onNodeWithText("Più usate").performClick()
         saved { it.lowSort == LowSort.USED }
@@ -79,13 +79,13 @@ class AppTest : ScreenTest() {
         start(sample())
         tab("Magazzino"); tap("45 × 68")
         shot("06-formato-negativo")
-        tap("Carica 1 pack, 100 sleeves")
+        tap("Aggiungi 1 pack, 100 sleeves")
         saved { it.formats[2].stock == 330 }
         tap("Annulla")
         saved { it.formats[2].stock == 230 }
-        tap("Scala")
+        tap("Togli")
         field("Sleeves usate").performTextInput("45")
-        tap("Scala 45 sleeves")
+        tap("Togli 45 sleeves")
         saved { it.formats[2].stock == 185 }
         tap("Correggi")
         field("Sleeves contate in casa").performTextReplacement("0")
@@ -120,7 +120,7 @@ class AppTest : ScreenTest() {
         field("Nome del gioco").performTextInput("Subito")
         ui.onNodeWithContentDescription("50 × 75, 110 libere, aggiungi").performClick()
         field("Sleeves 50 × 75 necessarie").performTextInput("40")
-        tap("Scala subito")
+        tap("Imbusta subito")
         saved { it.formats[3].stock == 70 && it.games.size == 4 }
         ui.onAllNodesWithText("Annulla").onLast().performClick()
         val d = saved { it.formats[3].stock == 110 }
@@ -258,7 +258,7 @@ class AppTest : ScreenTest() {
         assertEquals(4, store.read()!!.games.size)
         ui.onNodeWithText("Wingspan").performClick()
         shot("298-modifica-bottoni")
-        ui.onNodeWithContentDescription("Imbustato: scala 212 sleeves").performClick()
+        ui.onNodeWithContentDescription("Imbustato: togli 212 sleeves").performClick()
         saved { it.games.size == 3 && it.formats[6].stock == 38 && it.collection.size == 1 }
         tab("Giochi")
         ui.onNodeWithText("Terraforming Mars").performClick()
@@ -316,7 +316,7 @@ class AppTest : ScreenTest() {
         saved { it.games.size == 3 }
         ui.onNodeWithText("Riservate per").assertExists()
         tap("Ticket to Ride Europa")
-        ui.onNodeWithContentDescription("Imbustato: scala 100 sleeves").performClick()
+        ui.onNodeWithContentDescription("Imbustato: togli 100 sleeves").performClick()
         saved { it.games.size == 2 && it.formats[2].stock == 130 }
         shot("23-dopo-elimina")
     }
@@ -381,7 +381,7 @@ class AppTest : ScreenTest() {
         saved { it.lastExport != null }
 
         // Sul "nuovo cellulare" i dati sono diversi.
-        tab("Magazzino"); tap("70 × 70"); tap("Carica 1 pack, 100 sleeves")
+        tab("Magazzino"); tap("70 × 70"); tap("Aggiungi 1 pack, 100 sleeves")
         saved { it.formats[13].stock == 200 }
         scenario!!.onActivity { it.model.readImport(listOf(Uri.fromFile(file) to "prova.xlsx")) }
         waitFor { ui.onAllNodesWithText("Sostituisci e importa").fetchSemanticsNodes().isNotEmpty() }
@@ -517,7 +517,7 @@ class AppTest : ScreenTest() {
         tap("63,5 × 88")
         shot("31-formato-marche")
         ui.onNode(hasText("Gamegenic") and hasRole(androidx.compose.ui.semantics.Role.RadioButton)).performClick()
-        tap("Carica 1 pack, 50 sleeves Gamegenic")
+        tap("Aggiungi 1 pack, 50 sleeves Gamegenic")
         saved { it.brands(10) == listOf("Mayday" to 180, "Gamegenic" to 290) }
         ui.onNodeWithText("Annulla").performClick()
         saved { it.brands(10) == listOf("Mayday" to 180, "Gamegenic" to 240) }
@@ -776,13 +776,13 @@ class AppTest : ScreenTest() {
         field("Sleeves da aggiungere").performTextInput("37")
         assertTrue(shown("Da 110 a 147 in casa"))
         shot("76-carica-singole")
-        tap("Carica 37 sleeves")
+        tap("Aggiungi 37 sleeves")
         saved { d -> d.formats.first { it.id == "50x75" }.stock == 147 }
         ui.waitForIdle()
-        assertTrue(shown("Caricate 37 sleeves") && shown("Scrivi quante sleeves"))
+        assertTrue(shown("Aggiunte 37 sleeves") && shown("Scrivi quante sleeves"))
         ui.onNodeWithText("Annulla").performClick()
         saved { d -> d.formats.first { it.id == "50x75" }.stock == 110 }
-        icon("Uno in più"); tap("Carica 1 sleeve")
+        icon("Uno in più"); tap("Aggiungi 1 sleeve")
         saved { d -> d.formats.first { it.id == "50x75" }.stock == 111 }
         // Una marca sola.
         tab("Magazzino"); tap("63,5 × 88"); tap("240 in casa, 233 riservate")
@@ -790,7 +790,7 @@ class AppTest : ScreenTest() {
         tap("Singole")
         field("Sleeves da aggiungere").performScrollTo().performTextInput("12")
         shot("77-carica-singole-marca")
-        tap("Carica 12 sleeves Gamegenic")
+        tap("Aggiungi 12 sleeves Gamegenic")
         saved { d -> d.formats.first { it.id == "63_5x88" }.brands.map { it.stock } == listOf(180, 252) }
     }
 
@@ -808,7 +808,7 @@ class AppTest : ScreenTest() {
         ui.waitForIdle()
         assertTrue("ne mancano 36: due pack da 30", shown("Compra 2 pack") && shown("ne avrai 24 libere", substring = true))
         shot("79-pack-da-30")
-        tap("Carica 2 pack, 60 sleeves")
+        tap("Aggiungi 2 pack, 60 sleeves")
         saved { d -> d.formats.first { it.id == "45x68" }.stock == 290 }
         tap("Aggiungi una marca")
         ui.onNode(hasSetTextAction() and hasContentDescription("Sleeves per pack")).assertTextContains("30")
