@@ -162,6 +162,15 @@ Tutto in `app/src/main/java/it/imbusta/app/`.
 - "Aggiungi" in Collezione (`Screen.Edit.owned`, `addSleeved`): un gioco già imbustato, basta il nome. Non riserva, non scala e un prezzo
   cambiato vale solo per lui, senza domande.
 - Mockup approvati per una versione futura: lista della spesa, "Imbusta per primo".
+- Mockup approvato, da sviluppare per la 1.6: espansioni e prezzo del gioco (pagina "Espansioni e prezzo del gioco" del canvas). Regole:
+  - Il prezzo del gioco è facoltativo e si somma alle sleeves nella "Spesa totale" di Collezione, divisa in giochi e sleeves; se ne mancano,
+    si dice quanti. "Costo per imbustarli" resta solo sleeves. L'importazione BGG non chiede i prezzi.
+  - Un'espansione ha un gioco base e le sue sleeves, e uno stato: da imbustare, imbustata, "Non la imbusto". Da imbustare resta anche in Giochi
+    ("Espansione di …") e sparisce quando si imbusta; in Collezione il gioco base mostra "1 espansione da imbustare". Si può togliere dal gruppo.
+  - Segnandola imbustata a mano si chiede se è adesso (toglie dal Magazzino) o se lo era già (non cambia niente).
+  - Imbustata prima del gioco base, in Collezione sta da sola con "Espansione di …".
+  - Da BGG: il file dice quali sono espansioni (`itemtype`), non di quale gioco. Il gioco base si propone dal nome, altrimenti si sceglie o
+    resta "Non lo so". Per chi ha già importato, "Collega le espansioni" le propone tutte insieme con la spunta.
 - Toccando un gioco in Collezione si corregge (`Screen.Sleeved`, `editSleeved`): nome, formati, quantità e prezzo pagato, senza toccare
   magazzino e impostazioni; un prezzo corretto a mano non è più `late`. Oppure si toglie (`removeSleeved`): si sceglie se il gioco torna in Giochi e
   quante sleeves tornano in casa, e il riquadro "Cosa succede" dice il risultato prima. Lo swipe corrispondente sparisce, altrimenti annullandolo
