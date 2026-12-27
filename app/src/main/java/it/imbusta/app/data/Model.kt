@@ -87,6 +87,9 @@ data class Game(
 @Serializable
 data class SwipeEntry(val id: String, val game: Game, val used: Boolean)
 
+/** Il numero mostrato dalle carte della dashboard dettagliata. In quest'ordine si legge come un conto. */
+enum class CardCount(val label: String) { OWNED("possedute"), RESERVED("riservate"), FREE("libere") }
+
 /** Come ordinare i formati sotto soglia in dashboard. I nomi stanno nei dati salvati. */
 @Serializable
 enum class LowSort(val label: String, val text: String) {
@@ -140,6 +143,8 @@ data class AppData(
     val lowSort: LowSort = LowSort.SIZE,
     /** Solo per [LowSort.SIZE]: dalla più grande. */
     val largestFirst: Boolean = false,
+    /** In dashboard i totali stanno sopra le carte e scelgono quale numero mostrano. */
+    val detailed: Boolean = false,
     val remind: Reminder = Reminder.MONTH,
     /** La prima modifica dopo l'ultima esportazione; null = non c'è niente di nuovo da salvare. */
     val touched: Long? = null,

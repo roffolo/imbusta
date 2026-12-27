@@ -126,7 +126,7 @@ private fun FileContent(m: AppModel, incoming: Incoming, actions: SystemActions)
         val rows = buildList {
             if (read != null) {
                 add("Formati" to read.formatIds.size.it())
-                add("Sleeves in casa" to after.formats.sumOf { f -> f.stock + f.brands.sumOf { it.stock } }.it())
+                add("Sleeves possedute" to after.formats.sumOf { f -> f.stock + f.brands.sumOf { it.stock } }.it())
             }
             if (read?.games != null) {
                 add("Giochi da imbustare" to after.games.size.it())

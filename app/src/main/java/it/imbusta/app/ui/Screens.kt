@@ -71,7 +71,10 @@ private fun word(n: Int) = when {
     else -> "libere"
 }
 
-private fun homeLine(stock: Int, reserved: Int) = "${stock.it()} in casa" + if (reserved > 0) ", ${reserved.it()} riservate" else ""
+/** "420 possedute" */
+internal fun ownedText(n: Int) = n.it() + if (n == 1) " posseduta" else " possedute"
+
+private fun homeLine(stock: Int, reserved: Int) = ownedText(stock) + if (reserved > 0) ", ${reserved.it()} riservate" else ""
 private fun Lot.finished() = if (brand == null) "finite" else "finita"
 
 /** Pagina che scorre, con lo spazio in fondo per il messaggio "Annulla". */
@@ -106,7 +109,7 @@ private fun BigNumber(s: FormatStatus, size: Int) = Column(horizontalAlignment =
 }
 
 @Composable
-private fun CardGrid(list: List<FormatStatus>, open: (String) -> Unit) = BoxWithConstraints {
+private fun CardGrid(list: List<FormatStatus>, count: CardCount, open: (String) -> Unit) = BoxWithConstraints {
     val gap = 8.dp
     val width = minOf((maxWidth - gap * 4) / 5, 96.dp)
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -114,12 +117,12 @@ private fun CardGrid(list: List<FormatStatus>, open: (String) -> Unit) = BoxWith
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 row.forEach { s ->
                     SleeveCard(s, width, Modifier.clickable(role = Role.Button) { open(s.id) }.clearAndSetSemantics {
-                        contentDescription = "${s.format.name}: ${abs(s.free).it()} ${word(s.free)}, ${s.reserved.it()} riservate" +
+                        contentDescription = "${s.format.name}: ${abs(s.free).it()} ${word(s.free)}, ${s.reserved.it()} riservate, ${ownedText(s.stock)}" +
                             (s.brandNote?.let { ", $it" } ?: "") +
                             if (s.packsToBuy > 0) ", ${s.packsToBuy} pack da comprare" else ""
                         role = Role.Button
                         onClick { open(s.id); true }
-                    })
+                    }, count = s.count(count))
                 }
                 // Nell'ultima riga le carte restano sotto quelle sopra.
                 repeat(5 - row.size) { Spacer(Modifier.width(width)) }
@@ -211,19 +214,17 @@ fun Dashboard(m: AppModel, openSurvey: () -> Unit, export: () -> Unit, chooseFol
             Modifier.fillMaxWidth().background(C.felt).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            TitleWithInfo("Imbusta", m, Color.White)
+            TitleWithInfo("Imbusta", m, Color.White) { if (!fresh) ViewButton(m) }
             Sections(m, bare.size)
-            CardGrid(all, m::openFormat)
-            if (!fresh) Rule(Color.White.copy(alpha = .3f))
-            if (!fresh) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf(
-                    Triple(all.sumOf { it.free }, "libere", Color.White),
-                    Triple(all.sumOf { it.reserved }, "riservate", C.yellowText),
-                    Triple(all.sumOf { it.stock }, "in casa", Color.White),
-                ).forEach { (n, label, color) ->
-                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                        T(n.it(), size = 30, weight = 800, width = 75, color = color)
-                        T(label, size = 15, color = Color.White)
+            val detailed = m.data.detailed && !fresh
+            val totals = CardCount.entries.associateWith { c -> all.sumOf { it.count(c) } }
+            if (detailed) CountChoice(m, totals)
+            CardGrid(all, if (detailed) m.cardCount else CardCount.FREE, m::openFormat)
+            if (!fresh && !detailed) {
+                Rule(Color.White.copy(alpha = .3f))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    totals.forEach { (count, n) ->
+                        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) { Total(count, n, false) }
                     }
                 }
             }
@@ -268,6 +269,60 @@ fun Dashboard(m: AppModel, openSurvey: () -> Unit, export: () -> Unit, chooseFol
     }
 }
 
+@Composable
+private fun Total(count: CardCount, n: Int, on: Boolean) {
+    T(n.it(), size = 30, weight = 800, width = 75, color = if (on) C.felt else if (count == CardCount.RESERVED) C.yellowText else Color.White)
+    // Con i caratteri grandi la parola si stringe, per non andare a capo a metà.
+    T(count.label, size = 15, width = if (LocalDensity.current.fontScale > 1.2f) 70 else 100, color = if (on) C.felt else Color.White, maxLines = 1)
+}
+
+/** Dashboard dettagliata: i totali scelgono quale numero mostrano le carte. I colori non cambiano, dipendono sempre dalle libere. */
+@Composable
+private fun CountChoice(m: AppModel, totals: Map<CardCount, Int>) = Row(
+    Modifier.fillMaxWidth().background(Color.White.copy(alpha = .16f), RoundedCornerShape(10.dp)).padding(3.dp).selectableGroup(),
+    Arrangement.spacedBy(4.dp),
+) {
+    totals.forEach { (count, n) ->
+        val on = m.cardCount == count
+        Column(
+            Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (on) Color.White else Color.Transparent)
+                .selectable(on, role = Role.RadioButton) { m.cardCount = count }.padding(8.dp, 6.dp),
+        ) { Total(count, n, on) }
+    }
+}
+
+/** L'occhio in dashboard: vista semplice o dettagliata. */
+@Composable
+private fun ViewButton(m: AppModel) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    IconButton(Icons.EYE, "Scegli la vista", { open = true }, Modifier.offset(x = 10.dp), color = Color.White)
+    if (open) Sheet("Vista della dashboard", { open = false }) {
+        Column(Modifier.selectableGroup()) {
+            listOf(
+                Triple(false, "Semplice", "Ogni carta mostra le sleeves libere, cioè quelle che puoi usare. I totali stanno in fondo."),
+                Triple(true, "Dettagliata", "I totali stanno sopra le carte: tocchi possedute, riservate o libere e ogni carta mostra quel numero."),
+            ).forEach { (value, title, text) -> Choice(m.data.detailed == value, title, text) { m.setDetailed(value); open = false } }
+        }
+        Btn("Chiudi", { open = false }, Modifier.fillMaxWidth())
+    }
+}
+
+/** Una riga con il pallino, nei fogli dove si sceglie una cosa sola. */
+@Composable
+private fun Choice(on: Boolean, title: String, text: String, pick: () -> Unit) {
+    Rule()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).selectable(on, role = Role.RadioButton, onClick = pick).padding(vertical = 10.dp),
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(24.dp).border(if (on) 7.dp else 1.5.dp, if (on) C.felt else C.border, CircleShape))
+        Column(Modifier.weight(1f)) {
+            T(title, weight = 700)
+            T(text, size = 15, color = C.muted)
+        }
+    }
+}
+
 /** [used] c'è solo quando si ordina per "Più usate": allora si dice quante. */
 private fun lowNote(s: FormatStatus, used: Map<String, Int>?): String {
     if (used != null) return when (val n = used[s.format.name] ?: 0) {
@@ -276,7 +331,7 @@ private fun lowNote(s: FormatStatus, used: Map<String, Int>?): String {
         else -> "${n.it()} usate nei giochi imbustati"
     }
     return if (s.reserved == 0) "Nessun gioco le richiede"
-    else s.reserved.it() + (if (s.reserved == 1) " richiesta, " else " richieste, ") + "${s.stock.it()} in casa"
+    else s.reserved.it() + (if (s.reserved == 1) " richiesta, " else " richieste, ") + ownedText(s.stock)
 }
 
 /** Prima riga dell'elenco sotto soglia: dice l'ordine e apre la scelta. */
@@ -298,20 +353,7 @@ private fun LowSortRow(m: AppModel) {
     Rule()
     if (open) Sheet("Ordina per", { open = false }) {
         Column(Modifier.selectableGroup()) {
-            m.data.lowSorts.forEach { sort ->
-                val on = sort == now
-                Rule()
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 64.dp).selectable(on, role = Role.RadioButton) { m.sortLow(sort); open = false }.padding(vertical = 10.dp),
-                    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(24.dp).border(if (on) 7.dp else 1.5.dp, if (on) C.felt else C.border, CircleShape))
-                    Column(Modifier.weight(1f)) {
-                        T(sort.label, weight = 700)
-                        T(sort.text, size = 15, color = C.muted)
-                    }
-                }
-            }
+            m.data.lowSorts.forEach { sort -> Choice(sort == now, sort.label, sort.text) { m.sortLow(sort); open = false } }
         }
         Btn("Chiudi", { open = false }, Modifier.fillMaxWidth())
     }
@@ -478,7 +520,7 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
                 T(word(s.free), Modifier.padding(bottom = 6.dp), weight = 700, color = s.level.textColor())
             }
             T("${s.reserved.it()} riservate")
-            T("${s.stock.it()} in casa")
+            T(ownedText(s.stock))
             T("Soglia ${s.threshold.it()}", color = C.muted)
         }
     }
@@ -568,7 +610,7 @@ fun FormatDetail(m: AppModel, id: String) = Page(gap = 20, top = 16) {
             }
             if (mode != Mode.SET && n > 0) {
                 val after = lot.stock + if (mode == Mode.TAKE) -n else if (single) n else n * lot.pack
-                T("Da ${lot.stock.it()} a ${after.coerceIn(-MAX_STOCK, MAX_STOCK).it()}$of in casa", size = 15, color = C.muted)
+                T("Da ${lot.stock.it()} a ${after.coerceIn(-MAX_STOCK, MAX_STOCK).it()}$of ${if (after == 1) "posseduta" else "possedute"}", size = 15, color = C.muted)
             }
             Btn(label, {
                 when {
@@ -1349,7 +1391,7 @@ private fun BrandAssigner(m: AppModel, s: FormatStatus, loose: Lot, close: () ->
                 ChoiceRow(on, { toId = b.id; problem = null }) {
                     Column(Modifier.weight(1f)) {
                         T(b.name, weight = 700)
-                        T(if (on && fits) "Da ${b.stock.it()} a ${(b.stock + n).it()} in casa" else "${b.stock.it()} in casa", size = 14, color = C.muted)
+                        T(if (on && fits) "Da ${b.stock.it()} a ${ownedText(b.stock + n)}" else ownedText(b.stock), size = 14, color = C.muted)
                     }
                 }
             }
@@ -1409,7 +1451,7 @@ private fun BrandRemover(m: AppModel, s: FormatStatus, lot: Lot, close: () -> Un
         T("Cosa faccio con queste sleeves?", weight = 600)
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
-                Triple(true, "Tienile come \"Senza marca\"", "Restano in magazzino, ${lot.stock.it()} in casa"),
+                Triple(true, "Tienile come \"Senza marca\"", "Restano in magazzino, ${ownedText(lot.stock)}"),
                 Triple(false, "Toglile dal magazzino", "Non le hai più"),
             ).forEach { (value, title, text) ->
                 ChoiceRow(keep == value, { keep = value }) {

@@ -38,7 +38,7 @@ class AppTest : ScreenTest() {
         ui.onNodeWithText("Più richieste").performClick()
         saved { it.lowSort == LowSort.REQUESTED }
         lowFirst("45 × 68", "57,5 × 89"); lowFirst("70 × 120", "41 × 63")
-        ui.onNodeWithText("266 richieste, 230 in casa").assertExists()
+        ui.onNodeWithText("266 richieste, 230 possedute").assertExists()
         ui.onNodeWithText("41 × 63").performScrollTo(); shot("221-ordina-richieste")
         scenario!!.close(); start(null)
         assertTrue("resta anche riaprendo", shown("Più richieste"))
@@ -58,6 +58,37 @@ class AppTest : ScreenTest() {
         start(sample().copy(collection = listOf(SleevedGame("c", "Il Faro di Vetro", 1, listOf(CostLine("45 × 68", null, 40)))), lowSort = LowSort.USED))
         ui.onNodeWithText("Ordina per").performScrollTo(); shot("223-piccolo-ordina")
         tap("Più usate"); shot("224-piccolo-ordina-menu")
+    }
+
+    @Test fun vistaDettagliata() {
+        start(sample())
+        assertFalse("all'inizio è come prima", ui.onAllNodes(hasText("possedute") and hasRole(androidx.compose.ui.semantics.Role.RadioButton)).fetchSemanticsNodes().isNotEmpty())
+        shot("320-vista-semplice")
+        icon("Scegli la vista"); shot("321-vista-scelta")
+        ui.onNodeWithText("Dettagliata").performClick()
+        saved { it.detailed }
+        ui.waitForIdle(); shot("322-vista-libere")
+        fun pick(name: String) = ui.onNode(hasText(name) and hasRole(androidx.compose.ui.semantics.Role.RadioButton)).performClick()
+        fun picture(name: String) = File("build/schermate/$name.png").readBytes()
+        ui.onNode(hasText("libere") and hasRole(androidx.compose.ui.semantics.Role.RadioButton)).assertIsSelected()
+        pick("possedute"); shot("323-vista-possedute")
+        scenario!!.onActivity { assertEquals(CardCount.OWNED, it.model.cardCount) }
+        assertFalse(picture("322-vista-libere").contentEquals(picture("323-vista-possedute")))
+        pick("riservate"); shot("324-vista-riservate")
+        ui.onNodeWithContentDescription("63,5 × 88: 151 libere, 269 riservate, 420 possedute").assertExists()
+        scenario!!.close(); start(null)
+        ui.onNode(hasText("libere") and hasRole(androidx.compose.ui.semantics.Role.RadioButton)).assertIsSelected()
+        icon("Scegli la vista"); ui.onNodeWithText("Semplice").performClick()
+        saved { !it.detailed }
+    }
+
+    @Test @Config(qualifiers = "it-w360dp-h640dp-xhdpi", fontScale = 1.5f) fun vistaDettagliataSuSchermoPiccolo() {
+        start(sample().copy(detailed = true))
+        shot("325-piccolo-vista")
+        icon("Scegli la vista"); shot("326-piccolo-vista-scelta")
+        ui.onNodeWithText("Semplice").performClick()
+        saved { !it.detailed }
+        ui.onNodeWithText("riservate").performScrollTo(); shot("327-piccolo-semplice")
     }
 
     @Test fun dashboardEMagazzino() {
@@ -635,7 +666,7 @@ class AppTest : ScreenTest() {
         assertFalse("con una marca scelta c'è Modifica", shown("Assegna una marca"))
         pickBrand("Senza marca"); shot("230-assegna-bottone")
         tap("Assegna una marca")
-        assertTrue(shown("Da 120 a 540 in casa") && shown("Passano tutte a Mayday, con i giochi che le usano."))
+        assertTrue(shown("Da 120 a 540 possedute") && shown("Passano tutte a Mayday, con i giochi che le usano."))
         shot("231-assegna-tutte")
         val count = field("Quante sleeves")
         count.performTextReplacement("0"); tap("Assegna")
@@ -769,12 +800,12 @@ class AppTest : ScreenTest() {
     @Test fun caricaSleevesSingole() {
         start(branded())
         tab("Magazzino"); tap("50 × 75")
-        assertTrue(shown("Da 110 a 210 in casa"))
+        assertTrue(shown("Da 110 a 210 possedute"))
         tap("Singole")
         tap("Scrivi quante sleeves")
         assertTrue(shown("Scrivi una quantità"))
         field("Sleeves da aggiungere").performTextInput("37")
-        assertTrue(shown("Da 110 a 147 in casa"))
+        assertTrue(shown("Da 110 a 147 possedute"))
         shot("76-carica-singole")
         tap("Aggiungi 37 sleeves")
         saved { d -> d.formats.first { it.id == "50x75" }.stock == 147 }
@@ -785,7 +816,7 @@ class AppTest : ScreenTest() {
         icon("Uno in più"); tap("Aggiungi 1 sleeve")
         saved { d -> d.formats.first { it.id == "50x75" }.stock == 111 }
         // Una marca sola.
-        tab("Magazzino"); tap("63,5 × 88"); tap("240 in casa, 233 riservate")
+        tab("Magazzino"); tap("63,5 × 88"); tap("240 possedute, 233 riservate")
         assertTrue(shown("Pack da 50"))
         tap("Singole")
         field("Sleeves da aggiungere").performScrollTo().performTextInput("12")

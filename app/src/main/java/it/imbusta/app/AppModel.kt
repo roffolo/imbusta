@@ -145,6 +145,9 @@ class AppModel(app: App) : PlatformModel(app) {
     /** La dashboard mostra i giochi da completare invece delle sleeves. */
     var showBare by mutableStateOf(false)
 
+    /** Solo con la dashboard dettagliata. Riaprendo l'app si riparte dalle libere, da cui dipendono i colori. */
+    var cardCount by mutableStateOf(CardCount.FREE)
+
     /** Il file di BoardGameGeek che si sta guardando. */
     var bgg by mutableStateOf<BggFile?>(null)
         private set
@@ -792,6 +795,11 @@ class AppModel(app: App) : PlatformModel(app) {
     fun setRemind(next: Reminder) = update(data.copy(remind = next, postponed = null), notify = false)
     fun setSwipe(on: Boolean) = update(data.copy(swipe = on), notify = false)
     fun setGreyUnused(on: Boolean) = update(data.copy(greyUnused = on), notify = false)
+    fun setDetailed(on: Boolean) {
+        cardCount = CardCount.FREE
+        if (on != data.detailed) update(data.copy(detailed = on), notify = false)
+    }
+
     fun sortLow(next: LowSort) = update(data.sortLow(next), notify = false)
     fun closeMilestone() = update(data.closeMilestone(), notify = false)
 
@@ -864,6 +872,7 @@ class AppModel(app: App) : PlatformModel(app) {
         collectionFixes = emptyList()
         beforePrices = null
         showBare = false
+        cardCount = CardCount.FREE
         bgg = null
         bggPlaces = emptyMap()
         bggDifferent = emptySet()

@@ -197,7 +197,7 @@ private fun StartOverSheet(m: AppModel, close: () -> Unit, export: () -> Unit) =
     T("Imbusta torna come appena installata. Da questo telefono spariscono:")
     Column {
         listOf(
-            "Sleeves in casa" to data.formats.sumOf { f -> f.stock + f.brands.sumOf { it.stock } },
+            "Sleeves possedute" to data.formats.sumOf { f -> f.stock + f.brands.sumOf { it.stock } },
             "Giochi da imbustare" to data.games.size, "Giochi in collezione" to data.collection.size,
         ).forEach { (name, n) ->
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
