@@ -35,7 +35,7 @@ internal fun SupportBanner(openKofi: () -> Unit) {
 /** Il sondaggio, in Impostazioni: c'è sempre, anche dopo aver chiuso l'avviso in dashboard. */
 @Composable
 internal fun SurveyBanner(openSurvey: () -> Unit) =
-    Panel("Dimmi cosa ne pensi", "Bastano circa 4 minuti.", Color.White, C.ink, C.muted, { SurveyCards() }) {
+    Panel("Dimmi cosa ne pensi", "Bastano 5-10 minuti.", Color.White, C.ink, C.muted, { SurveyCards() }) {
         Btn("Rispondi al sondaggio", openSurvey, Modifier.fillMaxWidth(), 48.dp, icon = Icons.OPEN)
     }
 
@@ -46,7 +46,7 @@ internal fun SurveyNotice(m: AppModel, openSurvey: () -> Unit) = Card(padding = 
         Icon(Icons.SPEECH, C.felt)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             T("Come ti trovi con Imbusta?", weight = 700)
-            T("Un sondaggio di circa 4 minuti mi aiuta a migliorarla.", size = 15, color = C.muted)
+            T("Un sondaggio di 5-10 minuti mi aiuta a migliorarla.", size = 15, color = C.muted)
         }
     }
     Row(Modifier.padding(top = 14.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
