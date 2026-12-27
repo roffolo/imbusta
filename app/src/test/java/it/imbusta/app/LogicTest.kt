@@ -137,6 +137,13 @@ class LogicTest {
         assertEquals(later, Backup.decode(Backup.encode(later)))
     }
 
+    @Test fun iTreNumeriDelleCarteTornano() {
+        sample().status().forEach { assertEquals(it.format.name, it.count(CardCount.FREE), it.count(CardCount.OWNED) - it.count(CardCount.RESERVED)) }
+        val detailed = sample().copy(detailed = true)
+        assertNull("cambiare vista non è una modifica da esportare", detailed.trackChanges(sample(), 5).touched)
+        assertEquals(detailed, Backup.decode(Backup.encode(detailed)))
+    }
+
     @Test fun copieDiTroppo() {
         val mine = listOf("imbusta-copia-2026-12-01.xlsx", "imbusta-2026-01-01.csv", "foto.jpg", "imbusta-copia-a-mano.xlsx", "x imbusta-copia-2020-01-01.xlsx")
         assertEquals(emptyList<String>(), oldCopies(mine))

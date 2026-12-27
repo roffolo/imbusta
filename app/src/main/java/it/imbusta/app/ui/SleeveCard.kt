@@ -121,9 +121,9 @@ fun BuyBadge(packs: Int, modifier: Modifier = Modifier, small: Boolean = false) 
     }
 }
 
-/** La carta da gioco: misura, illustrazione, sleeves libere. Tutto scala con la larghezza. */
+/** La carta da gioco: misura, illustrazione, [count] sleeves. Tutto scala con la larghezza. */
 @Composable
-fun SleeveCard(s: FormatStatus, width: Dp, modifier: Modifier = Modifier, big: Boolean = false) {
+fun SleeveCard(s: FormatStatus, width: Dp, modifier: Modifier = Modifier, big: Boolean = false, count: Int = s.free) {
     val k = width / 63.dp
     val radius = if (big) 12.dp else 7.dp
     val shape = RoundedCornerShape(radius)
@@ -137,7 +137,7 @@ fun SleeveCard(s: FormatStatus, width: Dp, modifier: Modifier = Modifier, big: B
             val title = (if (big) 24.dp else 13.dp * k).fixedSp()
             Text(s.label, style = type(title, 700, 75, fg).copy(lineHeight = title * 1.25f), maxLines = 1, softWrap = false)
             Art(s, if (big) 58.dp else 24.dp * k, if (big) 2.dp else 1.5.dp, if (big) 6.dp else 3.dp, Modifier.fillMaxWidth().weight(1f))
-            val number = s.free.it()
+            val number = count.it()
             // Con cifre lunghe ("−1.250") il numero si stringe per restare nella carta.
             val base = if (big) 44.dp else 23.dp * k
             val sp = (if (number.length > 5) base * 5 / number.length else base).fixedSp()

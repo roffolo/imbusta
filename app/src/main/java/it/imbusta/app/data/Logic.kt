@@ -54,6 +54,12 @@ data class FormatStatus(
     val packsToBuy = lots.sumOf { it.packsToBuy }.let { if (free < 0 || free == 0 && buyAtZero && !unused) max(1, it) else it }
     val needsAttention get() = level != Level.OK || partlyOut
 
+    fun count(which: CardCount) = when (which) {
+        CardCount.OWNED -> stock
+        CardCount.RESERVED -> reserved
+        CardCount.FREE -> free
+    }
+
     /** Quota riservata di ciò che c'è in casa, da 0 a 1. */
     val reservedShare = lots.sumOf { max(0, it.stock) }.let { home ->
         if (home == 0) 0f else lots.sumOf { min(it.reserved, max(0, it.stock)) }.toFloat() / home

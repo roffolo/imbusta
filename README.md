@@ -19,7 +19,8 @@ Funziona senza rete e senza account.
 
 - **Dashboard:** i formati come piccole carte da gioco. Il verde è la parte libera, il giallo
   quella riservata. La carta diventa arancione sotto soglia e rossa a zero o in negativo, con il
-  numero di pack da comprare.
+  numero di pack da comprare. Dalla prossima versione, con l'occhio in alto le carte possono mostrare anche le sleeves
+  possedute o riservate.
 - **Magazzino:** ricerca e filtri (libere, riservate, da comprare) che si possono combinare. Dalla
   scheda di un formato si aggiungono pack, si tolgono sleeves anche senza un gioco e si corregge lo stock.
 - **Giochi:** l'elenco dei giochi da imbustare, con ricerca, ordinamento e filtro per formato.

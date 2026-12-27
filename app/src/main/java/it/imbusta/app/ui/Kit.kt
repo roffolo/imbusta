@@ -104,6 +104,7 @@ object Icons {
     const val GAMES = "M8 3h11v15H8zM8 6H5v15h11v-3"
     const val COLLECTION = "M4 4h4v16H4zM8 7h4v13H8zM14.2 7.8l3.6-1 3.4 12.4-3.6 1z"
     const val SETTINGS = "M3 8h11M18 8h3M16 5v6M3 16h3M10 16h11M8 13v6"
+    const val EYE = "M2 12Q6.5 5 12 5T22 12Q17.5 19 12 19T2 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"
     const val INFO = "M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 11v6M12 7.2v.1"
     const val EDIT = "M4 20h4L19 9l-4-4L4 16zM13 7l4 4"
     const val PLUS = "M12 5v14M5 12h14"

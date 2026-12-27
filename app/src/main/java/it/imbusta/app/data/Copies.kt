@@ -15,7 +15,7 @@ const val COPIES_KEPT = 5
 
 /** Solo ciò che finisce in un'esportazione: chiudere un avviso o cambiare ordine non è una modifica da salvare. */
 private fun AppData.content() = copy(
-    history = emptyList(), lastExport = null, thanked = 0, surveyed = false, lowSort = LowSort.SIZE, largestFirst = false, offered = emptySet(),
+    history = emptyList(), lastExport = null, thanked = 0, surveyed = false, lowSort = LowSort.SIZE, largestFirst = false, detailed = false, offered = emptySet(),
     costsAsked = true, leftOut = emptySet(), touched = null, postponed = null, copyFolder = null, copyPlace = "", lastCopy = null, toCopy = false, copyFailed = false,
 )
 
